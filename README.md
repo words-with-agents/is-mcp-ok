@@ -29,7 +29,7 @@ It prints each client's problems with their fix and docs link, what the tools li
 
 A coding agent such as Claude Code or Codex gets a compact report instead of text: the verdict on the first line, one line per finding with its fix, and at most 8,000 characters. On GitHub Actions, the findings of a checked file also show as annotations.
 
-Exit codes: `0` passes, `1` on an error diagnostic, a client warning on an answer or more warnings than `--max-warnings`, `2` on invalid usage or input, and `3` when the server can't be read. `npx is-mcp-ok --help` lists every option.
+Exit codes: `0` passes, `1` on an error diagnostic, a client warning on an answer, more warnings than `--max-warnings` or a budget over `--max-tokens` or `--max-increase`, `2` on invalid usage or input, and `3` when the server can't be read. `npx is-mcp-ok --help` lists every option.
 
 To fail a pull request on these, run the CLI as a step in your own workflow, with `npx is-mcp-ok@<version>` or as a dev dependency (`pnpm add -D is-mcp-ok`); there is no GitHub Action to install. [Run in CI](https://ismcpok.dev/docs/reference/mcp#run-in-ci) has workflows for a server the job starts, a deployed one and a stdio one.
 
