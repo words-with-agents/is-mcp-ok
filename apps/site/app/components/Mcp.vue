@@ -297,6 +297,10 @@ const ask = computed(() =>
                 <code>--copilot-studio-standard</code> when using an is-mcp-ok version that supports
                 it. Check with <code>npx is-mcp-ok --help</code>.
               </p>
+              <p>
+                Run it as a step in your own workflow.
+                <a href="/docs/reference/mcp#run-in-ci">How to set it up</a>
+              </p>
             </details>
           </aside>
           <div class="mc-main">

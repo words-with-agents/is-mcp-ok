@@ -23,6 +23,8 @@ npx is-mcp-ok tools.json                            # check a saved list
 
 It exits `1` on an error diagnostic, so it can fail CI. `--max-warnings 0` fails on warnings too. `npx is-mcp-ok --help` lists every option.
 
+There is no GitHub Action to install: run the CLI as a step in your own workflow, with `npx` or as a dev dependency. [Run in CI](/docs/reference/mcp#run-in-ci) has workflows for a server the job starts, a deployed one and a stdio one.
+
 ## Library
 
 The CLI and the site run the checks from the `is-mcp-ok` package, which runs in Node, the browser and a Cloudflare Worker:
