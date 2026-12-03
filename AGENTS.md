@@ -7,7 +7,7 @@ Checks a remote MCP server's `tools/list` (and, when asked, its read-only tool a
 ## Rules
 
 - The library runs in a Cloudflare Worker and in the browser. It imports no Node builtin, no Ajv at runtime and no other workspace package. `vp lint` rejects the imports.
-- Code is never compiled at runtime: no `eval`, no `new Function`. Ajv's meta-schema validators are generated ahead of time into `src/generated/`; after updating ajv, run the package's `generate` script. A test fails when the files are stale.
+- Code is never compiled at runtime: no `eval`, no `new Function`. Ajv's meta-schema validators are generated ahead of time into `src/generated/` by `test/generated.test.ts`, which fails when the files are stale; after updating ajv, run `vp test generated -u`.
 - `fetch` never follows redirects, in the library, the CLI and the site's server. Redirects are refused, not followed.
 - The library has no runtime dependencies. The CLI's own dependencies, such as readerly, are devDependencies that tsdown bundles into `dist`.
 - A report holds counts, rule ids, pointers and key names, never a tool argument, an answer's value or error text. The privacy test checks every fixture for its sentinel.

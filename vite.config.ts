@@ -13,7 +13,7 @@ const mcpImports = {
   patterns: [{ group: ["node:*", "@loadsheet/*", "loadsheet/*", "ajv/*"], message: mcpMessage }],
 };
 
-// Written by scripts/generate.ts.
+// Written by test/generated.test.ts.
 const generated = ["src/generated/**"];
 
 // What `nuxt build` and `wrangler dev` write in docs.
