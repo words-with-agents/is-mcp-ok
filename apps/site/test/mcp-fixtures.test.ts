@@ -1,9 +1,9 @@
-import { mcpReport, normalizeSession } from "@loadsheet/mcp";
-import { MCP_FIXTURE_SENTINEL, mcpFixtures } from "@loadsheet/mcp/fixtures";
+import { mcpReport, normalizeSession } from "is-mcp-ok";
+import { MCP_FIXTURE_SENTINEL, mcpFixtures } from "is-mcp-ok/fixtures";
 import { describe, expect, test } from "vite-plus/test";
 import { answerMcpFixture, findMcpFixture } from "../server/utils/mcp-fixtures.ts";
 
-const URL_BASE = "https://loadsheet.dev/api/fixtures/mcp";
+const URL_BASE = "https://ismcpok.dev/api/fixtures/mcp";
 
 function post(path: string, body: unknown, headers: Record<string, string> = {}) {
   const [client = "", rule] = path.split("/");

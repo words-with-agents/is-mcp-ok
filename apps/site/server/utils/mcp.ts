@@ -36,7 +36,7 @@ const STATUS: Record<McpScanErrorCode, number> = {
 
 /** What an `auth-required` error adds: how to read the server locally, and what it answered. */
 export interface McpAuthRequired {
-  /** The loadsheet command that reads the server with the user's own sign-in or token. */
+  /** The is-mcp-ok command that reads the server with the user's own sign-in or token. */
   command: string;
   /** The server's own HTTP status, 401 or 403. */
   status: number;
@@ -47,7 +47,7 @@ export interface McpAuthRequired {
 
 export class McpScanError extends Error {
   readonly code: McpScanErrorCode;
-  /** The status loadsheet.dev answers with. */
+  /** The status ismcpok.dev answers with. */
   readonly status: number;
   readonly auth: McpAuthRequired | undefined;
   constructor(code: McpScanErrorCode, message: string, auth?: McpAuthRequired) {
@@ -92,7 +92,7 @@ const PRIVATE_SUFFIXES = [
 
 /**
   The endpoint a scan may read: https on its default port, under a public DNS name. IP literals, single-label names
-  and private suffixes are refused, so loadsheet.dev never sends a request into someone's network.
+  and private suffixes are refused, so ismcpok.dev never sends a request into someone's network.
 */
 export function checkMcpUrl(value: string): URL {
   const url = value.length <= 2048 ? URL.parse(value.trim()) : null;
@@ -102,13 +102,13 @@ export function checkMcpUrl(value: string): URL {
       "Pass an absolute https URL, such as https://mcp.example.com/mcp.",
     );
   if (url.protocol === "http:")
-    throw new McpScanError("not-https", "loadsheet.dev reads MCP servers over https only.");
+    throw new McpScanError("not-https", "ismcpok.dev reads MCP servers over https only.");
   if (url.username || url.password)
     throw new McpScanError("invalid-url", "Leave credentials out of the URL.");
   if (url.port)
     throw new McpScanError(
       "invalid-url",
-      "loadsheet.dev reads MCP servers on the default https port only.",
+      "ismcpok.dev reads MCP servers on the default https port only.",
     );
   const host = url.hostname.replace(/\.$/, "").toLowerCase();
   const isIp = host.startsWith("[") || /^\d+\.\d+\.\d+\.\d+$/.test(host);
@@ -119,7 +119,7 @@ export function checkMcpUrl(value: string): URL {
   )
     throw new McpScanError(
       "private-host",
-      "loadsheet.dev reads public MCP servers only. Run `npx loadsheet mcp <url>` on your machine for a private one.",
+      "ismcpok.dev reads public MCP servers only. Run `npx is-mcp-ok <url>` on your machine for a private one.",
     );
   return url;
 }
@@ -134,7 +134,7 @@ export function shellWord(value: string): string {
   `login` signs in through the browser, `token` sends the user's token from `TOKEN`.
 */
 export function localCommand(url: string, auth?: "login" | "token"): string {
-  const command = `npx loadsheet mcp ${shellWord(url)}`;
+  const command = `npx is-mcp-ok ${shellWord(url)}`;
   if (auth === "login") return `${command} --login`;
   if (auth === "token") return `${command} --header "Authorization: Bearer $TOKEN"`;
   return command;
@@ -156,7 +156,7 @@ export function parseMcpScanInput(body: unknown): McpScanInput {
   if (Object.hasOwn(body, "calls") || carriesCalls(toolList))
     throw new McpScanError(
       "invalid-input",
-      "Sessions with `calls` are checked in your browser on loadsheet.dev/mcp, or with `npx loadsheet mcp <file>`; send only `url` or `toolList` here.",
+      "Sessions with `calls` are checked in your browser on ismcpok.dev, or with `npx is-mcp-ok <file>`; send only `url` or `toolList` here.",
     );
   const picked = parseClients(clients);
   if ((url === undefined) === (toolList === undefined))
@@ -251,7 +251,7 @@ export async function scanMcp(
 async function readServer(url: URL, given: string, options: ScanMcpOptions): Promise<McpToolList> {
   try {
     return await fetchMcpToolList(url, {
-      clientInfo: { name: "loadsheet.dev", version: "1" },
+      clientInfo: { name: "ismcpok.dev", version: "1" },
       timeout: 10_000,
       deadline: DEADLINE_MS,
       maxBytes: MCP_MAX_BYTES,
@@ -268,7 +268,7 @@ async function readServer(url: URL, given: string, options: ScanMcpOptions): Pro
         headerless || (!!error.wwwAuthenticate && !!parseWwwAuthenticate(error.wwwAuthenticate));
       throw new McpScanError(
         "auth-required",
-        `The server answered HTTP ${error.status}: it needs a token. Run loadsheet on your machine with yours.`,
+        `The server answered HTTP ${error.status}: it needs a token. Run is-mcp-ok on your machine with yours.`,
         {
           command: localCommand(given, oauth ? "login" : "token"),
           status: error.status,
@@ -297,7 +297,7 @@ export function scanEvent(input: McpScanInput | undefined, error?: unknown): str
   return input?.kind === "json" ? "scan-json" : "scan-url";
 }
 
-/** What the MCP page reports about a sign-in, from the visitor's browser. The whole body is one of these names. */
+/** What the check page reports about a sign-in, from the visitor's browser. The whole body is one of these names. */
 export const MCP_SIGN_IN_EVENTS = [
   "oauth-ready",
   "oauth-blocked",

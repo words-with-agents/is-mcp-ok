@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { checkMcpToolList, mcpObservations } from "@loadsheet/mcp";
+import { checkMcpToolList, mcpObservations } from "is-mcp-ok";
 import { H3 } from "nitro/h3";
 import { describe, expect, test, vi } from "vite-plus/test";
 import mcpScan from "../server/api/mcp.post.ts";
@@ -35,7 +35,7 @@ vi.mock("vite-hub/rate-limit", () => ({ requireRateLimit: async () => {} }));
 const fixture = (name: string): { initialize: unknown; tools: unknown[] } =>
   JSON.parse(
     readFileSync(
-      new URL(`../../../packages/mcp/test/fixtures/${name}.json`, import.meta.url),
+      new URL(`../../../packages/is-mcp-ok/test/fixtures/${name}.json`, import.meta.url),
       "utf8",
     ),
   );
@@ -108,7 +108,7 @@ describe("a session with calls", () => {
   const api = new H3().post("/api/mcp", mcpScan);
   const post = (body: unknown) =>
     api.fetch(
-      new Request("https://loadsheet.dev/api/mcp", {
+      new Request("https://ismcpok.dev/api/mcp", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
@@ -181,7 +181,7 @@ describe("a URL", () => {
     );
     expect(result).toMatchObject({
       source: "url",
-      ci: "npx loadsheet mcp https://mcp.deepwiki.com/mcp",
+      ci: "npx is-mcp-ok https://mcp.deepwiki.com/mcp",
       server: { name: "DeepWiki" },
     });
   });
@@ -195,7 +195,7 @@ describe("a URL", () => {
       const error = await scanError(scanMcp(parseMcpScanInput({ url }), { fetch }));
       expect(error).toMatchObject({ code: "auth-required", status: 401 });
       expect(error.auth).toEqual({
-        command: `npx loadsheet mcp 'https://mcp.example.dev/mcp?team=a&b=c' --header "Authorization: Bearer $TOKEN"`,
+        command: `npx is-mcp-ok 'https://mcp.example.dev/mcp?team=a&b=c' --header "Authorization: Bearer $TOKEN"`,
         status,
         oauth: false,
       });
@@ -218,8 +218,8 @@ describe("a URL", () => {
     const url = "https://mcp.example.dev/mcp";
     const error = await scanError(scanMcp(parseMcpScanInput({ url }), { fetch }));
     expect(error.auth).toEqual({
-      command: "npx loadsheet mcp https://mcp.example.dev/mcp --login",
-      tokenCommand: `npx loadsheet mcp ${url} --header "Authorization: Bearer $TOKEN"`,
+      command: "npx is-mcp-ok https://mcp.example.dev/mcp --login",
+      tokenCommand: `npx is-mcp-ok ${url} --header "Authorization: Bearer $TOKEN"`,
       status,
       oauth: true,
     });
@@ -309,7 +309,7 @@ describe("client ID metadata documents", () => {
 
   test.each(docs)("%s parses and its client_id is its own URL", (name) => {
     const doc = JSON.parse(readFileSync(new URL(name, dir), "utf8"));
-    expect(doc.client_id).toBe(`https://loadsheet.dev/oauth/${name}`);
+    expect(doc.client_id).toBe(`https://ismcpok.dev/oauth/${name}`);
     expect(doc).toMatchObject({
       grant_types: ["authorization_code"],
       response_types: ["code"],
@@ -319,7 +319,7 @@ describe("client ID metadata documents", () => {
 
   test("redirect to the page and to the CLI's loopback callback", () => {
     const read = (name: string) => JSON.parse(readFileSync(new URL(name, dir), "utf8"));
-    expect(read("web-client.json").redirect_uris).toEqual(["https://loadsheet.dev/mcp"]);
+    expect(read("web-client.json").redirect_uris).toEqual(["https://ismcpok.dev/"]);
     expect(read("cli-client.json").redirect_uris).toEqual([
       "http://127.0.0.1:33418/callback",
       "http://127.0.0.1/callback",

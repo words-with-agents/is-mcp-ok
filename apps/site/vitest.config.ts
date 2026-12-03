@@ -8,7 +8,6 @@ export default defineConfig({
   test: {
     name: "site",
     include: ["test/**/*.test.ts"],
-    // TEMPORARY: the server's tests move with the server code (unit 5).
-    exclude: ["**/node_modules/**", "test/mcp.test.ts", "test/mcp-fixtures.test.ts"],
+    exclude: ["**/node_modules/**"],
   },
 });

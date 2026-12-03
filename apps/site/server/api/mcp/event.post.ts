@@ -3,9 +3,9 @@ import { requireRateLimit } from "vite-hub/rate-limit";
 import { McpScanError, clientKey, countMcpEvent, parseMcpEvent } from "#server/utils/mcp";
 
 /**
-  `POST /api/mcp/event` with `{ event }`: the MCP page says how a sign-in in the visitor's browser went (`oauth-ready`,
+  `POST /api/mcp/event` with `{ event }`: the check page says how a sign-in in the visitor's browser went (`oauth-ready`,
   `oauth-blocked`, `oauth-done` or `oauth-failed`), and today's count for that name goes up by one. Any other field is
-  refused, so no URL, host or tool name reaches loadsheet.dev this way.
+  refused, so no URL, host or tool name reaches ismcpok.dev this way.
 */
 export default defineHandler(async (event) => {
   event.res.headers.set("cache-control", "no-store");

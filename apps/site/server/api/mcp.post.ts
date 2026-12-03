@@ -14,12 +14,12 @@ import {
 /**
   `POST /api/mcp` with `{ url }` or `{ toolList }`, and optional `clients`: an MCP server's tools/list checked against
   what each client does with it. A URL is read once over https, never stored or logged, and a server that wants a
-  token gets back the loadsheet command that reads it locally, its HTTP status, and `oauth` when it offers a sign-in the
+  token gets back the is-mcp-ok command that reads it locally, its HTTP status, and `oauth` when it offers a sign-in the
   visitor's browser can try. Only a daily count per outcome is kept.
 */
 export default defineHandler(async (event) => {
   event.res.headers.set("cache-control", "no-store");
-  // A URL scan sends up to 43 requests to someone else's server, so the bucket is tighter than /api/resolve's.
+  // A URL scan sends up to 43 requests to someone else's server, so an address gets 10 scans a minute.
   await requireRateLimit({ headers: event.req.headers }, "mcp", {
     key: clientKey(event),
     limit: 10,
