@@ -1,7 +1,15 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "vite-plus/test";
-import { claudeTokens, MCP_CHARS_PER_TOKEN, mcpBudget, mcpReport } from "../src/index.ts";
+import { describe, expect, test } from "vite-plus/test";
+import {
+  claudeTokens,
+  MCP_CHARS_PER_TOKEN,
+  mcpBudget,
+  mcpBudgetCost,
+  mcpBudgetDiff,
+  mcpReport,
+} from "../src/index.ts";
 import { mcpSessionFixtures } from "../src/session-fixtures.ts";
+import type { McpTool } from "../src/types.ts";
 
 const session = mcpSessionFixtures.orders;
 const read = (fixture: string) =>
@@ -54,4 +62,59 @@ test("claudeTokens rounds characters over a ratio", () => {
   expect(claudeTokens(24)).toBe(10);
   expect(claudeTokens(23, MCP_CHARS_PER_TOKEN.answer)).toBe(10);
   expect(claudeTokens(0)).toBe(0);
+});
+
+describe("mcpBudgetDiff", () => {
+  const before = mcpBudget(session);
+  const search = session.tools[0] as McpTool;
+
+  test("is empty against the same list", () => {
+    expect(mcpBudgetDiff(before, mcpBudget(session))).toEqual({
+      ratio: 2.4,
+      before: 227,
+      after: 227,
+      delta: 0,
+      share: 0,
+      instructions: { before: 22, after: 22, delta: 0 },
+      tools: [],
+      unchanged: 2,
+    });
+    expect(mcpBudgetCost(before)).toBe(before.total + before.instructions);
+  });
+
+  test("names each tool added, removed or changed, the largest change first", () => {
+    const after = mcpBudget({
+      initialize: { ...session.initialize, instructions: "Orders." },
+      tools: [
+        { ...search, description: `${search.description} Use it before get_order.` },
+        { name: "cancel_order", description: "Cancel an order.", inputSchema: { type: "object" } },
+      ],
+    });
+    const diff = mcpBudgetDiff(before, after);
+    expect(diff.tools).toEqual([
+      { tool: "get_order", before: 75, after: null, delta: -75 },
+      { tool: "cancel_order", before: null, after: 37, delta: 37 },
+      { tool: "search_orders", before: 130, after: 140, delta: 10 },
+    ]);
+    expect(diff).toMatchObject({
+      before: 227,
+      after: mcpBudgetCost(after),
+      instructions: { before: 22, after: 3, delta: -19 },
+      unchanged: 0,
+    });
+    expect(diff.delta).toBe(diff.after - 227);
+    expect(diff.share).toBeCloseTo(diff.delta / 227);
+  });
+
+  test("has no share when the baseline costs nothing", () => {
+    expect(mcpBudgetDiff(mcpBudget({ tools: [] }), before)).toMatchObject({
+      before: 0,
+      after: 227,
+      share: null,
+    });
+  });
+
+  test("refuses budgets measured at two ratios", () => {
+    expect(() => mcpBudgetDiff(mcpBudget(session, 4), before)).toThrow(RangeError);
+  });
 });

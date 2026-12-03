@@ -357,6 +357,109 @@ describe("is-mcp-ok", () => {
   });
 });
 
+describe("is-mcp-ok budget limits", () => {
+  // DeepWiki: 553 tokens of tools and 1,621 of instructions, 2,174 in all.
+  const smaller = () =>
+    writeList("baseline-smaller", {
+      initialize: deepwiki.initialize,
+      tools: deepwiki.tools.slice(1),
+    });
+
+  it("--save writes the initialize and tools it read, which read back the same", async () => {
+    const saved = join(scratch, "mcp-tools.json");
+    const result = await run(`${base}/mcp?key=abc`, "--save", saved, "--json");
+    expect(result.status).toBe(0);
+    const text = readFileSync(saved, "utf8");
+    expect(JSON.parse(text)).toEqual({ initialize: deepwiki.initialize, tools: deepwiki.tools });
+    expect(text).toMatch(/^\{\n {2}"initialize"/u);
+    expect(text).not.toMatch(/key=abc|127\.0\.0\.1/u);
+    const again = JSON.parse((await run(saved, "--json")).stdout);
+    expect(again.budget).toEqual(JSON.parse(result.stdout).budget);
+  });
+
+  it("--save never writes the calls or a header", async () => {
+    const saved = join(scratch, "private-tools.json");
+    const result = await run(
+      `${base}/private/mcp`,
+      "--header",
+      `Authorization: Bearer ${TOKEN}`,
+      "--save",
+      saved,
+    );
+    expect(result.status).toBe(0);
+    expect(Object.keys(JSON.parse(readFileSync(saved, "utf8")))).toEqual(["initialize", "tools"]);
+    expect(readFileSync(saved, "utf8")).not.toContain(TOKEN);
+  });
+
+  it("--baseline prints what each tool added and --json carries budgetDiff", async () => {
+    const baseline = await smaller();
+    const result = await run(fixture, "--baseline", baseline);
+    expect(result.status).toBe(0);
+    const first = (deepwiki.tools[0] as { name: string }).name;
+    expect(result.stdout).toMatch(
+      new RegExp(
+        `\\nbudget vs \\S+baseline-smaller\\.json: \\d+ → 2174, \\+\\d+ Claude tokens \\(\\+[\\d.]+%\\)\\n`,
+        "u",
+      ),
+    );
+    expect(result.stdout).toMatch(
+      new RegExp(`\\n {2}${first} \\(new\\) +– +\\d+ +\\+\\d+\\n {2}2 tools unchanged\\n`, "u"),
+    );
+    const report = JSON.parse((await run(fixture, "--baseline", baseline, "--json")).stdout);
+    expect(report.budgetDiff).toMatchObject({
+      after: 2174,
+      instructions: { delta: 0 },
+      tools: [{ tool: first, before: null }],
+      unchanged: 2,
+    });
+    expect(report.budgetDiff.delta).toBe(2174 - report.budgetDiff.before);
+  });
+
+  it("--max-increase fails a run whose budget grew past it, in tokens or percent", async () => {
+    const baseline = await smaller();
+    const { budgetDiff } = JSON.parse(
+      (await run(fixture, "--baseline", baseline, "--json")).stdout,
+    );
+    const percent = (budgetDiff.share * 100).toFixed(1);
+    const failed = await run(fixture, "--baseline", baseline, "--max-increase", "5%");
+    expect(failed.status).toBe(1);
+    expect(failed.stdout).toContain(
+      `, budget +${budgetDiff.delta} Claude tokens (+${percent}%), over --max-increase 5%\n`,
+    );
+    const args = [fixture, "--baseline", baseline, "--max-increase"];
+    expect((await run(...args, `${budgetDiff.delta - 1}`)).status).toBe(1);
+    expect((await run(...args, `${budgetDiff.delta}`)).status).toBe(0);
+    expect((await run(...args, "50%")).status).toBe(0);
+    expect((await run(fixture, "--baseline", fixture, "--max-increase", "0")).status).toBe(0);
+  });
+
+  it("--max-tokens fails a run over it, counting the instructions", async () => {
+    const failed = await run(fixture, "--max-tokens", "2173", "--quiet");
+    expect(failed.status).toBe(1);
+    expect(failed.stdout).toMatch(/, budget 2174 Claude tokens, over --max-tokens 2173\n/u);
+    expect((await run(fixture, "--max-tokens", "2174")).status).toBe(0);
+  });
+
+  it("a baseline it can't read stops the run before any request", async () => {
+    seen.length = 0;
+    const result = await run(`${base}/mcp`, "--baseline", join(scratch, "nope.json"));
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("Cannot read --baseline");
+    expect(seen).toEqual([]);
+  });
+
+  it.each([
+    [[fixture, "--save", "out.json"], "--save writes what it reads from a server"],
+    [[fixture, "--max-increase", "5%"], "add --baseline"],
+    [[fixture, "--baseline", fixture, "--max-increase", "5 %"], "--max-increase takes"],
+    [[fixture, "--max-tokens", "1e3"], "--max-tokens takes a whole number"],
+  ])("%j is a usage error, exit 2", async (args: string[], message: string) => {
+    const result = await run(...args);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(message);
+  });
+});
+
 const S = MCP_SESSION_SENTINEL;
 
 /** Runs `is-mcp-ok <args>` with `input` on stdin. */

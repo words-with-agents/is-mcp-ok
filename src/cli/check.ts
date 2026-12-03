@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { failure, FailureError, readerFlags, type Out } from "readerly";
 import {
@@ -6,6 +6,9 @@ import {
   fetchMcpToolList,
   isMcpHeaderName,
   McpAuthError,
+  mcpBudget,
+  mcpBudgetCost,
+  mcpBudgetDiff,
   MCP_CLIENT_LABELS,
   McpFetchError,
   mcpDocsUrl,
@@ -14,6 +17,7 @@ import {
   normalizeSession,
   parseMcpEndpoint,
   type McpBudget,
+  type McpBudgetDiff,
   type McpClient,
   type McpRefusedCall,
   type McpSampleCall,
@@ -72,6 +76,17 @@ Options:
   --copilot-studio-standard
                           Fail on Copilot Studio's standard-harness errors when checking that client
   --max-warnings <n>      Also exit 1 when there are more than <n> warnings
+
+Budget:
+  --save <file>           With a URL: write the { initialize, tools } it read to <file>, as a
+                          baseline to commit. Never the calls, a header or the URL
+  --baseline <file>       Compare the budget with this saved tools/list, any file the CLI reads,
+                          and print what each tool added or removed
+  --max-increase <n|n%>   With --baseline: exit 1 when the budget grew by more than <n> Claude
+                          tokens, or <n> percent
+  --max-tokens <n>        Exit 1 when the budget is over <n> Claude tokens
+                          The budget these limit is the tools list plus the instructions: what a
+                          client sends the model before any call
   -h, --help              Print this help
   -v, --version           Print the version
 
@@ -79,11 +94,12 @@ Output:
   --json                  Print the result as JSON: the shape ismcpok.dev's POST /api/mcp answers
 ${OUTPUT_HELP}
 Exit codes: 0 with no error diagnostics, no answer a client check warns on, and within any
---max-warnings limit; 1 on an error diagnostic, on an answer's client warning or error, or when
-that limit is exceeded; 2 on invalid usage or file input; 3 when the server can't be read.
-Diagnostic warnings alone pass by default; use --max-warnings 0 to fail on any. An answer's
-client checks are warn at most, so a warning there fails the run. The budget, the advice and
-each answer's causes are info and never fail a run.
+--max-warnings, --max-tokens or --max-increase limit; 1 on an error diagnostic, on an answer's
+client warning or error, or when a limit is exceeded; 2 on invalid usage or file input; 3 when
+the server can't be read. Diagnostic warnings alone pass by default; use --max-warnings 0 to fail
+on any. An answer's client checks are warn at most, so a warning there fails the run. The advice
+and each answer's causes are info and never fail a run, and the budget fails one only over
+--max-tokens or --max-increase.
 Each code is explained at ${DOCS}.
 `;
 
@@ -101,6 +117,7 @@ type Report = ReturnType<typeof mcpReport> & {
   source: "url" | "json";
   endpoint?: string;
   refused?: McpRefusedCall[];
+  budgetDiff?: McpBudgetDiff;
 };
 
 export async function run(argv: string[]): Promise<number> {
@@ -126,6 +143,10 @@ async function check(out: Out<Report>, argv: string[]): Promise<number> {
         client: { type: "string", multiple: true },
         "copilot-studio-standard": { type: "boolean" },
         "max-warnings": { type: "string" },
+        save: { type: "string" },
+        baseline: { type: "string" },
+        "max-increase": { type: "string" },
+        "max-tokens": { type: "string" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
       },
@@ -157,12 +178,26 @@ async function check(out: Out<Report>, argv: string[]): Promise<number> {
   const maxWarnings = values["max-warnings"];
   if (maxWarnings !== undefined && !/^\d+$/u.test(maxWarnings))
     fail(`--max-warnings takes a whole number, got ${maxWarnings}`);
+  const maxTokens = values["max-tokens"];
+  if (maxTokens !== undefined && !/^\d+$/u.test(maxTokens))
+    fail(`--max-tokens takes a whole number, got ${maxTokens}`);
+  const maxIncrease = values["max-increase"];
+  const increase =
+    maxIncrease === undefined ? undefined : /^(\d+(?:\.\d+)?)(%?)$/u.exec(maxIncrease);
+  if (maxIncrease !== undefined && !increase)
+    fail(
+      `--max-increase takes a number of tokens or a percentage, such as 200 or 5%, got ${maxIncrease}`,
+    );
+  if (maxIncrease !== undefined && values.baseline === undefined)
+    fail("--max-increase compares with a baseline; add --baseline <file>");
 
   const url = isUrl(target);
   if (!url && values.header) fail("--header is sent to a server; a file has none");
   if (!url && values.login) fail("--login signs in to a server; a file has none");
   if (!url && values.call !== undefined)
     fail("--call calls a server's tools; a file records its calls in `calls`");
+  if (!url && values.save !== undefined)
+    fail("--save writes what it reads from a server; a file is saved already");
   const headers: Record<string, string> = {};
   for (const header of values.header ?? []) {
     const colon = header.indexOf(":");
@@ -172,6 +207,10 @@ async function check(out: Out<Report>, argv: string[]): Promise<number> {
   }
   if (values.login && Object.keys(headers).some((name) => name.toLowerCase() === "authorization"))
     fail("--login gets its own token; drop the Authorization --header or --login");
+
+  // Read before the server, so a missing baseline stops the run before any request.
+  const baseline =
+    values.baseline === undefined ? undefined : await readSession(values.baseline, "--baseline");
 
   // Messages and output name the origin only: a path or query can hold a token.
   const endpoint = url ? mcpEndpointLabel(target) : undefined;
@@ -220,20 +259,20 @@ async function check(out: Out<Report>, argv: string[]): Promise<number> {
       );
     }
   } else {
-    let text: string;
+    list = await readSession(target);
+  }
+  if (values.save !== undefined) {
+    const saved = {
+      ...(list.initialize ? { initialize: list.initialize } : {}),
+      tools: list.tools,
+    };
     try {
-      text = await readFile(target, "utf8");
+      await writeFile(values.save, `${JSON.stringify(saved, null, 2)}\n`);
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
       fail(
-        `Cannot read ${target}: ${code === "ENOENT" ? "no such file" : (error as Error).message}`,
+        `Cannot write ${values.save}: ${(error as NodeJS.ErrnoException).code ?? "not writable"}`,
       );
     }
-    list = parseJson(
-      text,
-      (message) => fail(`${target} is not a tools/list or session: ${message}`),
-      normalizeSession,
-    );
   }
 
   const report: Report = {
@@ -246,6 +285,8 @@ async function check(out: Out<Report>, argv: string[]): Promise<number> {
     }),
     ...(refused ? { refused } : {}),
   };
+  if (baseline)
+    report.budgetDiff = mcpBudgetDiff(mcpBudget(baseline, report.budget.ratio), report.budget);
   out.set(report);
 
   const file = url ? undefined : target;
@@ -259,7 +300,10 @@ async function check(out: Out<Report>, argv: string[]): Promise<number> {
     for (const record of adviceRecords(answer.advice.map((advice) => ({ advice, about }))))
       out.diagnostic(record);
   }
-  logSections(out, sections(report));
+  logSections(out, [
+    ...sections(report),
+    report.budgetDiff ? renderBudgetDiff(report.budgetDiff, values.baseline!) : [],
+  ]);
   if (report.diagnostics.length && !out.profile.full)
     out.next(rerunWith(undefined, argv, "--full"), `adds each code's link to ${DOCS}`);
   if (report.copilotStudioStandardBreaks && !standard)
@@ -284,10 +328,24 @@ async function check(out: Out<Report>, argv: string[]): Promise<number> {
     answer.clientFindings.some((finding) => finding.severity !== "info"),
   );
   const overLimit = maxWarnings !== undefined && warnings > Number(maxWarnings);
+  const cost = mcpBudgetCost(report.budget);
+  const overTokens = maxTokens !== undefined && cost > Number(maxTokens);
+  const diff = report.budgetDiff;
+  const overIncrease =
+    !!increase &&
+    !!diff &&
+    (increase[2]
+      ? diff.delta > 0 && (diff.share === null || diff.share * 100 > Number(increase[1]))
+      : diff.delta > Number(increase[1]));
   const name = [report.server?.name, report.server?.version].filter(Boolean).join(" ");
+  const over = [
+    overLimit && `more warnings than --max-warnings ${maxWarnings}`,
+    overTokens && `budget ${cost} Claude tokens, over --max-tokens ${maxTokens}`,
+    overIncrease && `budget ${change(diff!)}, over --max-increase ${maxIncrease}`,
+  ].filter(Boolean);
   return out.end({
-    status: errors > 0 || answerFailures || overLimit ? "failed" : "ok",
-    summary: `for ${name ? `MCP server ${name} at ` : ""}${endpoint ?? target}: ${plural(report.toolCount, "tool")}, ${plural(report.clients.length, "client")} checked${overLimit ? `, more warnings than --max-warnings ${maxWarnings}` : ""}`,
+    status: errors > 0 || answerFailures || over.length ? "failed" : "ok",
+    summary: `for ${name ? `MCP server ${name} at ` : ""}${endpoint ?? target}: ${plural(report.toolCount, "tool")}, ${plural(report.clients.length, "client")} checked${over.map((reason) => `, ${reason}`).join("")}`,
   });
 }
 
@@ -355,6 +413,59 @@ function renderBudget(budget: McpBudget): string[] {
       `  output schemas: ${plural(budget.outputSchemas, "token")}, outside the total; whether clients send them to the model is unverified`,
     );
   return lines;
+}
+
+const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
+
+/** A budget's change in tokens and, when the baseline costs anything, in percent. */
+const change = (diff: McpBudgetDiff) =>
+  `${signed(diff.delta)} Claude tokens${diff.share === null ? "" : ` (${diff.share > 0 ? "+" : ""}${(diff.share * 100).toFixed(1)}%)`}`;
+
+function renderBudgetDiff(diff: McpBudgetDiff, baseline: string): string[] {
+  const lines = [`budget vs ${baseline}: ${diff.before} → ${diff.after}, ${change(diff)}`];
+  const count = (n: number | null) => (n === null ? "–" : String(n));
+  const rows = diff.tools.map((tool) => [
+    `${tool.tool}${tool.before === null ? " (new)" : tool.after === null ? " (removed)" : ""}`,
+    count(tool.before),
+    count(tool.after),
+    signed(tool.delta),
+  ]);
+  if (diff.instructions.delta)
+    rows.push([
+      "instructions",
+      String(diff.instructions.before),
+      String(diff.instructions.after),
+      signed(diff.instructions.delta),
+    ]);
+  if (rows.length) {
+    const header = ["", "before", "after", "change"];
+    const widths = header.map((cell, column) =>
+      Math.max(cell.length, ...rows.map((row) => row[column]!.length)),
+    );
+    for (const row of [header, ...rows])
+      lines.push(
+        `  ${row.map((cell, column) => (column ? cell.padStart(widths[column]!) : cell.padEnd(widths[column]!))).join("  ")}`.trimEnd(),
+      );
+  }
+  if (diff.unchanged) lines.push(`  ${plural(diff.unchanged, "tool")} unchanged`);
+  return lines;
+}
+
+/** A tools/list or session file, as `is-mcp-ok <file>` reads it. */
+async function readSession(path: string, flag?: string): Promise<McpSession> {
+  const named = flag ? `${flag} ${path}` : path;
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    fail(`Cannot read ${named}: ${code === "ENOENT" ? "no such file" : (error as Error).message}`);
+  }
+  return parseJson(
+    text,
+    (message) => fail(`${named} is not a tools/list or session: ${message}`),
+    normalizeSession,
+  );
 }
 
 /**

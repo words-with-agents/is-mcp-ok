@@ -28,20 +28,24 @@ npx is-mcp-ok tools.json
 
 Use the final endpoint URL: is-mcp-ok does not follow redirects. The output names only the endpoint's origin, since a path or query can hold a token.
 
-| Option                      | What it does                                                                                                                          |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `--header "Name: value"`    | Send this header with every request, such as `--header "Authorization: Bearer $TOKEN"`. Repeatable. is-mcp-ok never prints its value. |
-| `--login`                   | Sign in through your browser when the server answers 401 with an OAuth challenge. See [Sign in](#sign-in).                            |
-| `--call <file>`             | After `tools/list`, call the read-only tools listed in the file and check their answers. See [Sample calls](#sample-calls).           |
-| `--client <id>`             | Check only this client. Repeatable.                                                                                                   |
-| `--copilot-studio-standard` | Treat findings documented for Copilot Studio's standard harness as applicable to that target.                                         |
-| `--max-warnings <n>`        | Also exit `1` when there are more than `<n>` warnings.                                                                                |
-| `--json`                    | Print the result as JSON, the same shape `POST /api/mcp` on ismcpok.dev answers.                                                      |
-| `--format <name>`           | Print `text`, `agent`, `json` or `jsonl`. Without it, is-mcp-ok picks one for its reader. See [Output](#output).                      |
-| `--full`                    | Print every finding with its docs link, past any limit.                                                                               |
-| `--max-chars <n>`           | Cut the `agent` output at `<n>` characters instead of 8,000.                                                                          |
-| `--quiet`                   | Leave the info findings, the budget and the answers out of the text output.                                                           |
-| `-h`, `--help`              | Print the help.                                                                                                                       |
+| Option                      | What it does                                                                                                                                 |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--header "Name: value"`    | Send this header with every request, such as `--header "Authorization: Bearer $TOKEN"`. Repeatable. is-mcp-ok never prints its value.        |
+| `--login`                   | Sign in through your browser when the server answers 401 with an OAuth challenge. See [Sign in](#sign-in).                                   |
+| `--call <file>`             | After `tools/list`, call the read-only tools listed in the file and check their answers. See [Sample calls](#sample-calls).                  |
+| `--client <id>`             | Check only this client. Repeatable.                                                                                                          |
+| `--copilot-studio-standard` | Treat findings documented for Copilot Studio's standard harness as applicable to that target.                                                |
+| `--max-warnings <n>`        | Also exit `1` when there are more than `<n>` warnings.                                                                                       |
+| `--save <file>`             | With a URL: write the `{ initialize, tools }` it read to `<file>`, as a [baseline](#limit-the-budget). Never the calls, a header or the URL. |
+| `--baseline <file>`         | Compare the [budget](#budget) with a saved `tools/list`, and print what each tool added or removed.                                          |
+| `--max-increase <n\|n%>`    | With `--baseline`: also exit `1` when the budget grew by more than `<n>` Claude tokens, or `<n>` percent.                                    |
+| `--max-tokens <n>`          | Also exit `1` when the budget is over `<n>` Claude tokens.                                                                                   |
+| `--json`                    | Print the result as JSON, the same shape `POST /api/mcp` on ismcpok.dev answers.                                                             |
+| `--format <name>`           | Print `text`, `agent`, `json` or `jsonl`. Without it, is-mcp-ok picks one for its reader. See [Output](#output).                             |
+| `--full`                    | Print every finding with its docs link, past any limit.                                                                                      |
+| `--max-chars <n>`           | Cut the `agent` output at `<n>` characters instead of 8,000.                                                                                 |
+| `--quiet`                   | Leave the info findings, the budget and the answers out of the text output.                                                                  |
+| `-h`, `--help`              | Print the help.                                                                                                                              |
 
 The client ids are `claude-code`, `claude`, `claude-directory`, `chatgpt`, `codex`, `cursor`, `vscode`, `gemini-cli` and `copilot-studio`.
 
@@ -195,13 +199,36 @@ MCP0004, indented JSON in tool output, needs the server's source, so `is-mcp-ok`
 
 ## Budget, advice and answers
 
-After the diagnostics, a report has three sections of is-mcp-ok's own: `budget`, `advice` and `answers`. Every rule in them is `info`, and none of them changes the exit code. The one exception is each answer's `clientFindings`: a client check at `warn` fails the run, as [exit codes](#exit-codes) explain.
+After the diagnostics, a report has three sections of is-mcp-ok's own: `budget`, `advice` and `answers`. Every rule in them is `info`, and none of them changes the exit code on its own. There are two exceptions: the budget fails a run over [a limit you set](#limit-the-budget), and a client check at `warn` on an answer's `clientFindings` fails it too, as [exit codes](#exit-codes) explain.
 
 ### Budget
 
 `budget` is what `initialize` and `tools/list` cost in Claude tokens before any call. Each tool has a row: its description, its input schema, its output schema, and `total`, the whole tool entry without its output schema. The server's instructions get their own row, `instructions`, outside the tools' `total`. Output schemas are counted apart in `outputSchemas`, since whether clients send them to the model is unverified.
 
 Tokens are characters divided by 2.4, the `ratio` in the report. The usual ÷ 4 fits OpenAI's o200k tokenizer, which measures 4.0 to 4.6 characters per token on `tools/list`. Claude 5.5 measures 1.75 to 2.9 characters per token on answers and 2.4 to 2.9 on `tools/list`, so ÷ 4 undercounts Claude by a quarter to a half. Opus, Sonnet and Haiku count the same. `claude-code/result-token-warning` keeps ÷ 4, because it copies Claude Code's own estimate.
+
+#### Limit the budget
+
+What a client sends the model before any call is the tools' `total` plus `instructions`. Two flags fail a run on it, as a bundle-size check does:
+
+- `--max-tokens <n>` exits `1` when it is over `<n>` Claude tokens.
+- `--max-increase <n|n%>` exits `1` when it grew by more than `<n>` tokens, or `<n>` percent, since a baseline: the last `tools/list` you accepted, saved as JSON. Pass it with `--baseline <file>`. Any file `is-mcp-ok <file>` reads works.
+
+`--save <file>` writes what the CLI read from a server, `{ initialize, tools }`, as a baseline. Commit it, and a pull request's diff shows which descriptions and schemas changed. To accept a larger budget, run `--save` again and commit the file.
+
+```sh
+npx is-mcp-ok http://localhost:3000/mcp --save mcp-tools.json
+npx is-mcp-ok http://localhost:3000/mcp --baseline mcp-tools.json --max-increase 5%
+```
+
+With `--baseline`, the text output adds what each tool added, removed or changed, and `--json` adds `budgetDiff`: `before`, `after`, `delta` and `share` of the budget, the `instructions` before and after, and each tool that changed. Both sides are measured with the CLI that runs, so a new ratio never shows as a change.
+
+```text
+budget vs mcp-tools.json: 1930 → 2174, +244 Claude tokens (+12.6%)
+                           before  after  change
+  ask_wiki_question (new)       –    244    +244
+  2 tools unchanged
+```
 
 ### Advice
 
@@ -254,12 +281,12 @@ The `budget`, `advice` and `answers` sections hold counts, rule ids, JSON pointe
 
 | Code | Meaning                                                                                                                                                            |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `0`  | No `error` diagnostics, no client check warns on an answer, and the warning count is within any `--max-warnings` limit.                                            |
-| `1`  | At least one `error` diagnostic, a client check at `warn` or `error` on an answer, or more warnings than `--max-warnings` allows.                                  |
+| `0`  | No `error` diagnostics, no client check warns on an answer, and the run is within any `--max-warnings`, `--max-tokens` or `--max-increase` limit.                  |
+| `1`  | At least one `error` diagnostic, a client check at `warn` or `error` on an answer, more warnings than `--max-warnings` allows, or a budget over its limit.         |
 | `2`  | A bad flag, a file that can't be read, or a file that isn't a `tools/list` or a session.                                                                           |
 | `3`  | is-mcp-ok can't read the server: the connection fails, it answers 401, or it returns an error. A `--login` sign-in declined or not finished in time exits `3` too. |
 
-`info` never affects the exit code, and neither do the budget, the advice or an answer's causes. A sample call that fails or isn't made doesn't either. Without `--max-warnings`, diagnostic warnings alone don't fail a run.
+`info` never affects the exit code, and neither do the advice or an answer's causes. The budget affects it only over `--max-tokens` or `--max-increase`. A sample call that fails or isn't made doesn't either. Without `--max-warnings`, diagnostic warnings alone don't fail a run.
 
 An answer's client checks fail it at `warn`. None of them is an `error`: the client still gets the answer, but cuts it, saves it to a file, or drops the part the model needed. A warning there is the failure worth catching, so a run, or a test, that checks answers fails on it.
 
@@ -280,7 +307,7 @@ The CLI needs a `tools/list` to read. Where it reads one depends on how your ser
 | A deployed one, such as a preview or staging | [Its URL, with a token from a secret](#a-deployed-server)       |
 | A stdio server, or one the job can't reach   | [A file with its `tools/list`](#a-stdio-server-or-a-saved-list) |
 
-Pass `--max-warnings 0` to fail on warnings too.
+Pass `--max-warnings 0` to fail on warnings too, and `--baseline` with `--max-increase` to [fail when the tools list grows](#fail-when-the-tools-list-grows).
 
 ### A server the job starts
 
@@ -319,6 +346,30 @@ The CLI reads Streamable HTTP only. To check a stdio server, write its `tools/li
 ```
 
 A list your own tooling writes works too: the CLI reads a tools array, `{ tools }`, `{ initialize, tools }` or a JSON-RPC `tools/list` response.
+
+### Fail when the tools list grows
+
+Commit a baseline once, from a server you run locally:
+
+```sh
+npx is-mcp-ok http://localhost:3000/mcp --save mcp-tools.json
+```
+
+Then compare each pull request with it. The step fails when the [budget](#limit-the-budget) grew by more than 5%:
+
+```yaml [.github/workflows/checks.yml]
+- name: Check the MCP server
+  run: pnpm exec is-mcp-ok http://localhost:3000/mcp --baseline mcp-tools.json --max-increase 5%
+```
+
+When the growth is intended, run `--save` again and commit `mcp-tools.json` in the pull request. This works in forks and needs no token.
+
+To compare with production instead, save its list in one step and check the pull request's server in the next:
+
+```yaml [.github/workflows/checks.yml]
+- run: npx is-mcp-ok@0.1.1 https://example.com/mcp --save base.json
+- run: npx is-mcp-ok@0.1.1 http://localhost:3000/mcp --baseline base.json --max-increase 5%
+```
 
 ## Check tools in your own tests
 

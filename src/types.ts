@@ -332,3 +332,31 @@ export interface McpBudget {
   /** Every output schema together; whether clients forward them is unverified. */
   outputSchemas: number;
 }
+
+/** One tool's `total` in a baseline and now, in Claude tokens. */
+export interface McpBudgetDiffTool {
+  tool: string;
+  /** Null when the baseline doesn't list the tool. */
+  before: number | null;
+  /** Null when the list no longer has the tool. */
+  after: number | null;
+  delta: number;
+}
+
+/**
+ * How the cost of connecting changed from a baseline: every tool entry plus the instructions,
+ * without output schemas, in Claude tokens.
+ */
+export interface McpBudgetDiff {
+  ratio: number;
+  before: number;
+  after: number;
+  delta: number;
+  /** `delta` over `before`, or null when the baseline costs nothing. */
+  share: number | null;
+  instructions: { before: number; after: number; delta: number };
+  /** Each tool added, removed or changed, the largest change first. */
+  tools: McpBudgetDiffTool[];
+  /** Tools in both with the same `total`. */
+  unchanged: number;
+}
