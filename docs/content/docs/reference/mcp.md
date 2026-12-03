@@ -152,7 +152,7 @@ npx is-mcp-ok check-result --tool search_orders --tools tools.json < result.json
 
 ### Answers on ismcpok.dev
 
-[ismcpok.dev](/) checks a pasted `tools/list` or session in your browser tab. The paste never reaches ismcpok.dev, and `POST /api/mcp` rejects a body with `calls`.
+ismcpok.dev doesn't take a recorded session: check one with `npx is-mcp-ok <file>`. `POST /api/mcp` rejects a body with `calls`.
 
 After you [sign in](#on-ismcpokdev) to a server, choose **Preview sample calls** to review tool names and generated arguments without calling any tools. Read-only is the server's claim, not a guarantee. Select only calls you trust, then choose **Call selected tools**. The tab checks that the exact approved arguments still match the calling session's schema and skips schemas it cannot sample safely. It names skipped tools and explains why. The answers are checked in the tab and never reach ismcpok.dev. Without sign-in, ismcpok.dev reads only `tools/list` and never calls a tool.
 

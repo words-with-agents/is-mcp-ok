@@ -16,11 +16,8 @@ export type SignInModule = Pick<
   "beginSignIn" | "countSignIn" | "finishSignIn" | "probeSignIn" | "signedInHeaders"
 >;
 
-/** The parts of `mcpLocal.ts` the page calls: checking a pasted session and sampling calls, both in the tab. */
-export type LocalModule = Pick<
-  typeof import("./mcpLocal"),
-  "checkSession" | "previewMcp" | "sampleMcp"
->;
+/** The parts of `mcpLocal.ts` the page calls: previewing and sampling calls in the tab. */
+export type LocalModule = Pick<typeof import("./mcpLocal"), "previewMcp" | "sampleMcp">;
 
 export interface McpCheckDeps {
   /** POSTs the URL to `/api/mcp`, rejecting with `$fetch`'s error. */
@@ -42,8 +39,8 @@ const BLOCKED = { state: "blocked" } as const;
 /**
   The MCP check page's state and steps. Every step takes a run id, and a step that finishes after a newer check started
   touches nothing, so a late sign-in result never overwrites the URL, the query or the report of the check after it.
-  A pasted session is checked in the tab and never reaches `scan`. Sample calls go from the tab to the server, with the
-  sign-in's token when the report came from one; that token never leaves `mcpSignIn.ts` except as that header.
+  Sample calls go from the tab to the server, with the sign-in's token when the report came from one; that token never
+  leaves `mcpSignIn.ts` except as that header.
 */
 export function useMcpCheck(deps: McpCheckDeps, initialUrl: string) {
   const url = ref(initialUrl);
@@ -57,7 +54,7 @@ export function useMcpCheck(deps: McpCheckDeps, initialUrl: string) {
   const previewRefused = ref<McpRefusedCall[]>();
   let sampleController: AbortController | undefined;
   const sampleFailed = ref<{ reason: string; status?: number }>();
-  // A report read from a server, by the Worker or by this tab after a sign-in, not one from a paste.
+  // A report read from a server, by the Worker or by this tab after a sign-in.
   const sampleable = ref(false);
   const canSample = computed(() => sampleable.value && !!url.value && !!result.value);
   let discovery: McpAuthDiscovery | undefined;
@@ -242,30 +239,6 @@ export function useMcpCheck(deps: McpCheckDeps, initialUrl: string) {
     await probe(id, stored.url);
   }
 
-  /**
-    Checks a pasted tools/list or session in the tab: no URL, no request to ismcpok.dev, and nothing to sample, since
-    a paste names no server.
-  */
-  async function paste(text: string) {
-    const id = ++run;
-    url.value = "";
-    reset();
-    pending.value = true;
-    const module = await deps.local().catch(() => undefined);
-    if (id !== run) return;
-    pending.value = false;
-    if (!module) {
-      error.value = { code: "unknown" };
-      return;
-    }
-    try {
-      result.value = module.checkSession(text);
-    } catch (e) {
-      if (!(e instanceof TypeError)) throw e;
-      error.value = { code: "invalid-session", message: e.message };
-    }
-  }
-
   /** Read a preview without calling tools, or use it once to dispatch only selected calls. */
   async function sample(selected?: string[]) {
     if (!canSample.value || sampling.value) return;
@@ -341,7 +314,6 @@ export function useMcpCheck(deps: McpCheckDeps, initialUrl: string) {
     sampleFailed,
     canSample,
     scan,
-    paste,
     sample,
     cancelSample,
     startSignIn,

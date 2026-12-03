@@ -375,7 +375,7 @@
 :where(.ismcpok) .mc > * {
   min-width: 0;
 }
-:where(.ismcpok) .mc > :is(.mc-check, .mc-try, .mc-paste) {
+:where(.ismcpok) .mc > :is(.mc-check, .mc-try) {
   max-width: 820px;
 }
 :where(.ismcpok) .mc h1 {
@@ -397,16 +397,6 @@
   flex: 1;
   height: 40px;
   font-size: 14px;
-}
-:where(.ismcpok) .mc-paste form {
-  display: grid;
-  gap: 8px;
-}
-:where(.ismcpok) .mc-paste .inp {
-  height: auto;
-  padding: 10px 12px;
-  font-size: 13px;
-  resize: vertical;
 }
 :where(.ismcpok) .mc-try {
   display: flex;

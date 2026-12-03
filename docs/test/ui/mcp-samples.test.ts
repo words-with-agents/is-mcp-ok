@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { createApp, h, nextTick } from "vue";
 import { describe, expect, it, vi } from "vite-plus/test";
-import Mcp from "../../app/components/Mcp.vue";
 import McpBudget from "../../app/components/McpBudget.vue";
 import McpSamples from "../../app/components/McpSamples.vue";
 import type { McpCheckBudget } from "../../app/lib/mcp";
@@ -10,13 +9,6 @@ function mount(component: unknown, props: Record<string, unknown>) {
   const root = document.createElement("div");
   document.body.append(root);
   createApp({ render: () => h(component as never, props) }).mount(root);
-  return root;
-}
-
-/** The whole MCP view, as the page at `/` renders it. */
-async function mountView(props: Record<string, unknown>) {
-  const root = mount(Mcp, props);
-  await nextTick();
   return root;
 }
 
@@ -87,26 +79,6 @@ describe("the MCP check's sample calls and budget in the browser", () => {
     expect(root.textContent).toContain("Not called in the last run");
     root.querySelector<HTMLButtonElement>("form button")!.click();
     expect(cancel).toHaveBeenCalledOnce();
-  });
-
-  it("hands a pasted or dropped session to the host", async () => {
-    const pasted: string[] = [];
-    const root = await mountView({ onPaste: (text: string) => pasted.push(text) });
-    const box = root.querySelector<HTMLTextAreaElement>(".mc-paste textarea")!;
-    const check = root.querySelector<HTMLButtonElement>(".mc-paste button")!;
-    expect(check.disabled).toBe(true);
-    box.value = '{"tools":[]}';
-    box.dispatchEvent(new Event("input"));
-    await nextTick();
-    check.click();
-    expect(pasted).toEqual(['{"tools":[]}']);
-
-    const file = new File(['{"tools":[],"calls":[]}'], "session.json");
-    const drop = new Event("drop", { cancelable: true }) as DragEvent;
-    Object.defineProperty(drop, "dataTransfer", { value: { files: [file] } });
-    box.dispatchEvent(drop);
-    await vi.waitFor(() => expect(pasted).toHaveLength(2));
-    expect(pasted[1]).toBe('{"tools":[],"calls":[]}');
   });
 
   it("opens the rest of the budget and keeps the button below it as Show less", async () => {

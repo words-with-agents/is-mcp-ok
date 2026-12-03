@@ -3,33 +3,17 @@ import {
   fetchMcpToolList,
   McpFetchError,
   mcpReport,
-  normalizeSession,
   type McpFetchErrorReason,
   type McpTool,
 } from "is-mcp-ok";
 import type { McpCheck, McpRefusedCall, McpSamplePreview } from "../lib/mcp";
 
 /**
-  The MCP check page's work that stays in the visitor's tab: checking a pasted session, and calling a server's
-  read-only tools to measure their answers. Nothing here sends a request to ismcpok.dev; the page loads this module
-  only when the visitor pastes a session or asks for sample calls, so `is-mcp-ok` stays out of the main bundle.
+  The MCP check page's work that stays in the visitor's tab: calling a server's read-only tools to measure their answers. Nothing here sends a request to ismcpok.dev; the page loads this module
+  only when the visitor asks for sample calls, so `is-mcp-ok` stays out of the main bundle.
 */
 
 const CLIENT_INFO = { name: "ismcpok.dev", version: "1" };
-
-/**
-  Checks a pasted `tools/list`, or a session `{ initialize, tools, calls }`, in the tab. Throws a TypeError that says
-  what's wrong with the input when it isn't one.
-*/
-export function checkSession(text: string): McpCheck {
-  let input: unknown;
-  try {
-    input = JSON.parse(text);
-  } catch {
-    throw new TypeError("That isn't JSON.");
-  }
-  return mcpReport(normalizeSession(input));
-}
 
 export type McpSampleOutcome =
   | { state: "done"; report: McpCheck; refused: McpRefusedCall[] }

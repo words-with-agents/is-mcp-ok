@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import type { McpCheck } from "../app/lib/mcp.ts";
+import { mcpReport, normalizeSession } from "is-mcp-ok";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { useMcpCheck, type McpCheckDeps } from "../app/utils/mcpCheck.ts";
-import { checkSession, previewMcp, sampleArguments, sampleMcp } from "../app/utils/mcpLocal.ts";
+import { previewMcp, sampleArguments, sampleMcp } from "../app/utils/mcpLocal.ts";
 import * as signInModule from "../app/utils/mcpSignIn.ts";
 import {
   answerMcpFixture,
@@ -48,7 +49,7 @@ function fixtureFetch(authorization?: string) {
 
 /** A recorded session of the answers fixture: its tools and one `search_orders` call. */
 const session = () =>
-  JSON.stringify({
+  normalizeSession({
     initialize: mcpAnswersFixture.initialize,
     tools: mcpAnswersFixture.tools,
     calls: [
@@ -63,58 +64,6 @@ const session = () =>
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-});
-
-describe("a pasted session", () => {
-  test("is checked in the tab without a request to /api/mcp or anywhere", async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>();
-    vi.stubGlobal("fetch", fetch);
-    const scan = vi.fn<McpCheckDeps["scan"]>();
-    const load = vi.fn<McpCheckDeps["load"]>();
-    const check = useMcpCheck(
-      {
-        scan,
-        load,
-        local: () => import("../app/utils/mcpLocal.ts"),
-        env: () => ({ origin: "https://ismcpok.dev", storage: sessionStorage }),
-        replaceQuery: () => {},
-        assign: () => {},
-      },
-      "",
-    );
-    await check.paste(session());
-    expect(check.error.value).toBeUndefined();
-    expect(check.result.value?.answers?.map((a) => a.tool)).toEqual(["search_orders"]);
-    expect(check.result.value?.toolCount).toBe(2);
-    expect(check.url.value).toBe("");
-    expect(check.canSample.value).toBe(false);
-    expect(scan).not.toHaveBeenCalled();
-    expect(load).not.toHaveBeenCalled();
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  test("says what's wrong with input that isn't one", async () => {
-    const check = useMcpCheck(
-      {
-        scan: vi.fn(),
-        load: vi.fn(),
-        local: () => import("../app/utils/mcpLocal.ts"),
-        env: () => ({ origin: "https://ismcpok.dev", storage: sessionStorage }),
-        replaceQuery: () => {},
-        assign: () => {},
-      },
-      "",
-    );
-    await check.paste("{ not json");
-    expect(check.error.value).toEqual({ code: "invalid-session", message: "That isn't JSON." });
-    await check.paste(JSON.stringify({ tools: [], calls: [{ result: {} }] }));
-    expect(check.error.value).toMatchObject({ code: "invalid-session" });
-    expect(check.error.value?.message).toMatch(/calls\[0\]/);
-  });
-
-  test("takes a bare tools/list too", () => {
-    expect(checkSession(JSON.stringify(mcpAnswersFixture.tools)).toolCount).toBe(2);
-  });
 });
 
 describe("sample calls from the tab", () => {
@@ -404,7 +353,7 @@ describe("sample calls from the tab", () => {
   test("offers no sampling after a check without sign-in, so a shared link calls no tool", async () => {
     const net = fixtureFetch();
     vi.stubGlobal("fetch", net.fetch);
-    const scan = vi.fn(async () => ({ ...checkSession(session()), ci: "npx is-mcp-ok x" }));
+    const scan = vi.fn(async () => ({ ...mcpReport(session()), ci: "npx is-mcp-ok x" }));
     const check = useMcpCheck(
       {
         scan: scan as McpCheckDeps["scan"],
