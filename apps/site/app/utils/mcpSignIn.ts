@@ -7,8 +7,8 @@ import {
   McpFetchError,
   mcpReport,
   type McpAuthDiscovery,
-} from "@loadsheet/mcp";
-import type { McpCheck } from "@loadsheet/ui";
+} from "is-mcp-ok";
+import type { McpCheck } from "../lib/mcp";
 import {
   SIGN_IN_KEY,
   SIGN_IN_MAX_AGE_MS,
@@ -18,7 +18,7 @@ import {
 
 /**
   Signing in to an MCP server from the visitor's own browser, for the MCP check page. Every request here goes from the
-  tab straight to the MCP server and its authorization server; none goes to loadsheet.dev. sessionStorage holds only
+  tab straight to the MCP server and its authorization server; none goes to ismcpok.dev. sessionStorage holds only
   the pending sign-in (the PKCE verifier, never a token) while the browser is away at the authorization server, and the
   access token lives in this module's memory for the page's life, so sample calls can reuse it: never in storage, a
   cookie or the URL, and gone on reload. The page loads this module only when a server asks for a sign-in, so it stays
@@ -26,9 +26,9 @@ import {
 */
 
 /** The only origin whose client metadata document the authorization server can fetch and match. */
-export const SITE_ORIGIN = "https://loadsheet.dev";
+export const SITE_ORIGIN = "https://ismcpok.dev";
 export const WEB_CLIENT_URL = `${SITE_ORIGIN}/oauth/web-client.json`;
-const CLIENT_INFO = { name: "loadsheet.dev", version: "1" };
+const CLIENT_INFO = { name: "ismcpok.dev", version: "1" };
 
 /** Each signed-in server's access token, by the URL it was read at. Only `signedInHeaders` hands one out. */
 const tokens = new Map<string, string>();
@@ -90,7 +90,7 @@ export async function probeSignIn(url: string, env: SignInEnv): Promise<SignInPr
 
 /**
   Registers when it must, keeps the pending sign-in in sessionStorage, and returns the authorization URL to open.
-  The client metadata URL goes only from loadsheet.dev itself; a preview or local copy registers dynamically.
+  The client metadata URL goes only from ismcpok.dev itself; a preview or local copy registers dynamically.
 */
 export async function beginSignIn(
   url: string,
@@ -102,8 +102,8 @@ export async function beginSignIn(
   let begun: Awaited<ReturnType<typeof beginMcpAuthorization>>;
   try {
     begun = await beginMcpAuthorization(discovery, {
-      redirectUri: `${env.origin}/mcp`,
-      clientName: "loadsheet.dev",
+      redirectUri: `${env.origin}/`,
+      clientName: "ismcpok.dev",
       ...(env.origin === SITE_ORIGIN ? { clientMetadataUrl: WEB_CLIENT_URL } : {}),
       ...(env.fetch ? { fetch: env.fetch } : {}),
     });
@@ -170,7 +170,7 @@ const AGAIN: Partial<Record<McpAuthError["code"], string>> = {
 
 export type SignInEvent = "oauth-ready" | "oauth-blocked" | "oauth-done" | "oauth-failed";
 
-/** Counts how a sign-in went on loadsheet.dev: the event name and nothing else. Failures are ignored. */
+/** Counts how a sign-in went on ismcpok.dev: the event name and nothing else. Failures are ignored. */
 export function countSignIn(event: SignInEvent, fetch = globalThis.fetch): void {
   fetch("/api/mcp/event", {
     method: "POST",

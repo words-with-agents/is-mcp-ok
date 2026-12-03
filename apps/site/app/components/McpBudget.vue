@@ -2,7 +2,7 @@
 import { computed, ref } from "vue";
 import SortHeader from "./SortHeader.vue";
 import TableBar from "./TableBar.vue";
-import { fmt } from "../lib/report";
+import { fmt } from "../lib/format";
 import { type McpCheckBudget, plural } from "../lib/mcp";
 import { compareBy, useSort } from "../lib/table";
 

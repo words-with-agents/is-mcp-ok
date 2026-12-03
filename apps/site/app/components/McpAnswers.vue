@@ -3,7 +3,7 @@ import { computed, ref } from "vue";
 import SortHeader from "./SortHeader.vue";
 import TableBar from "./TableBar.vue";
 import TableSplit from "./TableSplit.vue";
-import { fmt } from "../lib/report";
+import { fmt } from "../lib/format";
 import {
   type McpCheckAnswer,
   adviceTitle,

@@ -1,11 +1,10 @@
 // @vitest-environment happy-dom
 import { createApp, h, nextTick } from "vue";
-import { RouterView, createMemoryHistory, createRouter } from "vue-router";
 import { describe, expect, it, vi } from "vite-plus/test";
-import McpBudget from "../src/components/McpBudget.vue";
-import McpSamples from "../src/components/McpSamples.vue";
-import { Landing, Mcp, createLoadsheet } from "../src/index";
-import type { McpCheckBudget } from "../src/lib/mcp";
+import Mcp from "../../app/components/Mcp.vue";
+import McpBudget from "../../app/components/McpBudget.vue";
+import McpSamples from "../../app/components/McpSamples.vue";
+import type { McpCheckBudget } from "../../app/lib/mcp";
 
 function mount(component: unknown, props: Record<string, unknown>) {
   const root = document.createElement("div");
@@ -14,23 +13,9 @@ function mount(component: unknown, props: Record<string, unknown>) {
   return root;
 }
 
-/** The whole MCP view, under the router and state it needs. */
+/** The whole MCP view, as the page at `/` renders it. */
 async function mountView(props: Record<string, unknown>) {
-  const router = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: "/", name: "home", component: Landing },
-      { path: "/mcp", name: "mcp", component: { render: () => h(Mcp, props) } },
-    ],
-  });
-  const root = document.createElement("div");
-  document.body.append(root);
-  createApp({ render: () => h(RouterView) })
-    .use(createLoadsheet({ shareBase: () => "https://loadsheet.dev/" }))
-    .use(router)
-    .mount(root);
-  await router.push("/mcp");
-  await router.isReady();
+  const root = mount(Mcp, props);
   await nextTick();
   return root;
 }

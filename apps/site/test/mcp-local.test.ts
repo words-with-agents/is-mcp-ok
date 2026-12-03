@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { McpCheck } from "@loadsheet/ui";
+import type { McpCheck } from "../app/lib/mcp.ts";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { useMcpCheck, type McpCheckDeps } from "../app/utils/mcpCheck.ts";
 import { checkSession, previewMcp, sampleArguments, sampleMcp } from "../app/utils/mcpLocal.ts";
@@ -10,14 +10,14 @@ import {
   mcpAnswersFixture,
 } from "../server/utils/mcp-fixtures.ts";
 
-const FIXTURE = "https://loadsheet.dev/api/fixtures/mcp/answers";
+const FIXTURE = "https://ismcpok.dev/api/fixtures/mcp/answers";
 const MCP = "https://mcp.example.com/mcp";
 const ISSUER = "https://auth.example.com";
 const PRM = "https://mcp.example.com/.well-known/oauth-protected-resource/mcp";
 const TOKEN = "secret-access-token-0123456789";
-const COMMAND = `npx loadsheet mcp ${MCP} --login`;
+const COMMAND = `npx is-mcp-ok ${MCP} --login`;
 
-// Not `instanceof`: under happy-dom, `@loadsheet/mcp` may hand over a URL from Node's realm.
+// Not `instanceof`: under happy-dom, `is-mcp-ok` may hand over a URL from Node's realm.
 const href = (input: RequestInfo | URL) =>
   typeof input === "object" && "url" in input ? input.url : String(input);
 
@@ -76,7 +76,7 @@ describe("a pasted session", () => {
         scan,
         load,
         local: () => import("../app/utils/mcpLocal.ts"),
-        env: () => ({ origin: "https://loadsheet.dev", storage: sessionStorage }),
+        env: () => ({ origin: "https://ismcpok.dev", storage: sessionStorage }),
         replaceQuery: () => {},
         assign: () => {},
       },
@@ -99,7 +99,7 @@ describe("a pasted session", () => {
         scan: vi.fn(),
         load: vi.fn(),
         local: () => import("../app/utils/mcpLocal.ts"),
-        env: () => ({ origin: "https://loadsheet.dev", storage: sessionStorage }),
+        env: () => ({ origin: "https://ismcpok.dev", storage: sessionStorage }),
         replaceQuery: () => {},
         assign: () => {},
       },
@@ -404,20 +404,20 @@ describe("sample calls from the tab", () => {
   test("offers no sampling after a check without sign-in, so a shared link calls no tool", async () => {
     const net = fixtureFetch();
     vi.stubGlobal("fetch", net.fetch);
-    const scan = vi.fn(async () => ({ ...checkSession(session()), ci: "npx loadsheet mcp x" }));
+    const scan = vi.fn(async () => ({ ...checkSession(session()), ci: "npx is-mcp-ok x" }));
     const check = useMcpCheck(
       {
         scan: scan as McpCheckDeps["scan"],
         load: vi.fn(),
         local: () => import("../app/utils/mcpLocal.ts"),
-        env: () => ({ origin: "https://loadsheet.dev", storage: sessionStorage }),
+        env: () => ({ origin: "https://ismcpok.dev", storage: sessionStorage }),
         replaceQuery: () => {},
         assign: () => {},
       },
       "",
     );
     await check.scan(FIXTURE);
-    expect(check.result.value?.ci).toBe("npx loadsheet mcp x");
+    expect(check.result.value?.ci).toBe("npx is-mcp-ok x");
     expect(check.canSample.value).toBe(false);
     await check.sample();
     expect(net.called).toEqual([]);
@@ -531,9 +531,7 @@ describe("the sign-in's token", () => {
     expect(JSON.stringify(queries)).not.toContain(TOKEN);
     expect(location.href).not.toContain(TOKEN);
     expect(JSON.stringify(after.result.value)).not.toContain(TOKEN);
-    expect(seen.some((url) => url.includes("/api/mcp") || url.includes("loadsheet.dev"))).toBe(
-      false,
-    );
+    expect(seen.some((url) => url.includes("/api/mcp") || url.includes("ismcpok.dev"))).toBe(false);
     expect(counted).toEqual([
       JSON.stringify({ event: "oauth-ready" }),
       JSON.stringify({ event: "oauth-done" }),

@@ -1,11 +1,11 @@
-import type { McpAuthDiscovery } from "@loadsheet/mcp";
+import type { McpAuthDiscovery } from "is-mcp-ok";
 import type {
   McpCheck,
   McpCheckError,
   McpRefusedCall,
   McpSamplePreview,
   McpSignIn,
-} from "@loadsheet/ui";
+} from "../lib/mcp";
 import { computed, ref } from "vue";
 import type { SignInEvent, SignInOutcome, SignInProbe } from "./mcpSignIn";
 import { takeSignIn, type SignInStorage, type StoredSignIn } from "./mcpSignInStore";
@@ -243,7 +243,7 @@ export function useMcpCheck(deps: McpCheckDeps, initialUrl: string) {
   }
 
   /**
-    Checks a pasted tools/list or session in the tab: no URL, no request to loadsheet.dev, and nothing to sample, since
+    Checks a pasted tools/list or session in the tab: no URL, no request to ismcpok.dev, and nothing to sample, since
     a paste names no server.
   */
   async function paste(text: string) {

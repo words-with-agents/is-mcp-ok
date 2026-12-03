@@ -6,16 +6,16 @@ import {
   normalizeSession,
   type McpFetchErrorReason,
   type McpTool,
-} from "@loadsheet/mcp";
-import type { McpCheck, McpRefusedCall, McpSamplePreview } from "@loadsheet/ui";
+} from "is-mcp-ok";
+import type { McpCheck, McpRefusedCall, McpSamplePreview } from "../lib/mcp";
 
 /**
   The MCP check page's work that stays in the visitor's tab: checking a pasted session, and calling a server's
-  read-only tools to measure their answers. Nothing here sends a request to loadsheet.dev; the page loads this module
-  only when the visitor pastes a session or asks for sample calls, so `@loadsheet/mcp` stays out of the main bundle.
+  read-only tools to measure their answers. Nothing here sends a request to ismcpok.dev; the page loads this module
+  only when the visitor pastes a session or asks for sample calls, so `is-mcp-ok` stays out of the main bundle.
 */
 
-const CLIENT_INFO = { name: "loadsheet.dev", version: "1" };
+const CLIENT_INFO = { name: "ismcpok.dev", version: "1" };
 
 /**
   Checks a pasted `tools/list`, or a session `{ initialize, tools, calls }`, in the tab. Throws a TypeError that says

@@ -8,7 +8,7 @@ import {
   type McpClient,
   type McpReport,
   type McpToolList,
-} from "@loadsheet/mcp";
+} from "is-mcp-ok";
 import { sql } from "drizzle-orm";
 import { getRequestIP, type H3Event } from "nitro/h3";
 import { useDatabase } from "vite-hub/database";

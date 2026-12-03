@@ -13,8 +13,8 @@ const MCP = "https://mcp.example.com/mcp";
 const ISSUER = "https://auth.example.com";
 const PRM = "https://mcp.example.com/.well-known/oauth-protected-resource/mcp";
 const TOKEN = "secret-access-token-0123456789";
-const COMMAND = `npx loadsheet mcp ${MCP} --login`;
-const SITE = "https://loadsheet.dev";
+const COMMAND = `npx is-mcp-ok ${MCP} --login`;
+const SITE = "https://ismcpok.dev";
 const PREVIEW = "http://localhost:4391";
 
 const serverMetadata = {
@@ -145,7 +145,7 @@ describe("whether this browser can sign in", () => {
     }
   });
 
-  test("counts a client metadata URL only on https://loadsheet.dev", async () => {
+  test("counts a client metadata URL only on https://ismcpok.dev", async () => {
     const cimdOnly = {
       [`${ISSUER}/.well-known/oauth-authorization-server`]: Response.json({
         ...serverMetadata,
@@ -190,17 +190,17 @@ describe("starting a sign-in", () => {
     }),
   };
 
-  test("on loadsheet.dev sends the web client's metadata URL and registers nothing", async () => {
+  test("on ismcpok.dev sends the web client's metadata URL and registers nothing", async () => {
     const { net, authorize } = await signedInFlow(SITE, cimdAndDcr);
     expect(authorize.searchParams.get("client_id")).toBe(WEB_CLIENT_URL);
-    expect(authorize.searchParams.get("redirect_uri")).toBe("https://loadsheet.dev/mcp");
+    expect(authorize.searchParams.get("redirect_uri")).toBe("https://ismcpok.dev/");
     expect(net.seen).not.toContain(`${ISSUER}/register`);
   });
 
-  test("anywhere else registers dynamically with that origin's /mcp", async () => {
+  test("anywhere else registers dynamically with that origin's /", async () => {
     const { net, authorize } = await signedInFlow(PREVIEW, cimdAndDcr);
     expect(authorize.searchParams.get("client_id")).toBe("dcr-client");
-    expect(authorize.searchParams.get("redirect_uri")).toBe(`${PREVIEW}/mcp`);
+    expect(authorize.searchParams.get("redirect_uri")).toBe(`${PREVIEW}/`);
     expect(net.seen).toContain(`${ISSUER}/register`);
   });
 
@@ -302,7 +302,7 @@ describe("coming back from the authorization server", () => {
     expect(outcome.report.ci).toBeUndefined();
     for (const url of net.seen)
       expect(new URL(url).origin).toMatch(/^https:\/\/(mcp|auth)\.example\.com$/);
-    expect(net.seen.some((url) => url.includes("/api/mcp") || url.includes("loadsheet.dev"))).toBe(
+    expect(net.seen.some((url) => url.includes("/api/mcp") || url.includes("ismcpok.dev"))).toBe(
       false,
     );
     expect(mem.written.some((value) => value.includes(TOKEN))).toBe(false);

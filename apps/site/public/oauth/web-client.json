@@ -1,8 +1,8 @@
 {
-  "client_id": "https://loadsheet.dev/oauth/web-client.json",
-  "client_name": "loadsheet.dev",
-  "client_uri": "https://loadsheet.dev",
-  "redirect_uris": ["https://loadsheet.dev/mcp"],
+  "client_id": "https://ismcpok.dev/oauth/web-client.json",
+  "client_name": "ismcpok.dev",
+  "client_uri": "https://ismcpok.dev",
+  "redirect_uris": ["https://ismcpok.dev/"],
   "grant_types": ["authorization_code"],
   "response_types": ["code"],
   "token_endpoint_auth_method": "none"

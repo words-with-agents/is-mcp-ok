@@ -1,10 +1,14 @@
 import { createSSRApp, h } from "vue";
-import { RouterView, createMemoryHistory, createRouter } from "vue-router";
 import { renderToString } from "vue/server-renderer";
 import { describe, expect, it } from "vite-plus/test";
-import { mcpReport } from "../../mcp/src/report.ts";
-import { MCP_SESSION_SENTINEL, mcpSessionFixtures } from "../../mcp/src/session-fixtures.ts";
-import { Landing, Mcp, Overlays, createLoadsheet } from "../src/index";
+import { mcpReport } from "is-mcp-ok";
+// The session fixtures are the library's test data, not part of its published entries.
+import {
+  MCP_SESSION_SENTINEL,
+  mcpSessionFixtures,
+} from "../../../../packages/is-mcp-ok/src/session-fixtures.ts";
+import Mcp from "../../app/components/Mcp.vue";
+import Overlays from "../../app/components/Overlays.vue";
 import {
   type McpCheck,
   type McpCheckBudget,
@@ -12,25 +16,12 @@ import {
   adviceWhere,
   percent,
   refusalText,
-} from "../src/lib/mcp";
+} from "../../app/lib/mcp";
 
 const URL = "https://mcp.example.com/mcp";
 
 async function render(props: Record<string, unknown>) {
-  const router = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: "/", name: "home", component: Landing },
-      { path: "/report", name: "report", component: Landing },
-      { path: "/pack/:slug+", name: "pack", component: Landing },
-      { path: "/mcp", name: "mcp", component: Mcp, props: () => ({ url: URL, ...props }) },
-    ],
-  });
-  const app = createSSRApp({ render: () => [h(RouterView), h(Overlays)] })
-    .use(createLoadsheet({ shareBase: () => "https://loadsheet.dev/" }))
-    .use(router);
-  await router.push("/mcp");
-  await router.isReady();
+  const app = createSSRApp({ render: () => [h(Mcp, { url: URL, ...props }), h(Overlays)] });
   return renderToString(app);
 }
 
@@ -189,7 +180,7 @@ describe("the MCP check's reading of its own advice", () => {
     );
     expect(refusalText({ name: "t", reason: "failed" })).toBe("The call failed");
     expect(refusalText({ name: "t", reason: "no-arguments" })).toBe(
-      "Needs arguments loadsheet can't make up, so never called",
+      "Needs arguments is-mcp-ok can't make up, so never called",
     );
   });
 });

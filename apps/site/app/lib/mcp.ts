@@ -24,7 +24,7 @@ export interface McpCheckDiagnostic {
   findings: McpCheckFinding[];
 }
 
-/** loadsheet's own advice (`list/*` on the tools list, `answer/*` on a call): counts, pointers and key names, no values. */
+/** The checker's own advice (`list/*` on the tools list, `answer/*` on a call): counts, pointers and key names, no values. */
 export interface McpCheckAdvice {
   rule: string;
   tool?: string;
@@ -86,7 +86,7 @@ export interface McpCheck {
     tools: { tool: string; clients: Record<string, { status: McpStatus }> }[];
   };
   ci?: string;
-  /** True when the visitor's browser read the tools itself, with their own sign-in, so nothing went through loadsheet.dev. */
+  /** True when the visitor's browser read the tools itself, with their own sign-in, so nothing went through ismcpok.dev. */
   signedIn?: boolean;
   budget?: McpCheckBudget;
   /** The `list/*` rules' advice. */
@@ -97,7 +97,7 @@ export interface McpCheck {
 
 /**
   A sample call that wasn't made or gave no answer, as `fetchMcpSession` names it: the tool isn't listed, isn't marked
-  read-only, or the call failed, with the failure's reason and HTTP status. loadsheet.dev adds `no-arguments` for a
+  read-only, or the call failed, with the failure's reason and HTTP status. ismcpok.dev adds `no-arguments` for a
   read-only tool whose required arguments it can't make up from the input schema.
 */
 export interface McpRefusedCall {
@@ -138,9 +138,9 @@ export interface McpCheckError {
 /** Where signing in to a server that wants a token stands: probing the browser, possible, impossible here, or under way. */
 export type McpSignIn = "checking" | "ready" | "blocked" | "signing-in";
 
-/** Where a Diagnostic Code is documented, as `mcpDocsUrl` in `@loadsheet/mcp` gives it. */
+/** Where a Diagnostic Code is documented, as `mcpDocsUrl` in `is-mcp-ok` gives it. */
 export const mcpDocs = (code: string) =>
-  `https://loadsheet.dev/docs/reference/mcp#${code.toLowerCase()}`;
+  `https://ismcpok.dev/docs/reference/mcp#${code.toLowerCase()}`;
 
 const RANK: Record<McpStatus, number> = { ok: 0, info: 1, warn: 2, error: 3 };
 
@@ -163,7 +163,7 @@ export const andList = (xs: string[]) =>
   xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
 export const shortUrl = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 export const hostOf = (url: string) => shortUrl(url).split("/")[0]!;
-export const localCommand = (url: string) => `npx loadsheet mcp ${url}`;
+export const localCommand = (url: string) => `npx is-mcp-ok ${url}`;
 
 /** What someone typed, as the URL to check: a bare host gets `https://`. */
 export function mcpUrl(input: string): string {
@@ -306,7 +306,7 @@ export function mcpVerdict(r: McpCheck) {
 export function mcpFixPrompt(r: McpCheck, url?: string, problems = mcpProblems(r)): string {
   const label = Object.fromEntries(r.clients.map((c) => [c.id, c.label]));
   const lines = [
-    `Fix my MCP server's tools/list. loadsheet.dev checked it${url ? ` at ${url}` : ""} against ${r.clients.length} MCP clients and found these problems, worst first:`,
+    `Fix my MCP server's tools/list. ismcpok.dev checked it${url ? ` at ${url}` : ""} against ${r.clients.length} MCP clients and found these problems, worst first:`,
     "",
   ];
   let n = 0;
@@ -325,7 +325,7 @@ export function mcpFixPrompt(r: McpCheck, url?: string, problems = mcpProblems(r
     "Only change what each fix names. Where a fix asks you to choose (for example readOnlyHint), check what the tool does first.",
     url
       ? `Then run \`${localCommand(url)}${r.signedIn ? " --login" : ""}\` and confirm no errors or warnings remain.`
-      : "Then save the server's tools/list as JSON, run `npx loadsheet mcp <file>` on it, and confirm no errors or warnings remain.",
+      : "Then save the server's tools/list as JSON, run `npx is-mcp-ok <file>` on it, and confirm no errors or warnings remain.",
   );
   return lines.join("\n");
 }
@@ -342,7 +342,7 @@ export function mcpAuthPrompt(command: string, host: string, login = false): str
 }
 
 /**
-  A failed check in plain words: `local` when running loadsheet on your machine gets past it, and `said`, what the API
+  A failed check in plain words: `local` when running the check on your machine gets past it, and `said`, what the API
   answered, when it tells the reader more than the line does.
 */
 export function mcpFailure(e: McpCheckError): {
@@ -367,7 +367,7 @@ function failureText(code: string): { title: string; text: string; local?: boole
     case "not-https":
       return {
         title: "Use an https URL",
-        text: "loadsheet.dev reads MCP servers over https only.",
+        text: "ismcpok.dev reads MCP servers over https only.",
       };
     case "invalid-url":
     case "invalid-input":
@@ -378,7 +378,7 @@ function failureText(code: string): { title: string; text: string; local?: boole
     case "private-host":
       return {
         title: "That address isn't public",
-        text: "loadsheet.dev only reads public servers. Run the check on your machine instead:",
+        text: "ismcpok.dev only reads public servers. Run the check on your machine instead:",
         local: true,
       };
     case "timeout":
@@ -493,7 +493,7 @@ export function refusalText(r: McpRefusedCall): string {
     case "not-listed":
       return "Not in tools/list";
     case "no-arguments":
-      return "Needs arguments loadsheet can't make up, so never called";
+      return "Needs arguments is-mcp-ok can't make up, so never called";
     case "arguments-too-large":
       return "Sample arguments exceed the size budget";
     case "arguments-changed":

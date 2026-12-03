@@ -23,7 +23,5 @@
     "scripts",
     "tsdown.shared.ts",
     "vite.config.ts"
-  ],
-  // TEMPORARY: not ported yet (unit 4); each gets its own package or tsconfig and leaves this list.
-  "exclude": ["packages/ui", "apps"]
+  ]
 }

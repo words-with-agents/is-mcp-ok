@@ -3,7 +3,7 @@ import { computed } from "vue";
 import { type McpCheckAdvice, adviceGroups, adviceTitle, adviceWhere, mcpMd } from "../lib/mcp";
 
 /**
-  loadsheet's advice on the tools list, one entry per rule, styled like the problems above it: a title and the rule id,
+  The checker's advice on the tools list, one entry per rule, styled like the problems above it: a title and the rule id,
   the message and the fix once when every tool shares them, then the tools. When no tool has more to say, the tools sit
   on one wrapped line; otherwise each gets a row with its own message, its key names or how many places, and its own fix
   when they differ.

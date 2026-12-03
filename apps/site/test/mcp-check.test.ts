@@ -1,13 +1,13 @@
-import type { McpAuthDiscovery } from "@loadsheet/mcp";
-import type { McpCheck } from "@loadsheet/ui";
+import type { McpAuthDiscovery } from "is-mcp-ok";
+import type { McpCheck } from "../app/lib/mcp.ts";
 import { describe, expect, test } from "vite-plus/test";
 import { useMcpCheck, type McpCheckDeps, type SignInModule } from "../app/utils/mcpCheck.ts";
 import type { SignInEvent } from "../app/utils/mcpSignIn.ts";
 import { SIGN_IN_KEY, type StoredSignIn } from "../app/utils/mcpSignInStore.ts";
 
 const MCP = "https://mcp.example.com/mcp";
-const COMMAND = `npx loadsheet mcp ${MCP} --login`;
-const TOKEN_COMMAND = `npx loadsheet mcp ${MCP} --header "Authorization: Bearer $TOKEN"`;
+const COMMAND = `npx is-mcp-ok ${MCP} --login`;
+const TOKEN_COMMAND = `npx is-mcp-ok ${MCP} --header "Authorization: Bearer $TOKEN"`;
 const discovery = { resource: MCP } as McpAuthDiscovery;
 const needsSignIn = {
   status: 401,
@@ -81,7 +81,7 @@ function page(overrides: Partial<McpCheckDeps> = {}, module: Partial<SignInModul
     load: async () => signIn,
     local: () => import("../app/utils/mcpLocal.ts"),
     env: () => ({
-      origin: "https://loadsheet.dev",
+      origin: "https://ismcpok.dev",
       storage: {
         getItem: (key) => items.get(key) ?? null,
         setItem: (key, value) => void items.set(key, value),
