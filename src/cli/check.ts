@@ -25,7 +25,7 @@ import {
 } from "../index.ts";
 import pkg from "../../package.json" with { type: "json" };
 import { McpLoginError, readWithLogin } from "./login.ts";
-import { summaryMarkdown } from "./summary.ts";
+import { failedSummaryMarkdown, summaryMarkdown, type SummaryInput } from "./summary.ts";
 import {
   adviceRecords,
   answerLines,
@@ -135,10 +135,9 @@ export async function run(argv: string[]): Promise<number> {
   }
 }
 
-async function check(out: Out<Report>, argv: string[]): Promise<number> {
-  let args;
+function parseCheckArgs(argv: string[]) {
   try {
-    args = parseArgs({
+    return parseArgs({
       args: readerFlags(argv).rest,
       allowPositionals: true,
       options: {
@@ -160,7 +159,18 @@ async function check(out: Out<Report>, argv: string[]): Promise<number> {
   } catch (error) {
     fail((error as Error).message);
   }
-  const { values, positionals } = args;
+}
+
+async function appendSummary(path: string, markdown: string): Promise<void> {
+  try {
+    await appendFile(path, `\n\n${markdown}`);
+  } catch (error) {
+    fail(`Cannot write ${path}: ${(error as NodeJS.ErrnoException).code ?? "not writable"}`);
+  }
+}
+
+async function check(out: Out<Report>, argv: string[]): Promise<number> {
+  const { values, positionals } = parseCheckArgs(argv);
   if (values.help) {
     process.stdout.write(usage);
     return 0;
@@ -169,6 +179,24 @@ async function check(out: Out<Report>, argv: string[]): Promise<number> {
     process.stdout.write(`${pkg.version}\n`);
     return 0;
   }
+  const { status, verdict, markdown } = await checkReport(out, values, positionals, argv).catch(
+    async (error: unknown) => {
+      if (values.summary !== undefined)
+        await appendSummary(values.summary, failedSummaryMarkdown).catch(() => undefined);
+      throw error;
+    },
+  );
+  if (values.summary !== undefined && markdown !== undefined)
+    await appendSummary(values.summary, markdown);
+  return out.end({ status, summary: verdict });
+}
+
+async function checkReport(
+  out: Out<Report>,
+  values: ReturnType<typeof parseCheckArgs>["values"],
+  positionals: string[],
+  argv: string[],
+) {
   if (positionals.length !== 1)
     fail(`Expected one MCP server URL or tools/list file, got ${positionals.length}`);
   const target = positionals[0]!;
@@ -341,34 +369,27 @@ async function check(out: Out<Report>, argv: string[]): Promise<number> {
   const overIncrease =
     !!increase &&
     !!diff &&
-    (increase[2]
-      ? diff.delta > 0 && (diff.share === null || diff.share * 100 > Number(increase[1]))
-      : diff.delta > Number(increase[1]));
+    (increase[2] ? overPercentIncrease(diff, increase[1]!) : diff.delta > Number(increase[1]));
   const name = [report.server?.name, report.server?.version].filter(Boolean).join(" ");
   const over = [
     overLimit && `more warnings than --max-warnings ${maxWarnings}`,
     overTokens && `budget ${cost} Claude tokens, over --max-tokens ${maxTokens}`,
     overIncrease && `budget ${change(diff!)}, over --max-increase ${maxIncrease}`,
   ].filter(Boolean);
-  const status = errors > 0 || answerFailures || over.length ? "failed" : "ok";
+  const status: SummaryInput["status"] =
+    errors > 0 || answerFailures || over.length ? "failed" : "ok";
   const verdict = `for ${name ? `MCP server ${name} at ` : ""}${endpoint ?? target}: ${plural(report.toolCount, "tool")}, ${plural(report.clients.length, "client")} checked${over.map((reason) => `, ${reason}`).join("")}`;
-  if (values.summary !== undefined) {
-    const markdown = summaryMarkdown({
-      status,
-      verdict,
-      records,
-      budget: report.budget,
-      ...(diff ? { budgetDiff: diff, baseline: values.baseline! } : {}),
-    });
-    try {
-      await appendFile(values.summary, markdown);
-    } catch (error) {
-      fail(
-        `Cannot write ${values.summary}: ${(error as NodeJS.ErrnoException).code ?? "not writable"}`,
-      );
-    }
-  }
-  return out.end({ status, summary: verdict });
+  const markdown =
+    values.summary === undefined
+      ? undefined
+      : summaryMarkdown({
+          status,
+          verdict,
+          records,
+          budget: report.budget,
+          ...(diff ? { budgetDiff: diff, baseline: values.baseline! } : {}),
+        });
+  return { status, verdict, markdown };
 }
 
 /** What a report holds besides findings: Copilot Studio's target, the budget, the answers, the calls not made. */
@@ -437,6 +458,15 @@ function renderBudget(budget: McpBudget): string[] {
   return lines;
 }
 
+/** Compare the exact decimal limit against the token counts, not the floating-point share. */
+function overPercentIncrease(diff: McpBudgetDiff, limit: string): boolean {
+  if (diff.delta <= 0) return false;
+  if (diff.before === 0) return true;
+  const [whole, fraction = ""] = limit.split(".");
+  const scale = 10n ** BigInt(fraction.length);
+  return BigInt(diff.delta) * 100n * scale > BigInt(diff.before) * BigInt(`${whole}${fraction}`);
+}
+
 function renderBudgetDiff(diff: McpBudgetDiff, baseline: string): string[] {
   const lines = [`budget vs ${baseline}: ${diff.before} → ${diff.after}, ${change(diff)}`];
   const count = (n: number | null) => (n === null ? "–" : String(n));
@@ -464,6 +494,11 @@ function renderBudgetDiff(diff: McpBudgetDiff, baseline: string): string[] {
       );
   }
   if (diff.unchanged) lines.push(`  ${plural(diff.unchanged, "tool")} unchanged`);
+  if (
+    diff.delta !==
+    diff.instructions.delta + diff.tools.reduce((sum, tool) => sum + tool.delta, 0)
+  )
+    lines.push("  Tool rows round separately; they may not add up to the total change.");
   return lines;
 }
 

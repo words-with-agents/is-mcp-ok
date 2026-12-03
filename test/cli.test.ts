@@ -433,6 +433,28 @@ describe("is-mcp-ok budget limits", () => {
     expect((await run(fixture, "--baseline", fixture, "--max-increase", "0")).status).toBe(0);
   });
 
+  it("--max-increase passes at the exact percentage limit", async () => {
+    const baseline = await writeList("100-tokens", [{ ...search, description: "x".repeat(174) }]);
+    const current = await writeList("107-tokens", [{ ...search, description: "x".repeat(191) }]);
+    const args = [current, "--baseline", baseline, "--max-increase"];
+    const equal = await run(...args, "7%");
+    expect(equal.status).toBe(0);
+    expect(equal.stdout).toContain("100 → 107, +7 Claude tokens (+7.0%)");
+    expect((await run(...args, "6.999999999999999999%")).status).toBe(1);
+  });
+
+  it("explains when rounded tool rows don't add up to the total change", async () => {
+    const tools = (description: string) =>
+      Array.from({ length: 5 }, (_, index) => ({ ...search, name: `tool_${index}`, description }));
+    const baseline = await writeList("before-rounding", tools("x"));
+    const current = await writeList("after-rounding", tools("xx"));
+    const result = await run(current, "--baseline", baseline);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("140 → 142, +2 Claude tokens");
+    expect(result.stdout).toContain("5 tools unchanged");
+    expect(result.stdout).toContain("Tool rows round separately");
+  });
+
   it("--max-tokens fails a run over it, counting the instructions", async () => {
     const failed = await run(fixture, "--max-tokens", "2173", "--quiet");
     expect(failed.status).toBe(1);
@@ -463,7 +485,7 @@ describe("is-mcp-ok budget limits", () => {
 describe("is-mcp-ok --summary", () => {
   it("appends the result as Markdown, once a run, and says no more than the text output", async () => {
     const file = join(scratch, "step-summary.md");
-    await writeFile(file, "earlier step\n");
+    await writeFile(file, "earlier step");
     const baseline = await writeList("summary-baseline", {
       initialize: deepwiki.initialize,
       tools: deepwiki.tools.slice(1),
@@ -472,7 +494,7 @@ describe("is-mcp-ok --summary", () => {
     const result = await run(...args);
     expect(result.status).toBe(0);
     const once = readFileSync(file, "utf8");
-    expect(once).toMatch(/^earlier step\n### ✅ is-mcp-ok passed\n\n/u);
+    expect(once).toMatch(/^earlier step\n\n### ✅ is-mcp-ok passed\n\n/u);
     expect(once).toContain(
       "**Budget:** 2174 Claude tokens before any call: 553 for the tools list",
     );
@@ -482,7 +504,8 @@ describe("is-mcp-ok --summary", () => {
     await run(...args, "--max-increase", "1");
     const twice = readFileSync(file, "utf8");
     expect(twice.startsWith(once)).toBe(true);
-    expect(twice.slice(once.length)).toMatch(/^### ❌ is-mcp-ok failed\n/u);
+    expect(twice.match(/^### /gmu)).toHaveLength(2);
+    expect(twice.slice(once.length)).toMatch(/^\n+### ❌ is-mcp-ok failed\n/u);
   });
 
   it("never holds a header or the server's path", async () => {
@@ -504,6 +527,30 @@ describe("is-mcp-ok --summary", () => {
     const result = await run(fixture, "--summary", join(scratch, "no-dir", "summary.md"));
     expect(result.status).toBe(2);
     expect(result.stderr).toContain("Cannot write");
+  });
+
+  it("appends only a generic failed verdict for an unreadable input file, exit 2", async () => {
+    const file = join(scratch, "unreadable-input.md");
+    const result = await run(join(scratch, "missing-private.json"), "--summary", file);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("Cannot read");
+    expect(readFileSync(file, "utf8").trim()).toBe(
+      "### ❌ is-mcp-ok failed\n\nNo report was generated. See the CLI output for details.",
+    );
+  });
+
+  it("preserves exit 3 when the server can't be read, even if the summary can't be written", async () => {
+    const file = join(scratch, "unreadable-server.md");
+    const args = [`${base}/private/mcp?key=abc`, "--header", `Authorization: Bearer bad-${TOKEN}`];
+    const result = await run(...args, "--summary", file);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain("Cannot read the MCP server");
+    expect(readFileSync(file, "utf8").trim()).toBe(
+      "### ❌ is-mcp-ok failed\n\nNo report was generated. See the CLI output for details.",
+    );
+    const unwritable = await run(...args, "--summary", join(scratch, "no-dir", "summary.md"));
+    expect(unwritable.status).toBe(3);
+    expect(unwritable.stderr).toBe(result.stderr);
   });
 });
 

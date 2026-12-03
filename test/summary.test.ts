@@ -72,4 +72,19 @@ describe("summaryMarkdown", () => {
     expect(markdown).toContain("…and 3 findings more. Run is-mcp-ok locally to see them all.");
     expect(markdown).toMatch(/^### ✅ is-mcp-ok passed\n\n53 warnings for x\n/u);
   });
+
+  it("bounds long fields before escaping without discarding the budget or splitting Unicode", () => {
+    const huge = "🙂<&".repeat(270_000);
+    const markdown = summaryMarkdown({
+      status: "ok",
+      verdict: huge,
+      records: Array.from({ length: SUMMARY_ROWS }, () => record("warn", "MCP0002", huge)),
+      budget,
+    });
+    expect(Buffer.byteLength(markdown, "utf8")).toBeLessThan(1024 * 1024);
+    expect(markdown).toContain("…");
+    expect(markdown).not.toContain("\uFFFD");
+    expect(markdown.match(/^\| warn \|/gmu)).toHaveLength(SUMMARY_ROWS);
+    expect(markdown).toContain("**Budget:**");
+  });
 });

@@ -4,8 +4,11 @@ import { countsText, type DiagnosticRecord } from "readerly";
 import { mcpBudgetCost, type McpBudget, type McpBudgetDiff } from "../index.ts";
 import { change, plural, signed } from "./output.ts";
 
-/** Rows past this go uncounted in the tables, so a summary stays far under GitHub's 1 MiB. */
 export const SUMMARY_ROWS = 50;
+const SUMMARY_FIELD_LENGTH = 512;
+
+export const failedSummaryMarkdown =
+  "### ❌ is-mcp-ok failed\n\nNo report was generated. See the CLI output for details.\n\n";
 
 export interface SummaryInput {
   status: "ok" | "failed";
@@ -20,13 +23,19 @@ export interface SummaryInput {
 const SEVERITIES = ["error", "warn", "info"] as const;
 
 /** Text from a server, such as a tool name, kept to one table cell and out of HTML. */
-const cell = (text: string) =>
-  text
+function cell(text: string): string {
+  const capped =
+    text.length > SUMMARY_FIELD_LENGTH
+      ? `${text.slice(0, SUMMARY_FIELD_LENGTH - 1).toWellFormed()}…`
+      : text;
+  return capped
     .replace(/\s+/gu, " ")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
+    .replaceAll("\\", "&#92;")
     .replaceAll("|", "\\|");
+}
 
 const table = (header: string[], align: string[], rows: string[][]) => [
   `| ${header.join(" | ")} |`,
@@ -77,13 +86,17 @@ export function summaryMarkdown(input: SummaryInput): string {
       `**Budget vs \`${cell(input.baseline ?? "baseline")}\`:** ${diff.before} → ${diff.after}, ${change(diff)}`,
     );
     const count = (n: number | null) => (n === null ? "–" : String(n));
-    const rows = diff.tools.map((tool) => [
-      `${cell(tool.tool)}${tool.before === null ? " (new)" : tool.after === null ? " (removed)" : ""}`,
-      count(tool.before),
-      count(tool.after),
-      signed(tool.delta),
-    ]);
-    if (diff.instructions.delta)
+    const instructionsChanged = diff.instructions.delta !== 0;
+    const rowCount = diff.tools.length + Number(instructionsChanged);
+    const rows = diff.tools
+      .slice(0, SUMMARY_ROWS - Number(instructionsChanged))
+      .map((tool) => [
+        `${cell(tool.tool)}${tool.before === null ? " (new)" : tool.after === null ? " (removed)" : ""}`,
+        count(tool.before),
+        count(tool.after),
+        signed(tool.delta),
+      ]);
+    if (instructionsChanged)
       rows.unshift([
         "_instructions_",
         String(diff.instructions.before),
@@ -93,13 +106,9 @@ export function summaryMarkdown(input: SummaryInput): string {
     if (rows.length) {
       lines.push(
         "",
-        ...table(
-          ["", "Before", "After", "Change"],
-          ["---", "--:", "--:", "--:"],
-          rows.slice(0, SUMMARY_ROWS),
-        ),
+        ...table(["", "Before", "After", "Change"], ["---", "--:", "--:", "--:"], rows),
       );
-      lines.push(...more(rows.length - SUMMARY_ROWS, "change"));
+      lines.push(...more(rowCount - SUMMARY_ROWS, "change"));
     }
     if (diff.unchanged) lines.push("", `${plural(diff.unchanged, "tool")} unchanged.`);
   }
