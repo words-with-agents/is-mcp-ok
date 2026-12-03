@@ -117,23 +117,10 @@ describe("the MCP check's reading of an answer", () => {
     expect(prompt).toContain(`Then run \`npx is-mcp-ok ${URL}\``);
   });
 
-  it("asks for the file command when a pasted session named no URL", () => {
-    const prompt = mcpFixPrompt(check);
-    expect(prompt).toContain("ismcpok.dev checked it against 3 MCP clients");
-    expect(prompt).toContain("run `npx is-mcp-ok <file>` on it");
-  });
-
   it("includes sign-in in the verification command for a signed-in report", () => {
     expect(mcpFixPrompt({ ...check, signedIn: true }, URL)).toContain(
       `npx is-mcp-ok ${URL} --login`,
     );
-  });
-
-  it("shows the parser's own words for a paste that isn't a session", () => {
-    expect(mcpFailure({ code: "invalid-session", message: "That isn't JSON." })).toEqual({
-      title: "That isn't a tools/list or a session",
-      text: "That isn't JSON.",
-    });
   });
 
   it("names each diagnostic by code and tool in the URL fragment", () => {
@@ -264,7 +251,7 @@ describe("the MCP check page on a server", () => {
     expect(html.match(/aria-label="Copy command"/g)).toHaveLength(1);
   });
 
-  it("does not offer a live CI command for a pasted report", async () => {
+  it("does not offer a live CI command for a report without one", async () => {
     const result: McpCheck = {
       toolCount: 0,
       clients: [],

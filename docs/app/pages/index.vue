@@ -16,8 +16,8 @@ import { useMcpCheck } from "~/utils/mcpCheck";
   server here. Nothing about that read, neither the URL nor the tool list nor the token, goes to `/api/mcp`. The token
   stays in that module's memory for the page's life, so the visitor can sample calls with it.
 
-  A pasted session is checked in this tab by `utils/mcpLocal.ts` and drops `?url=` from the address bar. Sample calls
-  to a checked server's read-only tools go from this tab too (`mcpLocal.ts`); the Worker never calls a tool.
+  Sample calls to a checked server's read-only tools go from this tab too (`utils/mcpLocal.ts`); the Worker never
+  calls a tool.
 */
 const route = useRoute();
 const requestUrl = useRequestURL();
@@ -39,7 +39,6 @@ const {
   sampleFailed,
   canSample,
   scan,
-  paste,
   sample,
   cancelSample,
   startSignIn,
@@ -105,15 +104,6 @@ function check(next: string) {
   }
   void scan(next);
 }
-
-/** A pasted session names no server, so the address bar loses its `?url=` and the old fragment. */
-function pasted(text: string) {
-  const kept = Object.entries(route.query).filter(
-    ([name]) => name !== "url" && !CALLBACK_PARAMS.has(name),
-  );
-  void navigateTo({ query: Object.fromEntries(kept) }, { replace: true });
-  void paste(text);
-}
 </script>
 
 <template>
@@ -130,7 +120,6 @@ function pasted(text: string) {
     :preview-refused="previewRefused"
     :sample-failed="sampleFailed"
     @check="check"
-    @paste="pasted"
     @sign-in="startSignIn"
     @sample="sample"
     @cancel-sample="cancelSample"

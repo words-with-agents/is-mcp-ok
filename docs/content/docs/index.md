@@ -9,7 +9,7 @@ is-mcp-ok reads a server's `tools/list` and reports, for Claude Code, Claude, An
 
 ## On the web
 
-Paste a public server's URL into [ismcpok.dev](/). A server that needs OAuth can be signed in to from the tab; the token stays in the tab's memory. A pasted `tools/list` or recorded session is checked in the tab and never sent to the site.
+Paste a public server's URL into [ismcpok.dev](/). A server that needs OAuth can be signed in to from the tab; the token stays in the tab's memory. To check a saved `tools/list` or a recorded session, run the CLI on the file.
 
 ## CLI
 

@@ -303,10 +303,10 @@ export function mcpVerdict(r: McpCheck) {
 }
 
 /** The request that hands every problem to the user's agent, with the command that confirms the fix. */
-export function mcpFixPrompt(r: McpCheck, url?: string, problems = mcpProblems(r)): string {
+export function mcpFixPrompt(r: McpCheck, url: string, problems = mcpProblems(r)): string {
   const label = Object.fromEntries(r.clients.map((c) => [c.id, c.label]));
   const lines = [
-    `Fix my MCP server's tools/list. ismcpok.dev checked it${url ? ` at ${url}` : ""} against ${r.clients.length} MCP clients and found these problems, worst first:`,
+    `Fix my MCP server's tools/list. ismcpok.dev checked it at ${url} against ${r.clients.length} MCP clients and found these problems, worst first:`,
     "",
   ];
   let n = 0;
@@ -323,9 +323,7 @@ export function mcpFixPrompt(r: McpCheck, url?: string, problems = mcpProblems(r
   lines.push(
     "",
     "Only change what each fix names. Where a fix asks you to choose (for example readOnlyHint), check what the tool does first.",
-    url
-      ? `Then run \`${localCommand(url)}${r.signedIn ? " --login" : ""}\` and confirm no errors or warnings remain.`
-      : "Then save the server's tools/list as JSON, run `npx is-mcp-ok <file>` on it, and confirm no errors or warnings remain.",
+    `Then run \`${localCommand(url)}${r.signedIn ? " --login" : ""}\` and confirm no errors or warnings remain.`,
   );
   return lines.join("\n");
 }
@@ -352,8 +350,6 @@ export function mcpFailure(e: McpCheckError): {
   said?: string;
 } {
   const plain = failureText(e.code);
-  // A pasted session's problem is the input's, said by the parser, not by a server.
-  if (e.code === "invalid-session" && e.message) return { ...plain, text: e.message };
   const said =
     e.message && !QUIET.has(e.code) && !plain.text.includes(e.message) ? e.message : undefined;
   return said ? { ...plain, said } : plain;
@@ -400,11 +396,6 @@ function failureText(code: string): { title: string; text: string; local?: boole
       };
     case "rate-limited":
       return { title: "Too many checks", text: "Wait a minute and try again." };
-    case "invalid-session":
-      return {
-        title: "That isn't a tools/list or a session",
-        text: "Paste a tools/list result, or { initialize, tools, calls } with each call as { name, arguments, result }.",
-      };
     default:
       return { title: "Something went wrong", text: "Try again in a minute." };
   }

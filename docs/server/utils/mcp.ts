@@ -146,8 +146,8 @@ export type McpScanInput =
 
 /**
   Reads `{ url }` or `{ toolList }`, with optional `clients`, from a parsed request body. A body with `calls`, at the
-  top or inside `toolList`, is refused: recorded answers hold the server's data, so the page checks sessions in the
-  visitor's browser and the Worker never sees one.
+  top or inside `toolList`, is refused: recorded answers hold the server's data, so the Worker never sees one; the CLI
+  checks sessions on the user's machine.
 */
 export function parseMcpScanInput(body: unknown): McpScanInput {
   if (!body || typeof body !== "object" || Array.isArray(body))
@@ -156,7 +156,7 @@ export function parseMcpScanInput(body: unknown): McpScanInput {
   if (Object.hasOwn(body, "calls") || carriesCalls(toolList))
     throw new McpScanError(
       "invalid-input",
-      "Sessions with `calls` are checked in your browser on ismcpok.dev, or with `npx is-mcp-ok <file>`; send only `url` or `toolList` here.",
+      "Check a session with `calls` with `npx is-mcp-ok <file>`; send only `url` or `toolList` here.",
     );
   const picked = parseClients(clients);
   if ((url === undefined) === (toolList === undefined))

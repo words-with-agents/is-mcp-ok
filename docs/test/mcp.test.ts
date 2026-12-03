@@ -124,7 +124,7 @@ describe("a session with calls", () => {
     expect(response.status).toBe(400);
     const answer = (await response.json()) as { error: string; message: string };
     expect(answer.error).toBe("invalid-input");
-    expect(answer.message).toMatch(/checked in your browser/);
+    expect(answer.message).toMatch(/npx is-mcp-ok <file>/);
     expect(fetch).not.toHaveBeenCalled();
     fetch.mockRestore();
   });
