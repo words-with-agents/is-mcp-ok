@@ -20,13 +20,36 @@ const deepwiki = JSON.parse(readFileSync(fixture, "utf8")) as {
   tools: unknown[];
 };
 
+// readerly picks the output for whoever reads it. These tests read it as a pipe outside CI, without
+// color, whatever runs them; `reader` sets what a coding agent or GitHub Actions would have.
+const PIPE = {
+  AI_AGENT: "0",
+  CI: "0",
+  NO_COLOR: "1",
+  FORCE_COLOR: undefined,
+  IS_MCP_OK_FORMAT: undefined,
+};
+const AGENT = { AI_AGENT: "claude-code", CI: "0" };
+const ACTIONS = {
+  AI_AGENT: "0",
+  CI: "true",
+  GITHUB_ACTIONS: "true",
+  NO_COLOR: "1",
+  FORCE_COLOR: undefined,
+};
+
 // Async, so the test's own HTTP server can answer while the CLI runs.
-const run = (...args: string[]) =>
+const runAs = (reader: Record<string, string | undefined>, ...args: string[]) =>
   new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
-    execFile(process.execPath, [cli, ...args], { encoding: "utf8" }, (error, stdout, stderr) =>
-      resolve({ status: error ? (error.code as number) : 0, stdout, stderr }),
+    execFile(
+      process.execPath,
+      [cli, ...args],
+      { encoding: "utf8", env: { ...process.env, ...reader } },
+      (error, stdout, stderr) =>
+        resolve({ status: error ? (error.code as number) : 0, stdout, stderr }),
     );
   });
+const run = (...args: string[]) => runAs(PIPE, ...args);
 
 const TOKEN = "s3cret-token-value";
 const search = { name: "search", description: "Search docs", inputSchema: { type: "object" } };
@@ -93,11 +116,87 @@ describe("is-mcp-ok", () => {
     expect(result.status).toBe(0);
   });
 
-  it("prints each warning with its fix and docs link", async () => {
+  it("prints the verdict, then each warning with why and fix, and its docs link with --full", async () => {
     const result = await run(fixture);
-    expect(result.stdout).toMatch(/^is-mcp-ok@[^:]+: MCP server DeepWiki/u);
-    expect(result.stdout).toContain("warn MCP0001 ask_wiki_question");
-    expect(result.stdout).toContain(`docs: ${mcpDocsUrl("MCP0001")}`);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toMatch(
+      /\n⚠ 6 warnings, 1 info for MCP server DeepWiki [\d.]+ at [^\n]+deepwiki\.json: 3 tools, 9 clients checked\n\n/u,
+    );
+    expect(result.stdout).toMatch(
+      /\nwarn  MCP0001  \S+deepwiki\.json  ask_wiki_question: no annotations\.title[^\n]*\n├▶ why: [^\n]+\n╰▶ fix: /u,
+    );
+    expect(result.stdout).not.toContain(mcpDocsUrl("MCP0001"));
+    expect(result.stdout).toMatch(
+      new RegExp(
+        `\\nnext: is-mcp-ok ${fixture.replaceAll(".", "\\.")} --full   \\(adds each code's link`,
+        "u",
+      ),
+    );
+    const full = await run(fixture, "--full");
+    expect(full.stdout).toContain(`╰▶ see: ${mcpDocsUrl("MCP0001")}`);
+    expect(full.stdout).not.toContain("next:");
+  });
+
+  it("gives a coding agent the verdict on line 1 and one line per finding", async () => {
+    const result = await runAs(AGENT, fixture);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    const lines = result.stdout.split("\n");
+    expect(lines[0]).toMatch(/^is-mcp-ok: ok\. 6 warnings, 1 info for MCP server DeepWiki /u);
+    expect(lines[1]).toMatch(
+      /^warn MCP0001 \S+deepwiki\.json ask_wiki_question: no annotations\.title.*\. fix: Add /u,
+    );
+    expect(result.stdout).not.toContain("├▶");
+    const failed = await runAs(AGENT, fixture, "--max-warnings", "0");
+    expect(failed.status).toBe(1);
+    expect(failed.stdout).toMatch(
+      /^is-mcp-ok: failed\. 6 warnings, 1 info .*, more warnings than --max-warnings 0\.\n/u,
+    );
+  });
+
+  it("cuts an agent's report to --max-chars, with a rerun that holds no token", async () => {
+    const target = `${base}/private/mcp?key=abc`;
+    const result = await runAs(
+      AGENT,
+      target,
+      "--header",
+      `Authorization: Bearer ${TOKEN}`,
+      "--max-chars",
+      "400",
+    );
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      "rerun: is-mcp-ok '<url>' --header 'Authorization: <value>' --full, or",
+    );
+    expect(result.stdout + result.stderr).not.toContain(TOKEN);
+    expect(result.stdout).not.toContain("key=abc");
+  });
+
+  it("annotates a file's findings on GitHub Actions", async () => {
+    const result = await runAs(ACTIONS, fixture);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain(
+      `::warning title=MCP0001,file=${fixture}::ask_wiki_question: no annotations.title`,
+    );
+    expect(result.stdout).toContain(`warn  MCP0001  ${fixture}  ask_wiki_question`);
+  });
+
+  it("streams jsonl records and ends with the report", async () => {
+    const result = await run(fixture, "--format", "jsonl");
+    const records = result.stdout
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(records[0]).toMatchObject({ type: "version", schema: "is-mcp-ok.run/v1" });
+    expect(records.filter((record) => record.type === "diagnostic")).toHaveLength(7);
+    expect(records.at(-1)).toMatchObject({ type: "result", status: "ok", data: { toolCount: 3 } });
+  });
+
+  it("--quiet leaves the info findings and the budget out of text", async () => {
+    const result = await run(fixture, "--quiet");
+    expect(result.stdout).toContain("warn  MCP0001");
+    expect(result.stdout).not.toContain("info  list/");
+    expect(result.stdout).not.toContain("budget:");
   });
 
   it("--max-warnings fails the run when there are more warnings", async () => {
@@ -142,7 +241,7 @@ describe("is-mcp-ok", () => {
       { code: "MCP0002", severity: "info", tool: "search", clients: ["chatgpt"] },
     ]);
     const text = await run(...args);
-    expect(text.stdout).toContain("MCP0002 search: ChatGPT asks for confirmation");
+    expect(text.stdout).toMatch(/\ninfo  MCP0002  \S+  search: ChatGPT asks for confirmation/u);
   });
 
   it("does not fail on warning-level compatibility problems unless a limit is set", async () => {
@@ -152,7 +251,7 @@ describe("is-mcp-ok", () => {
     const args = [file, "--client", "vscode"];
     const result = await run(...args);
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("warn MCP0005 search");
+    expect(result.stdout).toMatch(/\nwarn  MCP0005  \S+  search: /u);
     expect((await run(...args, "--max-warnings", "0")).status).toBe(1);
   });
 
@@ -170,6 +269,28 @@ describe("is-mcp-ok", () => {
     expect(result.status).toBe(0);
     expect(seen).toContain(`Bearer ${TOKEN}`);
     expect(result.stdout + result.stderr).not.toContain(TOKEN);
+  });
+
+  it("stops on a bad reader flag before any request, and never prints a URL it holds", async () => {
+    seen.length = 0;
+    const chars = await run(`${base}/mcp`, "--json", "--max-chars", "nope");
+    expect(chars.status).toBe(2);
+    expect(JSON.parse(chars.stdout)).toMatchObject({ status: "failed" });
+    for (const flag of [
+      "--format=https://example.com/p?token=fake",
+      "--format= https://example.com/p?token=fake",
+    ]) {
+      const format = await run(`${base}/mcp`, "--json", flag);
+      expect(format.status).toBe(2);
+      expect(format.stdout + format.stderr).not.toMatch(/example\.com|token=fake/u);
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it("keeps a reader flag that follows a --header with no value", async () => {
+    const result = await run(`${base}/mcp`, "--header", "--json");
+    expect(result.status).toBe(2);
+    expect(JSON.parse(result.stdout)).toMatchObject({ status: "failed" });
   });
 
   it.each([TOKEN, `${TOKEN} invalid: value`])(
@@ -190,18 +311,23 @@ describe("is-mcp-ok", () => {
     });
     const result = await run(file, "--json");
     expect(result.status).toBe(2);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toContain("`initialize.instructions` must be a string");
-    expect(result.stderr).not.toMatch(/\n\s+at /u);
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toMatchObject({ status: "failed", error: {} });
+    expect(result.stdout).toContain("`initialize.instructions` must be a string");
+    expect(result.stdout).not.toMatch(/\n\s+at /u);
   });
 
   it("rejects malformed initialize metadata from a live server with exit 3", async () => {
     const result = await run(`${base}/invalid-initialize`, "--json");
     expect(result.status).toBe(3);
-    expect(result.stdout).toBe("");
-    expect(result.stderr.trim()).toBe(
-      `Cannot read the MCP server at ${base}: \`initialize.instructions\` must be a string.`,
-    );
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toEqual({
+      schema: "is-mcp-ok.run/v1",
+      status: "failed",
+      error: {
+        message: `Cannot read the MCP server at ${base}: \`initialize.instructions\` must be a string.`,
+      },
+    });
   });
 
   it("exits 3 with the --login and --header hint when the server wants a token", async () => {
@@ -227,7 +353,7 @@ describe("is-mcp-ok", () => {
     expect(result.status).toBe(2);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain(message);
-    expect(result.stderr).toContain("Usage: is-mcp-ok <url>");
+    expect(result.stderr).toContain("fix: Run is-mcp-ok --help for every option.");
   });
 });
 
@@ -236,7 +362,7 @@ const S = MCP_SESSION_SENTINEL;
 /** Runs `is-mcp-ok <args>` with `input` on stdin. */
 const runWithStdin = (args: string[], input: string) =>
   new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
-    const child = spawn(process.execPath, [cli, ...args]);
+    const child = spawn(process.execPath, [cli, ...args], { env: { ...process.env, ...PIPE } });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => (stdout += chunk));
@@ -259,27 +385,27 @@ describe("is-mcp-ok with recorded calls", () => {
     expect((await run(await writeList("session-list", listOnly))).status).toBe(errors ? 1 : 0);
     expect((await run(file, "--max-warnings", "100")).status).toBe(1);
     const out = result.stdout;
+    expect(out).toMatch(/\n✖ 5 warnings, 5 infos for MCP server orders-fixture 1 at /u);
     expect(out).toMatch(
-      /\nbudget: 205 Claude tokens for the tools list at 2\.4 characters a token, plus 22 for the instructions\n/u,
+      /^budget: 205 Claude tokens for the tools list at 2\.4 characters a token, plus 22 for the instructions\n/u,
     );
     expect(out).toMatch(
       /\n  tool +description +input +output +total\n  search_orders +30 +62 +47 +130\n  get_order +8 +30 +0 +75\n/u,
     );
     expect(out).toContain("output schemas: 47 tokens, outside the total");
-    expect(out).toContain("advice on the tools list, info");
-    expect(out).toContain(
-      "  list/description-no-when get_order\n    The description never says when",
-    );
+    expect(out).toContain("  get_order: The description never says when");
     expect(out).toMatch(/\nanswers: 4 calls, \d+ Claude tokens, \d+ removable \(\d+%\)\n/u);
     expect(out).toMatch(
       /  search_orders \(call 1\): 281 tokens, 92 removable \(33%\)\n    causes: indent 61 \(22%\); null 16 \(6%\) in note; constant-column 15 \(5%\) in status\n/u,
     );
-    expect(out).toContain("    answer/text-structured-mismatch: The text leaves out paging keys");
+    expect(out).toContain(
+      "\ninfo  answer/text-structured-mismatch  search_orders (call 1): The text leaves out paging keys",
+    );
     expect(out).toMatch(
-      /\n    warn codex\/structured-content-replaces-text search_orders at \/structuredContent\n      When Codex [^\n]+\n      fix: [^\n]+\n      source: https:\/\//u,
+      /\nwarn  codex\/structured-content-replaces-text  search_orders \(call 1\) at \/structuredContent: When Codex [^\n]+\n╰▶ fix: /u,
     );
     expect(out).toContain("  get_order (call 2), an error: 37 tokens");
-    expect(out).toContain("    answer/raw-http-error: ");
+    expect(out).toContain("\ninfo  answer/raw-http-error  get_order (call 2): ");
     expect(out).not.toContain(S);
     expect(out).not.toContain("api.example.com");
   });
@@ -476,9 +602,12 @@ describe("is-mcp-ok check-result", () => {
     expect(out.stderr).toBe("");
     expect(out.status).toBe(0);
     expect(out.stdout).toMatch(
-      /^is-mcp-ok@[^:]+: answer of lookup, checked without the tools list\n/u,
+      /\n\S+ [^\n]+ for the answer of lookup, checked without the tools list\n/u,
     );
-    expect(out.stdout).toMatch(/\nlookup: \d+ tokens, \d+ removable \(\d+%\)\n  causes: indent /u);
+    expect(out.stdout).toMatch(/^lookup: \d+ tokens, \d+ removable \(\d+%\)\n  causes: indent /u);
+    expect(out.stdout).toContain(
+      "\nnext: is-mcp-ok check-result --tool lookup --tools <tools.json>   (adds the checks that need the tools list)\n",
+    );
     expect(out.stdout).not.toContain("uuid");
     expect(out.stdout + out.stderr).not.toContain(S);
     expect(out.stdout).not.toContain(uuids[0]);
@@ -489,8 +618,9 @@ describe("is-mcp-ok check-result", () => {
     const args = ["check-result", "--tool", "lookup", "--tools", tools];
     const text = await runWithStdin(args, JSON.stringify(result));
     expect(text.status).toBe(0);
-    expect(text.stdout).toMatch(/^is-mcp-ok@[^:]+: answer of lookup\n/u);
+    expect(text.stdout).toMatch(/\n\S+ [^\n]+ for the answer of lookup\n/u);
     expect(text.stdout).toMatch(/causes: .*uuid \d+ \(\d+%\) in ref, related/u);
+    expect(text.stdout).not.toContain("next:");
     expect(text.stdout).not.toContain(S);
     const json = await runWithStdin(
       [...args, "--json"],
@@ -527,10 +657,10 @@ describe("is-mcp-ok check-result", () => {
     const out = await runWithStdin(["check-result", "--tool", "lookup"], JSON.stringify(paged));
     expect(out.stderr).toBe("");
     expect(out.status).toBe(1);
+    expect(out.stdout).toMatch(/\n✖ 2 warnings, 1 info for the answer of lookup/u);
     expect(out.stdout).toMatch(
-      /\n  warn codex\/structured-content-replaces-text lookup at \/structuredContent\n    When Codex /u,
+      /\nwarn  codex\/structured-content-replaces-text  lookup at \/structuredContent: When Codex [^\n]+\n╰▶ fix: /u,
     );
-    expect(out.stdout).toContain("    fix: ");
   });
 
   it("says when --tools doesn't list the tool", async () => {
@@ -558,7 +688,7 @@ describe("is-mcp-ok check-result", () => {
     expect(out.status).toBe(2);
     expect(out.stdout).toBe("");
     expect(out.stderr).toContain(message);
-    expect(out.stderr).toContain("Usage: is-mcp-ok check-result");
+    expect(out.stderr).toContain("fix: Run is-mcp-ok check-result --help for every option.");
     expect(out.stderr).not.toContain(S);
   });
 
@@ -698,6 +828,7 @@ describe("is-mcp-ok --login", () => {
   ) {
     const childEnv: Record<string, string | undefined> = {
       ...process.env,
+      ...PIPE,
       BROWSER: "none",
       IS_MCP_OK_OAUTH_PORT: String(port),
       ...env,
@@ -762,7 +893,7 @@ describe("is-mcp-ok --login", () => {
     });
     expect(result.status).toBe(0);
     expect(result.stdout).toMatch(
-      /^is-mcp-ok@[^:]+: MCP server DeepWiki [\d.]+ at http:\/\/127\.0\.0\.1:/u,
+      /\n\S+ [^\n]+ for MCP server DeepWiki [\d.]+ at http:\/\/127\.0\.0\.1:/u,
     );
     expect(result.stderr).toContain("Sign in to 127.0.0.1:");
     expect(result.page).toContain("200");

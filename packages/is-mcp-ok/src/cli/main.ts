@@ -3,6 +3,7 @@
 // checks one tools/call result piped on stdin.
 const argv = process.argv.slice(2);
 
-if (argv[0] === "check-result")
-  await import("./check-result.ts").then(({ run }) => run(argv.slice(1)));
-else await import("./check.ts").then(({ run }) => run(argv));
+process.exitCode =
+  argv[0] === "check-result"
+    ? await import("./check-result.ts").then(({ run }) => run(argv.slice(1)))
+    : await import("./check.ts").then(({ run }) => run(argv));

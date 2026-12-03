@@ -3,16 +3,29 @@
 import { readFile } from "node:fs/promises";
 import { text as readStream } from "node:stream/consumers";
 import { parseArgs } from "node:util";
+import { readerFlags, type Out } from "readerly";
 import {
   checkMcpAnswer,
   MCP_CLIENT_LABELS,
   normalizeToolList,
   normalizeToolResult,
+  type McpAnswer,
   type McpAnswerContext,
   type McpClient,
 } from "../index.ts";
 import pkg from "../../package.json" with { type: "json" };
-import { parseJson, renderAnswer } from "./check.ts";
+import { parseJson } from "./check.ts";
+import {
+  adviceRecords,
+  answerLines,
+  findingRecord,
+  OUTPUT_HELP,
+  logSections,
+  rerunWith,
+  checkReaderFlags,
+  startOut,
+  usageError,
+} from "./output.ts";
 
 const CLIENTS = Object.keys(MCP_CLIENT_LABELS) as McpClient[];
 
@@ -30,29 +43,39 @@ Options:
                           as whether a UUID can be sent back. Without it, those are skipped
   --client <id>           Check only this client, repeatable:
                           ${CLIENTS.join(", ")}
-  --json                  Print the check as JSON: one entry of \`is-mcp-ok --json\`'s answers
   -h, --help              Print this help
 
+Output:
+  --json                  Print the check as JSON: one entry of \`is-mcp-ok --json\`'s answers
+${OUTPUT_HELP}
 Exit codes: 0 when no client check warns on the result, 1 when one does (a client cuts it, saves
 it to a file or drops part of it), and 2 on invalid usage or input. Causes and advice are info and
 never fail it.
 `;
 
 function fail(message: string): never {
-  process.stderr.write(`${message}\n\n${usage}`);
-  process.exit(2);
+  return usageError(message, "check-result");
 }
 
-export async function run(argv: string[]): Promise<void> {
+export async function run(argv: string[]): Promise<number> {
+  const out = startOut<McpAnswer>("check-result", argv);
+  try {
+    checkReaderFlags(argv);
+    return await check(out, argv);
+  } catch (error) {
+    return out.fail(error);
+  }
+}
+
+async function check(out: Out<McpAnswer>, argv: string[]): Promise<number> {
   let args;
   try {
     args = parseArgs({
-      args: argv,
+      args: readerFlags(argv).rest,
       options: {
         tool: { type: "string" },
         tools: { type: "string" },
         client: { type: "string", multiple: true },
-        json: { type: "boolean" },
         help: { type: "boolean", short: "h" },
       },
     });
@@ -62,7 +85,7 @@ export async function run(argv: string[]): Promise<void> {
   const { values } = args;
   if (values.help) {
     process.stdout.write(usage);
-    return;
+    return 0;
   }
   const name = values.tool;
   if (!name) fail("--tool names the tool that answered");
@@ -97,17 +120,22 @@ export async function run(argv: string[]): Promise<void> {
     normalizeToolResult,
   );
   const answer = checkMcpAnswer({ name, result }, context, clients ? { clients } : {});
-  if (answer.clientFindings.some((finding) => finding.severity !== "info")) process.exitCode = 1;
-  if (values.json) {
-    process.stdout.write(`${JSON.stringify(answer, null, 2)}\n`);
-    return;
-  }
-  const lines = [
-    `is-mcp-ok@${pkg.version}: answer of ${name}${context.tools ? "" : ", checked without the tools list"}`,
-  ];
-  if (context.tools && !context.tool) lines.push(`${name} is not in ${values.tools}.`);
-  lines.push(...renderAnswer(answer, "", false));
-  if (!answer.causes.length && !answer.advice.length && !answer.clientFindings.length)
-    lines.push("Nothing to remove and no advice.");
-  process.stdout.write(`${lines.join("\n")}\n`);
+  out.set(answer);
+  for (const finding of answer.clientFindings) out.diagnostic(findingRecord(finding, name));
+  for (const record of adviceRecords(answer.advice.map((advice) => ({ advice, about: name }))))
+    out.diagnostic(record);
+  logSections(out, [
+    answerLines(answer, name),
+    context.tools && !context.tool ? [`${name} is not in ${values.tools}.`] : [],
+  ]);
+  if (!context.tools)
+    out.next(
+      rerunWith("check-result", argv, "--tools <tools.json>"),
+      "adds the checks that need the tools list",
+    );
+  return out.end({
+    // A client check tops out at warn, and a warning means the client loses part of the answer.
+    status: answer.clientFindings.some((finding) => finding.severity !== "info") ? "failed" : "ok",
+    summary: `for the answer of ${name}${context.tools ? "" : ", checked without the tools list"}`,
+  });
 }

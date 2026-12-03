@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
+import { failure, FailureError, readerFlags, type Out } from "readerly";
 import {
   fetchMcpSession,
   fetchMcpToolList,
-  formatMcpFindings,
   isMcpHeaderName,
   McpAuthError,
   MCP_CLIENT_LABELS,
@@ -13,17 +13,29 @@ import {
   mcpReport,
   normalizeSession,
   parseMcpEndpoint,
-  type McpAdvice,
-  type McpAnswer,
   type McpBudget,
   type McpClient,
-  type McpDiagnostic,
   type McpRefusedCall,
   type McpSampleCall,
   type McpSession,
 } from "../index.ts";
 import pkg from "../../package.json" with { type: "json" };
 import { McpLoginError, readWithLogin } from "./login.ts";
+import {
+  adviceRecords,
+  answerLines,
+  diagnosticRecord,
+  findingRecord,
+  isUrl,
+  OUTPUT_HELP,
+  percent,
+  plural,
+  logSections,
+  rerunWith,
+  checkReaderFlags,
+  startOut,
+  usageError,
+} from "./output.ts";
 
 const CLIENTS = Object.keys(MCP_CLIENT_LABELS) as McpClient[];
 
@@ -60,10 +72,12 @@ Options:
   --copilot-studio-standard
                           Fail on Copilot Studio's standard-harness errors when checking that client
   --max-warnings <n>      Also exit 1 when there are more than <n> warnings
-  --json                  Print the result as JSON: the shape ismcpok.dev's POST /api/mcp answers
   -h, --help              Print this help
   -v, --version           Print the version
 
+Output:
+  --json                  Print the result as JSON: the shape ismcpok.dev's POST /api/mcp answers
+${OUTPUT_HELP}
 Exit codes: 0 with no error diagnostics, no answer a client check warns on, and within any
 --max-warnings limit; 1 on an error diagnostic, on an answer's client warning or error, or when
 that limit is exceeded; 2 on invalid usage or file input; 3 when the server can't be read.
@@ -74,15 +88,36 @@ Each code is explained at ${DOCS}.
 `;
 
 function fail(message: string): never {
-  process.stderr.write(`${message}\n\n${usage}`);
-  process.exit(2);
+  return usageError(message);
 }
 
-export async function run(argv: string[]): Promise<void> {
+/** The server can't be read: exit 3. */
+const unreadable = (message: string, fix?: string) =>
+  new FailureError(failure("runtime", message, { exitCode: 3, ...(fix ? { fix } : {}) }));
+
+const TOKEN_HINT = '--header "Authorization: Bearer $TOKEN"';
+
+type Report = ReturnType<typeof mcpReport> & {
+  source: "url" | "json";
+  endpoint?: string;
+  refused?: McpRefusedCall[];
+};
+
+export async function run(argv: string[]): Promise<number> {
+  const out = startOut<Report>(undefined, argv);
+  try {
+    checkReaderFlags(argv);
+    return await check(out, argv);
+  } catch (error) {
+    return out.fail(error);
+  }
+}
+
+async function check(out: Out<Report>, argv: string[]): Promise<number> {
   let args;
   try {
     args = parseArgs({
-      args: argv,
+      args: readerFlags(argv).rest,
       allowPositionals: true,
       options: {
         header: { type: "string", multiple: true },
@@ -91,7 +126,6 @@ export async function run(argv: string[]): Promise<void> {
         client: { type: "string", multiple: true },
         "copilot-studio-standard": { type: "boolean" },
         "max-warnings": { type: "string" },
-        json: { type: "boolean" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
       },
@@ -102,11 +136,11 @@ export async function run(argv: string[]): Promise<void> {
   const { values, positionals } = args;
   if (values.help) {
     process.stdout.write(usage);
-    return;
+    return 0;
   }
   if (values.version) {
     process.stdout.write(`${pkg.version}\n`);
-    return;
+    return 0;
   }
   if (positionals.length !== 1)
     fail(`Expected one MCP server URL or tools/list file, got ${positionals.length}`);
@@ -124,10 +158,10 @@ export async function run(argv: string[]): Promise<void> {
   if (maxWarnings !== undefined && !/^\d+$/u.test(maxWarnings))
     fail(`--max-warnings takes a whole number, got ${maxWarnings}`);
 
-  const isUrl = /^[a-z][a-z\d+.-]*:\/\//iu.test(target);
-  if (!isUrl && values.header) fail("--header is sent to a server; a file has none");
-  if (!isUrl && values.login) fail("--login signs in to a server; a file has none");
-  if (!isUrl && values.call !== undefined)
+  const url = isUrl(target);
+  if (!url && values.header) fail("--header is sent to a server; a file has none");
+  if (!url && values.login) fail("--login signs in to a server; a file has none");
+  if (!url && values.call !== undefined)
     fail("--call calls a server's tools; a file records its calls in `calls`");
   const headers: Record<string, string> = {};
   for (const header of values.header ?? []) {
@@ -140,10 +174,10 @@ export async function run(argv: string[]): Promise<void> {
     fail("--login gets its own token; drop the Authorization --header or --login");
 
   // Messages and output name the origin only: a path or query can hold a token.
-  const endpoint = isUrl ? mcpEndpointLabel(target) : undefined;
+  const endpoint = url ? mcpEndpointLabel(target) : undefined;
   let list: McpSession;
   let refused: McpRefusedCall[] | undefined;
-  if (isUrl) {
+  if (url) {
     if (!parseMcpEndpoint(target)) fail(`${endpoint} is not an http or https URL`);
     const samples = values.call === undefined ? undefined : await readSamples(values.call);
     const options = (extra: Record<string, string>) => ({
@@ -169,28 +203,21 @@ export async function run(argv: string[]): Promise<void> {
         ? await readWithLogin(target, read)
         : await read());
     } catch (error) {
-      if (error instanceof McpLoginError) {
-        process.stderr.write(`${error.message}\n`);
-        process.exitCode = 3;
-        return;
-      }
-      if (error instanceof McpAuthError) {
-        const instead = ["no-oauth", "no-s256", "no-registration", "issuer-mismatch"].includes(
-          error.code,
-        )
-          ? `\nPass a token instead with --header "Authorization: Bearer $TOKEN".`
-          : "";
-        process.stderr.write(`Cannot sign in to ${endpoint}: ${error.message}${instead}\n`);
-        process.exitCode = 3;
-        return;
-      }
+      if (error instanceof McpLoginError) throw unreadable(error.message);
+      if (error instanceof McpAuthError)
+        throw unreadable(
+          `Cannot sign in to ${endpoint}: ${error.message}`,
+          ["no-oauth", "no-s256", "no-registration", "issuer-mismatch"].includes(error.code)
+            ? `Pass a token instead with ${TOKEN_HINT}.`
+            : undefined,
+        );
       if (!(error instanceof McpFetchError)) throw error;
-      const hint =
+      throw unreadable(
+        `Cannot read the MCP server at ${endpoint}: ${error.message}`,
         (error.status === 401 || error.status === 403) && !values.login
-          ? `\nThe server wants a token: sign in with --login, or pass one with --header "Authorization: Bearer $TOKEN".`
-          : "";
-      process.stderr.write(`Cannot read the MCP server at ${endpoint}: ${error.message}${hint}\n`);
-      process.exit(3);
+          ? `The server wants a token: sign in with --login, or pass one with ${TOKEN_HINT}.`
+          : undefined,
+      );
     }
   } else {
     let text: string;
@@ -209,8 +236,8 @@ export async function run(argv: string[]): Promise<void> {
     );
   }
 
-  const report = {
-    source: isUrl ? ("url" as const) : ("json" as const),
+  const report: Report = {
+    source: url ? "url" : "json",
     ...(endpoint ? { endpoint } : {}),
     ...mcpReport(list, {
       ...(clients ? { clients } : {}),
@@ -219,71 +246,78 @@ export async function run(argv: string[]): Promise<void> {
     }),
     ...(refused ? { refused } : {}),
   };
+  out.set(report);
+
+  const file = url ? undefined : target;
+  const sorted = [...report.diagnostics].sort((a, b) => a.code.localeCompare(b.code));
+  for (const d of sorted) out.diagnostic(diagnosticRecord(d, file));
+  for (const record of adviceRecords(report.advice.map((advice) => ({ advice }))))
+    out.diagnostic(record);
+  for (const answer of report.answers) {
+    const about = `${answer.tool} (call ${answer.call + 1})`;
+    for (const finding of answer.clientFindings) out.diagnostic(findingRecord(finding, about));
+    for (const record of adviceRecords(answer.advice.map((advice) => ({ advice, about }))))
+      out.diagnostic(record);
+  }
+  logSections(out, sections(report));
+  if (report.diagnostics.length && !out.profile.full)
+    out.next(rerunWith(undefined, argv, "--full"), `adds each code's link to ${DOCS}`);
+  if (report.copilotStudioStandardBreaks && !standard)
+    out.next(
+      rerunWith(undefined, argv, "--copilot-studio-standard"),
+      "fails on what breaks Copilot Studio's standard harness",
+    );
+  if (
+    url &&
+    values.call === undefined &&
+    list.tools.some((tool) => tool.annotations?.readOnlyHint === true)
+  )
+    out.next(
+      rerunWith(undefined, argv, "--call <samples.json>"),
+      "calls the read-only tools in samples.json and checks their answers",
+    );
+
   const errors = report.diagnostics.filter((d) => d.severity === "error").length;
   const warnings = report.diagnostics.filter((d) => d.severity === "warn").length;
   // An answer's client checks top out at warn, and a warning there means the client loses part of it.
   const answerFailures = report.answers.some((answer) =>
     answer.clientFindings.some((finding) => finding.severity !== "info"),
   );
-  process.stdout.write(
-    values.json
-      ? `${JSON.stringify(report, null, 2)}\n`
-      : renderMcpText(report, endpoint ?? target),
-  );
-  if (errors > 0 || answerFailures || (maxWarnings !== undefined && warnings > Number(maxWarnings)))
-    process.exitCode = 1;
+  const overLimit = maxWarnings !== undefined && warnings > Number(maxWarnings);
+  const name = [report.server?.name, report.server?.version].filter(Boolean).join(" ");
+  return out.end({
+    status: errors > 0 || answerFailures || overLimit ? "failed" : "ok",
+    summary: `for ${name ? `MCP server ${name} at ` : ""}${endpoint ?? target}: ${plural(report.toolCount, "tool")}, ${plural(report.clients.length, "client")} checked${overLimit ? `, more warnings than --max-warnings ${maxWarnings}` : ""}`,
+  });
 }
 
-const ORDER = { error: 0, warn: 1, info: 2 } as const;
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-function renderMcpText(
-  report: ReturnType<typeof mcpReport> & { refused?: McpRefusedCall[] },
-  where: string,
-): string {
-  const name = [report.server?.name, report.server?.version].filter(Boolean).join(" ");
-  const count = (severity: McpDiagnostic["severity"]) =>
-    report.diagnostics.filter((d) => d.severity === severity).length;
-  const lines = [
-    `is-mcp-ok@${pkg.version}: MCP server ${name ? `${name} at ` : ""}${where}, ${plural(report.toolCount, "tool")}, ${plural(report.clients.length, "client")} checked`,
-    `${plural(count("error"), "error")}, ${plural(count("warn"), "warning")}, ${count("info")} info`,
-  ];
-  if (report.copilotStudioHarness) lines.push("Copilot Studio target: standard harness.");
+/** What a report holds besides findings: Copilot Studio's target, the budget, the answers, the calls not made. */
+function sections(report: Report): string[][] {
+  const copilot: string[] = [];
+  if (report.copilotStudioHarness) copilot.push("Copilot Studio target: standard harness.");
   if (report.copilotStudioStandardBreaks)
-    lines.push(
-      "Copilot Studio's standard harness can break; use --copilot-studio-standard to fail CI on these findings.",
-    );
-  const sorted = [...report.diagnostics].sort(
-    (a, b) => ORDER[a.severity] - ORDER[b.severity] || a.code.localeCompare(b.code),
-  );
-  const subject = (d: McpDiagnostic) => (d.tool === undefined ? "server" : d.tool);
-  const failing = formatMcpFindings(sorted);
-  if (failing) lines.push("", failing);
-  const notes = sorted.filter((d) => d.severity === "info");
-  if (notes.length) {
-    lines.push("", "info: client behavior notes (--json has each in full)");
-    for (const d of notes) lines.push(`  ${d.code} ${subject(d)}: ${d.brief}`);
-  }
-  if (!sorted.length) lines.push("", "No diagnostics for the selected clients.");
-  lines.push(...renderBudget(report.budget));
-  if (report.advice.length) {
-    lines.push("", "advice on the tools list, info (--json has each pointer)");
-    lines.push(...renderAdvice(report.advice, "  "));
-  }
+    copilot.push("Copilot Studio's standard harness can break.");
+  const answers: string[] = [];
   if (report.answers.length) {
     const tokens = report.answers.reduce((sum, answer) => sum + answer.tokens, 0);
     const removable = report.answers.reduce((sum, answer) => sum + answer.removable.tokens, 0);
-    lines.push(
-      "",
+    answers.push(
       `answers: ${plural(report.answers.length, "call")}, ${plural(tokens, "Claude token")}, ${removable} removable (${percent(tokens ? removable / tokens : 0)})`,
     );
-    for (const answer of report.answers) lines.push(...renderAnswer(answer, "  "));
+    for (const answer of report.answers)
+      answers.push(
+        ...answerLines(answer, `${answer.tool} (call ${answer.call + 1})`).map(
+          (line) => `  ${line}`,
+        ),
+      );
   }
+  const notCalled: string[] = [];
   if (report.refused?.length) {
-    lines.push("", `not called: ${plural(report.refused.length, "sample call")}`);
-    for (const call of report.refused) lines.push(`  ${call.name}: ${REFUSED[call.reason](call)}`);
+    notCalled.push(`not called: ${plural(report.refused.length, "sample call")}`);
+    for (const call of report.refused)
+      notCalled.push(`  ${call.name}: ${REFUSED[call.reason](call)}`);
   }
-  return `${lines.join("\n")}\n`;
+  return [copilot, renderBudget(report.budget), answers, notCalled];
 }
 
 const REFUSED: Record<McpRefusedCall["reason"], (call: McpRefusedCall) => string> = {
@@ -294,11 +328,8 @@ const REFUSED: Record<McpRefusedCall["reason"], (call: McpRefusedCall) => string
     `the call failed${call.error ? ` (${call.error}${call.status ? ` ${call.status}` : ""})` : ""}`,
 };
 
-export const percent = (share: number) => `${Math.round(share * 100)}%`;
-
 function renderBudget(budget: McpBudget): string[] {
   const lines = [
-    "",
     `budget: ${plural(budget.total, "Claude token")} for the tools list at ${budget.ratio} characters a token, plus ${budget.instructions} for the instructions`,
   ];
   if (!budget.tools.length) return lines;
@@ -323,46 +354,6 @@ function renderBudget(budget: McpBudget): string[] {
     lines.push(
       `  output schemas: ${plural(budget.outputSchemas, "token")}, outside the total; whether clients send them to the model is unverified`,
     );
-  return lines;
-}
-
-/** Advice grouped by rule and fix, each fix once above the tools it applies to. */
-export function renderAdvice(advice: readonly McpAdvice[], indent: string): string[] {
-  const groups = new Map<string, { advice: McpAdvice; subjects: string[] }>();
-  for (const item of advice) {
-    const key = JSON.stringify([item.rule, item.message, item.fix]);
-    const group = groups.get(key) ?? { advice: item, subjects: [] };
-    const subject = item.tool ?? "server";
-    if (!group.subjects.includes(subject)) group.subjects.push(subject);
-    groups.set(key, group);
-  }
-  return [...groups.values()].flatMap(({ advice: item, subjects }) => [
-    `${indent}${item.rule} ${subjects.join(", ")}`,
-    `${indent}  ${item.message}`,
-    `${indent}  fix: ${item.fix}`,
-  ]);
-}
-
-/** One answer's tokens, removable share, causes, advice and client findings: never a value from it. */
-export function renderAnswer(answer: McpAnswer, indent: string, numbered = true): string[] {
-  const lines = [
-    `${indent}${answer.tool}${numbered ? ` (call ${answer.call + 1})` : ""}${answer.isError ? ", an error" : ""}: ${plural(answer.tokens, "token")}, ${answer.removable.tokens} removable (${percent(answer.removable.share)})`,
-  ];
-  if (answer.causes.length)
-    lines.push(
-      `${indent}  causes: ${[...answer.causes]
-        .sort((a, b) => b.tokens - a.tokens)
-        .map(
-          (cause) =>
-            `${cause.cause} ${cause.tokens} (${percent(cause.share)})${cause.keys?.length ? ` in ${cause.keys.join(", ")}` : ""}`,
-        )
-        .join("; ")}`,
-    );
-  for (const item of answer.advice)
-    lines.push(`${indent}  ${item.rule}: ${item.message}`, `${indent}    fix: ${item.fix}`);
-  const findings = formatMcpFindings(answer);
-  if (findings)
-    for (const line of findings.split("\n")) lines.push(line ? `${indent}  ${line}` : "");
   return lines;
 }
 

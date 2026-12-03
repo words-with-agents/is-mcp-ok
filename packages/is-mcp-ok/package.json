@@ -33,7 +33,8 @@
   },
   "devDependencies": {
     "ajv": "catalog:",
-    "miniflare": "catalog:"
+    "miniflare": "catalog:",
+    "readerly": "catalog:"
   },
   "engines": {
     "node": ">=22.12.0"

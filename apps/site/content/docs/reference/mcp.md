@@ -37,13 +37,26 @@ Use the final endpoint URL: is-mcp-ok does not follow redirects. The output name
 | `--copilot-studio-standard` | Treat findings documented for Copilot Studio's standard harness as applicable to that target.                                         |
 | `--max-warnings <n>`        | Also exit `1` when there are more than `<n>` warnings.                                                                                |
 | `--json`                    | Print the result as JSON, the same shape `POST /api/mcp` on ismcpok.dev answers.                                                      |
+| `--format <name>`           | Print `text`, `agent`, `json` or `jsonl`. Without it, is-mcp-ok picks one for its reader. See [Output](#output).                      |
+| `--full`                    | Print every finding with its docs link, past any limit.                                                                               |
+| `--max-chars <n>`           | Cut the `agent` output at `<n>` characters instead of 8,000.                                                                          |
+| `--quiet`                   | Leave the info findings, the budget and the answers out of the text output.                                                           |
 | `-h`, `--help`              | Print the help.                                                                                                                       |
 
 The client ids are `claude-code`, `claude`, `claude-directory`, `chatgpt`, `codex`, `cursor`, `vscode`, `gemini-cli` and `copilot-studio`.
 
 Without a harness target, an integer `exclusiveMinimum` or `$ref` in Copilot Studio is a standard-harness warning, not a failure across Copilot Studio. To fail CI on either finding for the standard harness, use `--client copilot-studio --copilot-studio-standard` with a CLI version that lists the flag in `npx is-mcp-ok --help`.
 
-The text output prints each error and warning with its message, its fix and a link to its code below. Info findings, such as client rewrites or confirmation prompts, get one line each. Then come the [budget, the advice and the answers](#budget-advice-and-answers). `--json` includes the full findings, their backing client findings with source and evidence metadata, a client-by-tool matrix, and the `budget`, `advice` and `answers` sections.
+### Output
+
+The output fits whoever reads it. `--format`, or the `IS_MCP_OK_FORMAT` environment variable, picks one format for every reader.
+
+- **A person, a pipe or CI** gets text. The [budget and the answers](#budget-advice-and-answers) come first, then the verdict: the counts by severity, the server and how many tools and clients it checked. Then each finding gets one line with its code, its file, its tool and a short message, and each error and warning adds why it matters and its fix. `--full` adds the link to its code below. Last come `next:` lines, the commands worth running next, such as `--full` or `--call` for a server with read-only tools. On GitHub Actions, each finding of a checked file is also an annotation.
+- **A coding agent**, such as Claude Code or Codex, gets `agent`: the verdict on line 1, then one line per finding with its fix, at most 8,000 characters. When findings don't fit, the last line counts what was cut and gives the command that prints it all. Set `AI_AGENT=0` to get text instead.
+- `--json` includes the full findings, their backing client findings with source and evidence metadata, a client-by-tool matrix, and the `budget`, `advice` and `answers` sections. When the run fails before a report, it prints `{ "status": "failed", "error": { "message", "fix" } }` on stdout instead, and exits `2` or `3`.
+- `--format jsonl` prints one JSON line per finding and ends with the report.
+
+The rerun command never holds a token: it writes each URL as `<url>` and each header value as `<value>`.
 
 ## Sign in
 
