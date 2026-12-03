@@ -16,10 +16,6 @@ const mcpImports = {
 // Written by packages/is-mcp-ok/scripts/generate.ts.
 const generated = ["packages/is-mcp-ok/src/generated/**"];
 
-// TEMPORARY: code copied from loadsheet that is not ported yet (the docs). Each folder leaves this list when its
-// unit lands.
-const notPorted = ["apps/site/content/**", "docs/**"];
-
 // What `nuxt build` and `wrangler dev` write in apps/site.
 const nuxtOutput = [
   "apps/site/.nuxt/**",
@@ -38,6 +34,7 @@ export default defineConfig({
           input: [
             "packages/*/src/**",
             "apps/site/app/**",
+            "apps/site/content/**",
             "apps/site/server/**",
             "apps/site/public/**",
             "apps/site/nuxt.config.ts",
@@ -77,9 +74,9 @@ export default defineConfig({
   staged: {
     "*": "vp check --fix",
   },
-  fmt: { ignorePatterns: ["**/dist/**", ...nuxtOutput, ...generated, ...notPorted] },
+  fmt: { ignorePatterns: ["**/dist/**", ...nuxtOutput, ...generated] },
   lint: {
-    ignorePatterns: ["**/dist/**", ...nuxtOutput, ...generated, ...notPorted],
+    ignorePatterns: ["**/dist/**", ...nuxtOutput, ...generated],
     options: { typeAware: true, typeCheck: false },
     overrides: [
       {

@@ -412,10 +412,11 @@ describe("the MCP check page on a server", () => {
     expect(html).toContain("The server said: initialize answered HTTP 405.");
   });
 
-  it("links the header home, to the diagnostic codes' reference and to the repository", async () => {
+  it("links the header home, to the docs and to the repository, and offers the theme", async () => {
     const html = await render();
     expect(html).toContain('href="/"');
-    expect(html).toContain('href="/docs/reference/mcp"');
+    expect(html).toContain('href="/docs"');
+    expect(html).toContain('aria-label="Use dark theme"');
     expect(html).toContain('href="https://github.com/words-with-agents/is-mcp-ok"');
     expect(html).not.toContain("loadsheet");
   });

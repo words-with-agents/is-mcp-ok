@@ -15,12 +15,6 @@
   font-weight: 100 900;
   font-display: swap;
 }
-@font-face {
-  font-family: "Geist Pixel Square";
-  src: url("/fonts/geist-pixel-square.woff2") format("woff2");
-  font-weight: 400;
-  font-display: swap;
-}
 
 /* On the scope root, not :root, so a page around the check (a docs page with Nuxt UI) keeps its own tokens. */
 .ismcpok {
@@ -63,8 +57,11 @@
   --shadow-popover: 0 0 0 1px var(--border), 0 16px 40px rgb(28 28 26 / 0.14);
 
   /* The site's own. */
-  /* Pixel type: the wordmark, page titles and state headings only. */
-  --font-pixel: "Geist Pixel Square", var(--font-mono);
+  /*
+    The wordmark, page titles and state headings. Named for Geist Pixel, but loadsheet's site, where this look comes
+    from, draws them in Geist Mono: its build serves the Geist Mono file under the pixel face's name. This keeps that.
+  */
+  --font-pixel: var(--font-mono);
   /* The teal for prompts, links in rows and the focus ring. */
   --acc: var(--ring);
   --acc-tint: color-mix(in srgb, var(--acc) 22%, transparent);
