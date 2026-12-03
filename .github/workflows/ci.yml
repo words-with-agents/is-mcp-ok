@@ -69,7 +69,7 @@ jobs:
       - name: Summary
         run: node dist/cli.mjs test/fixtures/deepwiki.json --baseline test/fixtures/deepwiki.json --summary "$GITHUB_STEP_SUMMARY"
 
-  # The site in docs/ builds on the library's build. Nothing here deploys it.
+  # The site in docs/ builds on the library's build. Nothing here deploys it: Workers Builds deploys main.
   docs:
     needs: build
     runs-on: ubuntu-latest

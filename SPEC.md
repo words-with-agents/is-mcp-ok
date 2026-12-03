@@ -42,7 +42,7 @@ Checks an MCP server's `tools/list` against what each MCP client does with it. T
 
 ## The site (`docs`)
 
-ismcpok.dev on Nuxt and ViteHub, deployed as one Cloudflare Worker.
+ismcpok.dev on Nuxt and ViteHub, deployed as one Cloudflare Worker. Cloudflare Workers Builds deploys each push to `main`: it runs `pnpm build && pnpm --filter is-mcp-ok-docs build`, then `pnpm --filter is-mcp-ok-docs run deploy`, which applies the D1 migrations and runs `wrangler deploy` with the generated `.output/server/wrangler.json`.
 
 - `app/pages/index.vue` mounts `components/Mcp.vue` at `/` and posts each URL to `/api/mcp`. `/?url=<server URL>` is a report's shareable link: the page checks that server again on load, and a check from the input writes its URL into the query with `router.replace`. A fragment such as `#MCP0001-get-blog-post` (`mcpAnchor()` in `app/lib/mcp.ts`: code and tool, or the code alone) points at one diagnostic. `/` is served with `referrer-policy: no-referrer`, so neither a server's URL nor a sign-in's code leaves in a Referer.
 - A report opens on `components/McpGrid.vue`, drawn from `mcpGrid()` in `app/lib/mcp.ts`: a row per tool that a client with a warning or error does something to (the server's own row first, then worst first), a column per such client, each cell the finding's effect (left out, cut, rewritten, stripped, flagged, limited). The worst cell starts picked; a picked cell says why under the grid and links to the problem below. The clients with nothing worse than a note follow as marks. `test/ui/mcp-grid.test.ts` guards it.
