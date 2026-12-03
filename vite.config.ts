@@ -16,18 +16,39 @@ const mcpImports = {
 // Written by packages/is-mcp-ok/scripts/generate.ts.
 const generated = ["packages/is-mcp-ok/src/generated/**"];
 
-// TEMPORARY: code copied from loadsheet that is not ported yet (units 3 and 4). Each folder leaves this
-// list when its unit lands.
-const notPorted = ["packages/ui/**", "packages/loadsheet/**", "apps/**", "docs/**"];
+// TEMPORARY: code copied from loadsheet that is not ported yet (the CLI, the site's server and its tests, and the
+// docs). Each folder leaves this list when its unit lands.
+const notPorted = [
+  "packages/loadsheet/**",
+  "apps/site/server/**",
+  "apps/site/content/**",
+  "apps/site/test/mcp.test.ts",
+  "apps/site/test/mcp-fixtures.test.ts",
+  "docs/**",
+];
+
+// What `nuxt build` and `wrangler dev` write in apps/site.
+const nuxtOutput = [
+  "apps/site/.nuxt/**",
+  "apps/site/.output/**",
+  "apps/site/.vitehub/**",
+  "apps/site/.wrangler/**",
+];
 
 export default defineConfig({
   run: {
     tasks: {
       "packages:build": {
-        command: 'pnpm -r --filter "./packages/*" run build',
+        // The site builds after the library it imports.
+        command: 'pnpm -r --filter "./packages/*" --filter @is-mcp-ok/site run build',
         cache: {
           input: [
             "packages/*/src/**",
+            "apps/site/app/**",
+            "apps/site/server/**",
+            "apps/site/public/**",
+            "apps/site/nuxt.config.ts",
+            "apps/site/package.json",
             "packages/*/scripts/**",
             "packages/*/package.json",
             "packages/*/tsdown.config.ts",
@@ -41,7 +62,7 @@ export default defineConfig({
             ".node-version",
             "vite.config.ts",
           ],
-          output: ["packages/*/dist/**"],
+          output: ["packages/*/dist/**", "apps/site/.output/**"],
           env: ["NODE_ENV"],
         },
       },
@@ -54,17 +75,19 @@ export default defineConfig({
           name: "packages",
           include: ["packages/*/test/**/*.test.ts"],
           // TEMPORARY: not ported yet.
-          exclude: ["**/node_modules/**", "packages/ui/**", "packages/loadsheet/**"],
+          exclude: ["**/node_modules/**", "packages/loadsheet/**"],
         },
       },
+      // The site's page, with Vue's plugin, and its code that runs without Nuxt.
+      "apps/site",
     ],
   },
   staged: {
     "*": "vp check --fix",
   },
-  fmt: { ignorePatterns: ["**/dist/**", ...generated, ...notPorted] },
+  fmt: { ignorePatterns: ["**/dist/**", ...nuxtOutput, ...generated, ...notPorted] },
   lint: {
-    ignorePatterns: ["**/dist/**", ...generated, ...notPorted],
+    ignorePatterns: ["**/dist/**", ...nuxtOutput, ...generated, ...notPorted],
     options: { typeAware: true, typeCheck: false },
     overrides: [
       {

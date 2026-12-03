@@ -1,8 +1,8 @@
 import { createSSRApp, h } from "vue";
-import { RouterView, createMemoryHistory, createRouter } from "vue-router";
 import { renderToString } from "vue/server-renderer";
 import { describe, expect, it } from "vite-plus/test";
-import { Landing, Mcp, Overlays, createLoadsheet } from "../src/index";
+import Mcp from "../../app/components/Mcp.vue";
+import Overlays from "../../app/components/Overlays.vue";
 import {
   type McpCheck,
   mcpAuthPrompt,
@@ -17,7 +17,7 @@ import {
   mcpVerdict,
   sharedFix,
   sharedHead,
-} from "../src/lib/mcp";
+} from "../../app/lib/mcp";
 
 const URL = "https://mcp.example.com/mcp";
 const ok = { status: "ok" as const };
@@ -77,7 +77,7 @@ const check: McpCheck = {
       },
     ],
   },
-  ci: `npx loadsheet mcp ${URL}`,
+  ci: `npx is-mcp-ok ${URL}`,
 };
 
 describe("the MCP check's reading of an answer", () => {
@@ -110,22 +110,22 @@ describe("the MCP check's reading of an answer", () => {
     const prompt = mcpFixPrompt(check, URL);
     expect(prompt).toContain(`checked it at ${URL} against 3 MCP clients`);
     expect(prompt).toContain(
-      "1. MCP0005 (error) tool `fetch_everything` in Cursor: Split the tool. Docs: https://loadsheet.dev/docs/reference/mcp#mcp0005",
+      "1. MCP0005 (error) tool `fetch_everything` in Cursor: Split the tool. Docs: https://ismcpok.dev/docs/reference/mcp#mcp0005",
     );
     expect(prompt).toContain("2. MCP0001 (warn) tool `search` in Anthropic's Connectors Directory");
     expect(prompt).not.toContain("MCP0007");
-    expect(prompt).toContain(`Then run \`npx loadsheet mcp ${URL}\``);
+    expect(prompt).toContain(`Then run \`npx is-mcp-ok ${URL}\``);
   });
 
   it("asks for the file command when a pasted session named no URL", () => {
     const prompt = mcpFixPrompt(check);
-    expect(prompt).toContain("loadsheet.dev checked it against 3 MCP clients");
-    expect(prompt).toContain("run `npx loadsheet mcp <file>` on it");
+    expect(prompt).toContain("ismcpok.dev checked it against 3 MCP clients");
+    expect(prompt).toContain("run `npx is-mcp-ok <file>` on it");
   });
 
   it("includes sign-in in the verification command for a signed-in report", () => {
     expect(mcpFixPrompt({ ...check, signedIn: true }, URL)).toContain(
-      `npx loadsheet mcp ${URL} --login`,
+      `npx is-mcp-ok ${URL} --login`,
     );
   });
 
@@ -188,13 +188,13 @@ describe("the MCP check's reading of an answer", () => {
   });
 
   it("hands the agent a prompt that fits the command: a token in TOKEN, or a sign-in with --login", () => {
-    const header = `npx loadsheet mcp ${URL} --header "Authorization: Bearer $TOKEN"`;
+    const header = `npx is-mcp-ok ${URL} --header "Authorization: Bearer $TOKEN"`;
     expect(mcpAuthPrompt(header, "mcp.example.com")).toContain(
       "with my token for mcp.example.com in TOKEN",
     );
-    const login = mcpAuthPrompt(`npx loadsheet mcp ${URL} --login`, "mcp.example.com", true);
+    const login = mcpAuthPrompt(`npx is-mcp-ok ${URL} --login`, "mcp.example.com", true);
     expect(login).toBe(
-      `Run \`npx loadsheet mcp ${URL} --login\`. If it shows a link to sign in to mcp.example.com, give it to me and wait while I sign in. Then fix what it reports in my MCP server's tools/list.`,
+      `Run \`npx is-mcp-ok ${URL} --login\`. If it shows a link to sign in to mcp.example.com, give it to me and wait while I sign in. Then fix what it reports in my MCP server's tools/list.`,
     );
     expect(login).not.toContain("TOKEN");
   });
@@ -213,35 +213,22 @@ describe("the MCP check's reading of an answer", () => {
   });
 });
 
-async function render(url: string, props: Record<string, unknown> = {}, withMcp = true) {
-  const router = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: "/", name: "home", component: Landing },
-      // The landing page links to these.
-      { path: "/report", name: "report", component: Landing },
-      { path: "/pack/:slug+", name: "pack", component: Landing },
-      ...(withMcp ? [{ path: "/mcp", name: "mcp", component: Mcp, props: () => props }] : []),
-    ],
-  });
-  const app = createSSRApp({ render: () => [h(RouterView), h(Overlays)] })
-    .use(createLoadsheet({ shareBase: () => "https://loadsheet.dev/" }))
-    .use(router);
-  await router.push(url);
-  await router.isReady();
+/** The check as the page at `/` renders it. */
+async function render(props: Record<string, unknown> = {}) {
+  const app = createSSRApp({ render: () => [h(Mcp, props), h(Overlays)] });
   return renderToString(app);
 }
 
 describe("the MCP check page on a server", () => {
   it("renders the form and three servers to try", async () => {
-    const html = await render("/mcp");
+    const html = await render();
     expect(html).toContain("Does your MCP server work in every client?");
     for (const s of ["mcp.deepwiki.com/mcp", "nuxt.com/mcp", "mcp.linear.app/mcp"])
       expect(html).toContain(s);
   });
 
   it("renders a result: verdict and broken clients aside, problems with doc links, notes open, CI folded", async () => {
-    const html = await render("/mcp", { url: URL, result: check });
+    const html = await render({ url: URL, result: check });
     expect(html).toContain("Breaks in 1 of 3 clients");
     expect(html).toContain("Example 1.2.0 · 2 tools · mcp.example.com/mcp");
     expect(html).toContain("Copy fix prompt");
@@ -249,7 +236,7 @@ describe("the MCP check page on a server", () => {
     expect(html.indexOf("Clients leave tools out")).toBeLessThan(
       html.indexOf("Tools have no display title"),
     );
-    expect(html).toContain('href="https://loadsheet.dev/docs/reference/mcp#mcp0005"');
+    expect(html).toContain('href="https://ismcpok.dev/docs/reference/mcp#mcp0005"');
     expect(html).toContain("Notes on client behavior");
     // Clients with a problem get a row; the rest are marks with the count beside them.
     expect(html).toContain('aria-label="Clients with problems"');
@@ -266,12 +253,12 @@ describe("the MCP check page on a server", () => {
 
   it("explains the standard-harness flag without adding it to the copied CI command", async () => {
     const result: McpCheck = { ...check, copilotStudioStandardBreaks: true };
-    const html = await render("/mcp", { url: URL, result });
+    const html = await render({ url: URL, result });
     expect(html).toContain("Default check");
     expect(html).toContain(`title="${check.ci}"`);
     expect(html).toContain("Copilot Studio’s standard harness");
     expect(html).toContain("<code>--copilot-studio-standard</code>");
-    expect(html).toContain("a loadsheet version that supports it");
+    expect(html).toContain("an is-mcp-ok version that supports it");
     expect(html).not.toContain(`title="${check.ci} --copilot-studio-standard"`);
     expect(html.match(/aria-label="Copy command"/g)).toHaveLength(1);
   });
@@ -284,7 +271,7 @@ describe("the MCP check page on a server", () => {
       matrix: { server: {}, tools: [] },
       copilotStudioStandardBreaks: true,
     };
-    const html = await render("/mcp", { result });
+    const html = await render({ result });
     expect(html).not.toContain("Run in CI");
   });
 
@@ -303,7 +290,7 @@ describe("the MCP check page on a server", () => {
         ],
       })),
     };
-    const html = await render("/mcp", { url: URL, result: many });
+    const html = await render({ url: URL, result: many });
     expect(html).toContain('<li id="MCP0001-get-blog-post">');
     expect(html).toContain('href="#MCP0001-get-blog-post"');
     // The common instruction is visible once; exact fixes are available in the collapsed disclosures.
@@ -327,7 +314,7 @@ describe("the MCP check page on a server", () => {
       })),
     });
     // The sentence every fix starts with covers every tool; the one that adds a sentence names its tool under it.
-    const head = await render("/mcp", {
+    const head = await render({
       url: URL,
       result: result([
         "Rename it.",
@@ -342,7 +329,7 @@ describe("the MCP check page on a server", () => {
     expect(head).toContain('id="MCP0007-t2"');
     expect(head).not.toContain('id="MCP0007-t0"');
     // Fixes with nothing in common show once each, above their own tools.
-    const apart = await render("/mcp", {
+    const apart = await render({
       url: URL,
       result: result(["Split it.", "Split it.", "Rename it."]),
     });
@@ -351,16 +338,16 @@ describe("the MCP check page on a server", () => {
   });
 
   it("gives a server that wants a token the command to run locally", async () => {
-    const command = `npx loadsheet mcp ${URL} --header "Authorization: Bearer $TOKEN"`;
+    const command = `npx is-mcp-ok ${URL} --header "Authorization: Bearer $TOKEN"`;
     const error = { code: "auth-required", command, status: 403 };
-    const html = await render("/mcp", { url: URL, error });
+    const html = await render({ url: URL, error });
     expect(html).toContain("This server needs a token");
     expect(html).toContain("mcp.example.com answered HTTP 403");
     expect(html).toContain("--header &quot;Authorization: Bearer $TOKEN&quot;");
     expect(html).toContain("Copy prompt for your agent");
     expect(html).not.toContain("Sign in to");
     // Without the status the line stays generic; without OAuth the sign-in prop changes nothing.
-    const plain = await render("/mcp", {
+    const plain = await render({
       url: URL,
       error: { code: "auth-required", command },
       signIn: "ready",
@@ -371,8 +358,8 @@ describe("the MCP check page on a server", () => {
   });
 
   it("says it is checking whether this browser can sign in, with no button yet", async () => {
-    const error = { code: "auth-required", command: `npx loadsheet mcp ${URL}`, oauth: true };
-    const html = await render("/mcp", { url: URL, error, signIn: "checking" });
+    const error = { code: "auth-required", command: `npx is-mcp-ok ${URL}`, oauth: true };
+    const html = await render({ url: URL, error, signIn: "checking" });
     expect(html).toContain("This server needs a sign-in");
     expect(html).toContain("Checking whether this browser can sign in…");
     // The header's theme toggle is a button too, so look only at the sign-in state.
@@ -382,26 +369,26 @@ describe("the MCP check page on a server", () => {
   });
 
   it("offers a sign-in to the host, with the command folded under it", async () => {
-    const command = `npx loadsheet mcp ${URL} --login`;
+    const command = `npx is-mcp-ok ${URL} --login`;
     const error = { code: "auth-required", command, status: 401, oauth: true };
-    const html = await render("/mcp", { url: URL, error, signIn: "ready" });
+    const html = await render({ url: URL, error, signIn: "ready" });
     expect(html).toContain("This server needs a sign-in");
     expect(html).toContain(
-      "You sign in between this tab and mcp.example.com, and the token stays in this tab, never reaching loadsheet.dev.",
+      "You sign in between this tab and mcp.example.com, and the token stays in this tab, never reaching ismcpok.dev.",
     );
     expect(html).toMatch(/data-variant="solid">\s*Sign in to mcp\.example\.com\s*<\/button>/);
     expect(html).toMatch(
-      /<details class="mc-fold"><summary>Or run it on your machine<\/summary>.*npx loadsheet mcp https:\/\/mcp\.example\.com\/mcp --login.*<\/details>/s,
+      /<details class="mc-fold"><summary>Or run it on your machine<\/summary>.*npx is-mcp-ok https:\/\/mcp\.example\.com\/mcp --login.*<\/details>/s,
     );
     // While the sign-in runs, the button is disabled and says so.
-    const busy = await render("/mcp", { url: URL, error, signIn: "signing-in" });
+    const busy = await render({ url: URL, error, signIn: "signing-in" });
     expect(busy).toMatch(/data-variant="solid" disabled>\s*Signing in…\s*<\/button>/);
   });
 
   it("tells a visitor whose browser can't sign in to run the check with --login", async () => {
-    const command = `npx loadsheet mcp ${URL} --login`;
+    const command = `npx is-mcp-ok ${URL} --login`;
     const error = { code: "auth-required", command, status: 401, oauth: true };
-    const html = await render("/mcp", { url: URL, error, signIn: "blocked" });
+    const html = await render({ url: URL, error, signIn: "blocked" });
     expect(html).toContain("This server needs a sign-in");
     expect(html).toContain("mcp.example.com doesn&#39;t let a web page sign in");
     expect(html).toContain(`<span class="pr" aria-hidden="true">$</span>${command}`);
@@ -411,15 +398,13 @@ describe("the MCP check page on a server", () => {
   });
 
   it("renders a report read with the visitor's own sign-in", async () => {
-    const html = await render("/mcp", { url: URL, result: { ...check, signedIn: true } });
-    expect(html).toContain(
-      "Read in this tab with your sign-in. Nothing was sent to loadsheet.dev.",
-    );
-    expect(await render("/mcp", { url: URL, result: check })).not.toContain("your sign-in");
+    const html = await render({ url: URL, result: { ...check, signedIn: true } });
+    expect(html).toContain("Read in this tab with your sign-in. Nothing was sent to ismcpok.dev.");
+    expect(await render({ url: URL, result: check })).not.toContain("your sign-in");
   });
 
   it("renders a failure as a plain line", async () => {
-    const html = await render("/mcp", {
+    const html = await render({
       url: "https://example.com",
       error: { code: "not-mcp", message: "initialize answered HTTP 405." },
     });
@@ -427,8 +412,11 @@ describe("the MCP check page on a server", () => {
     expect(html).toContain("The server said: initialize answered HTTP 405.");
   });
 
-  it("links the header to the check only where a host registers it", async () => {
-    expect(await render("/")).toContain('href="/mcp"');
-    expect(await render("/", {}, false)).not.toContain('href="/mcp"');
+  it("links the header home, to the diagnostic codes' reference and to the repository", async () => {
+    const html = await render();
+    expect(html).toContain('href="/"');
+    expect(html).toContain('href="/docs/reference/mcp"');
+    expect(html).toContain('href="https://github.com/words-with-agents/is-mcp-ok"');
+    expect(html).not.toContain("loadsheet");
   });
 });

@@ -1,8 +1,8 @@
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { expect, it, vi } from "vite-plus/test";
-import McpProblem from "../src/components/McpProblem.vue";
-import type { McpCheckDiagnostic, McpProblem as Problem } from "../src/lib/mcp";
+import McpProblem from "../../app/components/McpProblem.vue";
+import type { McpCheckDiagnostic, McpProblem as Problem } from "../../app/lib/mcp";
 
 function render(fixes: string[], target?: string, toolNames?: string[]) {
   const code = "MCP0001";

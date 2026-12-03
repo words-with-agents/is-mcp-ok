@@ -1,0 +1,36 @@
+{
+  "name": "@is-mcp-ok/site",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ismcpok.dev: paste an MCP server's URL and see what each MCP client does with its tools.",
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "preview": "wrangler dev --config .output/server/wrangler.json"
+  },
+  "dependencies": {
+    "@nuxt/ui": "^4.13.1",
+    "@ui-sdk/core": "catalog:",
+    "@ui-sdk/vue": "catalog:",
+    "@vite-hub/database": "0.6.1",
+    "@vite-hub/kit": "catalog:",
+    "@vite-hub/rate-limit": "0.6.1",
+    "@vueuse/core": "catalog:",
+    "drizzle-orm": "1.0.0-rc.6",
+    "is-mcp-ok": "workspace:*",
+    "nitro": "3.0.261103-rc",
+    "nuxt": "npm:nuxt-nightly@5.0.0-2611251439-b19192b",
+    "tailwindcss": "^4.1.0",
+    "vite-hub": "0.6.1",
+    "vue": "^3.5.46",
+    "vue-router": "^5.5.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.11",
+    "drizzle-kit": "1.0.0-rc.6",
+    "happy-dom": "catalog:",
+    "vite-plus": "catalog:",
+    "wrangler": "^4.158.0"
+  }
+}

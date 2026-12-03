@@ -1,18 +1,18 @@
 <script setup lang="ts">
-import { Mcp, type McpCheck, mcpUrl, shortUrl } from "@loadsheet/ui";
 import { useEventListener } from "@vueuse/core";
+import Mcp from "~/components/Mcp.vue";
+import { type McpCheck, mcpUrl, shortUrl } from "~/lib/mcp";
 import { useMcpCheck } from "~/utils/mcpCheck";
 
-definePageMeta({ name: "mcp" });
-
 /**
-  `/mcp?url=<server URL>` is the shareable link to a report: opening it checks that server again, live, and checking
+  `/?url=<server URL>` is the shareable link to a report: opening it checks that server again, live, and checking
   one from the input puts its URL in the query. A `#MCP0001-get-blog-post` fragment points at one diagnostic (the
-  view handles it). Stored snapshots will live at `/mcp/r/<id>`.
+  view handles it). The page is served with `referrer-policy: no-referrer` (nuxt.config.ts), so neither a server's
+  URL nor a sign-in's code leaves in a Referer.
 
   A server that answers 401 with an OAuth challenge can be signed in to from this tab (`utils/mcpSignIn.ts`, loaded
   only then; the steps are in `utils/mcpCheck.ts`): the authorization server sends the browser back to
-  `/mcp?code=…&state=…`, the page swaps that for `?url=` before it exchanges the code, and it reads and checks the
+  `/?code=…&state=…`, the page swaps that for `?url=` before it exchanges the code, and it reads and checks the
   server here. Nothing about that read, neither the URL nor the tool list nor the token, goes to `/api/mcp`. The token
   stays in that module's memory for the page's life, so the visitor can sample calls with it.
 
@@ -66,8 +66,8 @@ const server = computed(() => (url.value ? shortUrl(url.value) : ""));
 useSeoMeta({
   title: () =>
     server.value
-      ? `${server.value} in every MCP client · loadsheet`
-      : "Check an MCP server in every client · loadsheet",
+      ? `${server.value} in every MCP client · is-mcp-ok`
+      : "Check an MCP server in every client · is-mcp-ok",
   description,
   ogTitle: () =>
     server.value

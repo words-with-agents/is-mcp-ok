@@ -1,4 +1,4 @@
-import type { McpPendingAuthorization } from "@loadsheet/mcp";
+import type { McpPendingAuthorization } from "is-mcp-ok";
 
 /**
   The pending sign-in in sessionStorage, kept apart from `mcpSignIn.ts` so the page can take it back the moment the
@@ -6,7 +6,7 @@ import type { McpPendingAuthorization } from "@loadsheet/mcp";
 */
 
 /** The one sessionStorage key a pending sign-in lives under. */
-export const SIGN_IN_KEY = "loadsheet:mcp-sign-in";
+export const SIGN_IN_KEY = "is-mcp-ok:sign-in";
 /** How long a pending sign-in stays valid. */
 export const SIGN_IN_MAX_AGE_MS = 10 * 60_000;
 

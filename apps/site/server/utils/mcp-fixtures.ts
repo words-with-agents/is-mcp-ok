@@ -1,10 +1,10 @@
-import type { McpToolResult } from "@loadsheet/mcp";
+import type { McpToolResult } from "is-mcp-ok";
 import {
   MCP_FIXTURE_SERVER_INFO,
   mcpControlFixture,
   mcpFixtures,
   type McpFixtureServer,
-} from "@loadsheet/mcp/fixtures";
+} from "is-mcp-ok/fixtures";
 
 /** Newest first. A client that asks for one of these gets it back; any other gets the newest. */
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];

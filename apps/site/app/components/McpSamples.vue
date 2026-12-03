@@ -46,7 +46,7 @@ watch(
         Review the tools and arguments before making calls from this tab{{
           signedIn ? " with your sign-in" : ""
         }}. Read-only is the server's claim, not a guarantee: a call could change your data. Select
-        only calls you trust. Nothing goes to loadsheet.dev.
+        only calls you trust. Nothing goes to ismcpok.dev.
       </p>
       <p v-if="failed" class="mc-small">{{ sampleFailureText(failed) }}</p>
       <form v-if="preview" @submit.prevent="$emit('sample', selected.slice())">

@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { useEventListener, usePreferredReducedMotion } from "@vueuse/core";
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
-import Cmd from "../components/Cmd.vue";
-import CopyIcon from "../components/CopyIcon.vue";
-import McpAdvice from "../components/McpAdvice.vue";
-import McpAnswers from "../components/McpAnswers.vue";
-import McpBudget from "../components/McpBudget.vue";
-import McpClientMark from "../components/McpClientMark.vue";
-import McpProblem from "../components/McpProblem.vue";
-import McpSamples from "../components/McpSamples.vue";
-import SiteTop from "../components/SiteTop.vue";
+import Cmd from "./Cmd.vue";
+import CopyIcon from "./CopyIcon.vue";
+import McpAdvice from "./McpAdvice.vue";
+import McpAnswers from "./McpAnswers.vue";
+import McpBudget from "./McpBudget.vue";
+import McpClientMark from "./McpClientMark.vue";
+import McpProblem from "./McpProblem.vue";
+import McpSamples from "./McpSamples.vue";
+import SiteTop from "./SiteTop.vue";
 import {
   type McpCheck,
   type McpCheckError,
@@ -41,7 +41,7 @@ import { copied, copy, esc, hideTip, tipUnder } from "../lib/ui";
   (`error.oauth`), the host says through `signIn` whether this browser can do it, and gets `signIn` when the visitor
   presses the button. Instead of a URL, the visitor can paste or drop a recorded session; the view emits `paste` with its
   text and the host checks it and passes `result` with no `url`. A URL fragment such as `#MCP0001-get-blog-post` (`mcpAnchor()`) scrolls to that diagnostic once
-  the result is on screen and marks it. Under the problems sit loadsheet's advice on the tools list, the tokens it costs
+  the result is on screen and marks it. Under the problems sit the checker's advice on the tools list, the tokens it costs
   before any call, and each recorded call's answer, when `result` has them. When the host can call tools from this tab
   (`canSample`) or has tried (`refused`), the sample calls follow; the view emits `sample` when the visitor asks for
   them, and the host passes `sampling` while it calls, then `sampleFailed` when it couldn't call at all.
@@ -213,7 +213,7 @@ const ask = computed(() =>
         <summary>Or paste a recorded session</summary>
         <p class="mc-small">
           A tools/list result, or <code>{ initialize, tools, calls }</code>. It's checked in this
-          tab and never sent to loadsheet.dev.
+          tab and never sent to ismcpok.dev.
         </p>
         <form @submit.prevent="paste">
           <label for="mcp-session" class="sr">Session JSON</label>
@@ -286,7 +286,7 @@ const ask = computed(() =>
               <span v-if="hit.length">{{ fine.length }} fine</span>
             </div>
             <p v-if="r.signedIn" class="mc-small">
-              Read in this tab with your sign-in. Nothing was sent to loadsheet.dev.
+              Read in this tab with your sign-in. Nothing was sent to ismcpok.dev.
             </p>
             <details v-if="r.ci" class="mc-fold">
               <summary>Run in CI</summary>
@@ -294,8 +294,8 @@ const ask = computed(() =>
               <Cmd :fix="{ type: 'cmd', text: r.ci }" />
               <p v-if="r.copilotStudioStandardBreaks">
                 To fail CI on breaks in Copilot Studio’s standard harness, add
-                <code>--copilot-studio-standard</code> when using a loadsheet version that supports
-                it. Check with <code>npx loadsheet mcp --help</code>.
+                <code>--copilot-studio-standard</code> when using an is-mcp-ok version that supports
+                it. Check with <code>npx is-mcp-ok --help</code>.
               </p>
             </details>
           </aside>
@@ -383,7 +383,7 @@ const ask = computed(() =>
           <template v-else>
             <p>
               You sign in between this tab and {{ host }}, and the token stays in this tab, never
-              reaching loadsheet.dev.
+              reaching ismcpok.dev.
             </p>
             <p v-if="failed.message" class="mc-small">{{ failed.message }}</p>
             <div>
@@ -408,7 +408,7 @@ const ask = computed(() =>
           <h2 class="px">This server needs a token</h2>
           <p v-if="failed.message">{{ failed.message }}</p>
           <p>
-            {{ answered }} loadsheet.dev never asks for your token, so run the same check on your
+            {{ answered }} ismcpok.dev never asks for your token, so run the same check on your
             machine:
           </p>
           <Cmd :fix="{ type: 'cmd', text: failed.command }" />

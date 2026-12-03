@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { createApp, h, nextTick, reactive } from "vue";
-import { RouterView, createMemoryHistory, createRouter } from "vue-router";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { Landing, Mcp, type McpCheckError, type McpSignIn, createLoadsheet } from "../src/index";
+import Mcp from "../../app/components/Mcp.vue";
+import type { McpCheckError, McpSignIn } from "../../app/lib/mcp";
 
 const URL = "https://mcp.example.com/mcp";
-const COMMAND = `npx loadsheet mcp ${URL}`;
+const COMMAND = `npx is-mcp-ok ${URL}`;
 
 async function mount(signIn?: McpSignIn) {
   const props = reactive({
@@ -14,25 +14,9 @@ async function mount(signIn?: McpSignIn) {
     signIn,
   });
   const clicks: number[] = [];
-  const router = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: "/", name: "home", component: Landing },
-      {
-        path: "/mcp",
-        name: "mcp",
-        component: { render: () => h(Mcp, { ...props, onSignIn: () => clicks.push(1) }) },
-      },
-    ],
-  });
   const root = document.createElement("div");
   document.body.append(root);
-  createApp({ render: () => h(RouterView) })
-    .use(createLoadsheet({ shareBase: () => "https://loadsheet.dev/" }))
-    .use(router)
-    .mount(root);
-  await router.push("/mcp");
-  await router.isReady();
+  createApp({ render: () => h(Mcp, { ...props, onSignIn: () => clicks.push(1) }) }).mount(root);
   await nextTick();
   const button = () =>
     [...root.querySelectorAll<HTMLButtonElement>(".mc-state button")].find((b) =>
@@ -46,7 +30,7 @@ describe("signing in to an MCP server from the page", () => {
     const { root, clicks, button } = await mount("ready");
     expect(root.querySelector(".mc-state h2")!.textContent).toBe("This server needs a sign-in");
     expect(root.querySelector(".mc-state p")!.textContent).toContain(
-      "the token stays in this tab, never reaching loadsheet.dev",
+      "the token stays in this tab, never reaching ismcpok.dev",
     );
     expect(button()!.textContent!.trim()).toBe("Sign in to mcp.example.com");
     expect(button()!.dataset.variant).toBe("solid");
