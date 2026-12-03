@@ -433,6 +433,28 @@ describe("is-mcp-ok budget limits", () => {
     expect((await run(fixture, "--baseline", fixture, "--max-increase", "0")).status).toBe(0);
   });
 
+  it("--max-increase passes at the exact percentage limit", async () => {
+    const baseline = await writeList("100-tokens", [{ ...search, description: "x".repeat(174) }]);
+    const current = await writeList("107-tokens", [{ ...search, description: "x".repeat(191) }]);
+    const args = [current, "--baseline", baseline, "--max-increase"];
+    const equal = await run(...args, "7%");
+    expect(equal.status).toBe(0);
+    expect(equal.stdout).toContain("100 → 107, +7 Claude tokens (+7.0%)");
+    expect((await run(...args, "6.999999999999999999%")).status).toBe(1);
+  });
+
+  it("explains when rounded tool rows don't add up to the total change", async () => {
+    const tools = (description: string) =>
+      Array.from({ length: 5 }, (_, index) => ({ ...search, name: `tool_${index}`, description }));
+    const baseline = await writeList("before-rounding", tools("x"));
+    const current = await writeList("after-rounding", tools("xx"));
+    const result = await run(current, "--baseline", baseline);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("140 → 142, +2 Claude tokens");
+    expect(result.stdout).toContain("5 tools unchanged");
+    expect(result.stdout).toContain("Tool rows round separately");
+  });
+
   it("--max-tokens fails a run over it, counting the instructions", async () => {
     const failed = await run(fixture, "--max-tokens", "2173", "--quiet");
     expect(failed.status).toBe(1);

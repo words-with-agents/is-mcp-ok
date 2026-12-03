@@ -334,9 +334,7 @@ async function check(out: Out<Report>, argv: string[]): Promise<number> {
   const overIncrease =
     !!increase &&
     !!diff &&
-    (increase[2]
-      ? diff.delta > 0 && (diff.share === null || diff.share * 100 > Number(increase[1]))
-      : diff.delta > Number(increase[1]));
+    (increase[2] ? overPercentIncrease(diff, increase[1]!) : diff.delta > Number(increase[1]));
   const name = [report.server?.name, report.server?.version].filter(Boolean).join(" ");
   const over = [
     overLimit && `more warnings than --max-warnings ${maxWarnings}`,
@@ -417,6 +415,15 @@ function renderBudget(budget: McpBudget): string[] {
 
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 
+/** Compare the exact decimal limit against the token counts, not the floating-point share. */
+function overPercentIncrease(diff: McpBudgetDiff, limit: string): boolean {
+  if (diff.delta <= 0) return false;
+  if (diff.before === 0) return true;
+  const [whole, fraction = ""] = limit.split(".");
+  const scale = 10n ** BigInt(fraction.length);
+  return BigInt(diff.delta) * 100n * scale > BigInt(diff.before) * BigInt(`${whole}${fraction}`);
+}
+
 /** A budget's change in tokens and, when the baseline costs anything, in percent. */
 const change = (diff: McpBudgetDiff) =>
   `${signed(diff.delta)} Claude tokens${diff.share === null ? "" : ` (${diff.share > 0 ? "+" : ""}${(diff.share * 100).toFixed(1)}%)`}`;
@@ -448,6 +455,11 @@ function renderBudgetDiff(diff: McpBudgetDiff, baseline: string): string[] {
       );
   }
   if (diff.unchanged) lines.push(`  ${plural(diff.unchanged, "tool")} unchanged`);
+  if (
+    diff.delta !==
+    diff.instructions.delta + diff.tools.reduce((sum, tool) => sum + tool.delta, 0)
+  )
+    lines.push("  Tool rows round separately; they may not add up to the total change.");
   return lines;
 }
 

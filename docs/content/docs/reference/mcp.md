@@ -221,7 +221,7 @@ npx is-mcp-ok http://localhost:3000/mcp --save mcp-tools.json
 npx is-mcp-ok http://localhost:3000/mcp --baseline mcp-tools.json --max-increase 5%
 ```
 
-With `--baseline`, the text output adds what each tool added, removed or changed, and `--json` adds `budgetDiff`: `before`, `after`, `delta` and `share` of the budget, the `instructions` before and after, and each tool that changed. Both sides are measured with the CLI that runs, so a new ratio never shows as a change.
+With `--baseline`, the text output adds each tool added, removed or whose estimated cost changed, and `--json` adds `budgetDiff`: `before`, `after`, `delta` and `share` of the budget, the `instructions` before and after, and the same tool changes. Both sides are measured with the CLI that runs, so a new ratio never shows as a change. Tool rows are rounded separately, while the tools total is rounded after adding up characters. Edits can leave individual estimates unchanged but still move the total.
 
 ```text
 budget vs mcp-tools.json: 1930 → 2174, +244 Claude tokens (+12.6%)
@@ -349,10 +349,10 @@ A list your own tooling writes works too: the CLI reads a tools array, `{ tools 
 
 ### Fail when the tools list grows
 
-Commit a baseline once, from a server you run locally:
+Install and lock a version of `is-mcp-ok` whose `--help` lists `--save`, `--baseline`, and `--max-increase` (0.1.1 does not support them). Commit a baseline once, from a server you run locally:
 
 ```sh
-npx is-mcp-ok http://localhost:3000/mcp --save mcp-tools.json
+pnpm exec is-mcp-ok http://localhost:3000/mcp --save mcp-tools.json
 ```
 
 Then compare each pull request with it. The step fails when the [budget](#limit-the-budget) grew by more than 5%:
@@ -364,11 +364,11 @@ Then compare each pull request with it. The step fails when the [budget](#limit-
 
 When the growth is intended, run `--save` again and commit `mcp-tools.json` in the pull request. This works in forks and needs no token.
 
-To compare with production instead, save its list in one step and check the pull request's server in the next:
+To compare with production instead, use the same installed CLI to save its list in one step and check the pull request's server in the next:
 
 ```yaml [.github/workflows/checks.yml]
-- run: npx is-mcp-ok@0.1.1 https://example.com/mcp --save base.json
-- run: npx is-mcp-ok@0.1.1 http://localhost:3000/mcp --baseline base.json --max-increase 5%
+- run: pnpm exec is-mcp-ok https://example.com/mcp --save base.json
+- run: pnpm exec is-mcp-ok http://localhost:3000/mcp --baseline base.json --max-increase 5%
 ```
 
 ## Check tools in your own tests
