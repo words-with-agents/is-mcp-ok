@@ -20,7 +20,8 @@ import {
   answerLines,
   findingRecord,
   OUTPUT_HELP,
-  printSections,
+  logSections,
+  rerunWith,
   startOut,
   usageError,
 } from "./output.ts";
@@ -121,10 +122,15 @@ async function check(out: Out<McpAnswer>, argv: string[]): Promise<number> {
   for (const finding of answer.clientFindings) out.diagnostic(findingRecord(finding, name));
   for (const record of adviceRecords(answer.advice.map((advice) => ({ advice, about: name }))))
     out.diagnostic(record);
-  printSections(out, [
+  logSections(out, [
     answerLines(answer, name),
     context.tools && !context.tool ? [`${name} is not in ${values.tools}.`] : [],
   ]);
+  if (!context.tools)
+    out.next(
+      rerunWith("check-result", argv, "--tools <tools.json>"),
+      "adds the checks that need the tools list",
+    );
   return out.end({
     // A client check tops out at warn, and a warning means the client loses part of the answer.
     status: answer.clientFindings.some((finding) => finding.severity !== "info") ? "failed" : "ok",

@@ -120,13 +120,21 @@ describe("is-mcp-ok", () => {
     const result = await run(fixture);
     expect(result.stderr).toBe("");
     expect(result.stdout).toMatch(
-      /^⚠ 6 warnings, 1 info for MCP server DeepWiki [\d.]+ at [^\n]+deepwiki\.json: 3 tools, 9 clients checked\n\n/u,
+      /\n⚠ 6 warnings, 1 info for MCP server DeepWiki [\d.]+ at [^\n]+deepwiki\.json: 3 tools, 9 clients checked\n\n/u,
     );
     expect(result.stdout).toMatch(
-      /\nwarn  MCP0001  ask_wiki_question: no annotations\.title[^\n]*\n├▶ why: [^\n]+\n╰▶ fix: /u,
+      /\nwarn  MCP0001  \S+deepwiki\.json  ask_wiki_question: no annotations\.title[^\n]*\n├▶ why: [^\n]+\n╰▶ fix: /u,
     );
     expect(result.stdout).not.toContain(mcpDocsUrl("MCP0001"));
-    expect((await run(fixture, "--full")).stdout).toContain(`╰▶ see: ${mcpDocsUrl("MCP0001")}`);
+    expect(result.stdout).toMatch(
+      new RegExp(
+        `\\nnext: is-mcp-ok ${fixture.replaceAll(".", "\\.")} --full   \\(adds each code's link`,
+        "u",
+      ),
+    );
+    const full = await run(fixture, "--full");
+    expect(full.stdout).toContain(`╰▶ see: ${mcpDocsUrl("MCP0001")}`);
+    expect(full.stdout).not.toContain("next:");
   });
 
   it("gives a coding agent the verdict on line 1 and one line per finding", async () => {
@@ -136,7 +144,7 @@ describe("is-mcp-ok", () => {
     const lines = result.stdout.split("\n");
     expect(lines[0]).toMatch(/^is-mcp-ok: ok\. 6 warnings, 1 info for MCP server DeepWiki /u);
     expect(lines[1]).toMatch(
-      /^warn MCP0001 ask_wiki_question: no annotations\.title.*\. fix: Add /u,
+      /^warn MCP0001 \S+deepwiki\.json ask_wiki_question: no annotations\.title.*\. fix: Add /u,
     );
     expect(result.stdout).not.toContain("├▶");
     const failed = await runAs(AGENT, fixture, "--max-warnings", "0");
@@ -233,7 +241,7 @@ describe("is-mcp-ok", () => {
       { code: "MCP0002", severity: "info", tool: "search", clients: ["chatgpt"] },
     ]);
     const text = await run(...args);
-    expect(text.stdout).toContain("info  MCP0002  search: ChatGPT asks for confirmation");
+    expect(text.stdout).toMatch(/\ninfo  MCP0002  \S+  search: ChatGPT asks for confirmation/u);
   });
 
   it("does not fail on warning-level compatibility problems unless a limit is set", async () => {
@@ -243,7 +251,7 @@ describe("is-mcp-ok", () => {
     const args = [file, "--client", "vscode"];
     const result = await run(...args);
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("warn  MCP0005  search: ");
+    expect(result.stdout).toMatch(/\nwarn  MCP0005  \S+  search: /u);
     expect((await run(...args, "--max-warnings", "0")).status).toBe(1);
   });
 
@@ -355,17 +363,15 @@ describe("is-mcp-ok with recorded calls", () => {
     expect((await run(await writeList("session-list", listOnly))).status).toBe(errors ? 1 : 0);
     expect((await run(file, "--max-warnings", "100")).status).toBe(1);
     const out = result.stdout;
-    expect(out).toMatch(/^✖ 5 warnings, 5 infos for MCP server orders-fixture 1 at /u);
+    expect(out).toMatch(/\n✖ 5 warnings, 5 infos for MCP server orders-fixture 1 at /u);
     expect(out).toMatch(
-      /\nbudget: 205 Claude tokens for the tools list at 2\.4 characters a token, plus 22 for the instructions\n/u,
+      /^budget: 205 Claude tokens for the tools list at 2\.4 characters a token, plus 22 for the instructions\n/u,
     );
     expect(out).toMatch(
       /\n  tool +description +input +output +total\n  search_orders +30 +62 +47 +130\n  get_order +8 +30 +0 +75\n/u,
     );
     expect(out).toContain("output schemas: 47 tokens, outside the total");
-    expect(out).toContain(
-      "\ninfo  list/description-no-when  get_order: The description never says when",
-    );
+    expect(out).toContain("  get_order: The description never says when");
     expect(out).toMatch(/\nanswers: 4 calls, \d+ Claude tokens, \d+ removable \(\d+%\)\n/u);
     expect(out).toMatch(
       /  search_orders \(call 1\): 281 tokens, 92 removable \(33%\)\n    causes: indent 61 \(22%\); null 16 \(6%\) in note; constant-column 15 \(5%\) in status\n/u,
@@ -574,9 +580,12 @@ describe("is-mcp-ok check-result", () => {
     expect(out.stderr).toBe("");
     expect(out.status).toBe(0);
     expect(out.stdout).toMatch(
-      /^\S+ [^\n]+ for the answer of lookup, checked without the tools list\n/u,
+      /\n\S+ [^\n]+ for the answer of lookup, checked without the tools list\n/u,
     );
-    expect(out.stdout).toMatch(/\nlookup: \d+ tokens, \d+ removable \(\d+%\)\n  causes: indent /u);
+    expect(out.stdout).toMatch(/^lookup: \d+ tokens, \d+ removable \(\d+%\)\n  causes: indent /u);
+    expect(out.stdout).toContain(
+      "\nnext: is-mcp-ok check-result --tool lookup --tools <tools.json>   (adds the checks that need the tools list)\n",
+    );
     expect(out.stdout).not.toContain("uuid");
     expect(out.stdout + out.stderr).not.toContain(S);
     expect(out.stdout).not.toContain(uuids[0]);
@@ -587,8 +596,9 @@ describe("is-mcp-ok check-result", () => {
     const args = ["check-result", "--tool", "lookup", "--tools", tools];
     const text = await runWithStdin(args, JSON.stringify(result));
     expect(text.status).toBe(0);
-    expect(text.stdout).toMatch(/^\S+ [^\n]+ for the answer of lookup\n/u);
+    expect(text.stdout).toMatch(/\n\S+ [^\n]+ for the answer of lookup\n/u);
     expect(text.stdout).toMatch(/causes: .*uuid \d+ \(\d+%\) in ref, related/u);
+    expect(text.stdout).not.toContain("next:");
     expect(text.stdout).not.toContain(S);
     const json = await runWithStdin(
       [...args, "--json"],
@@ -625,7 +635,7 @@ describe("is-mcp-ok check-result", () => {
     const out = await runWithStdin(["check-result", "--tool", "lookup"], JSON.stringify(paged));
     expect(out.stderr).toBe("");
     expect(out.status).toBe(1);
-    expect(out.stdout).toMatch(/^✖ 2 warnings, 1 info for the answer of lookup/u);
+    expect(out.stdout).toMatch(/\n✖ 2 warnings, 1 info for the answer of lookup/u);
     expect(out.stdout).toMatch(
       /\nwarn  codex\/structured-content-replaces-text  lookup at \/structuredContent: When Codex [^\n]+\n╰▶ fix: /u,
     );
@@ -861,7 +871,7 @@ describe("is-mcp-ok --login", () => {
     });
     expect(result.status).toBe(0);
     expect(result.stdout).toMatch(
-      /^\S+ [^\n]+ for MCP server DeepWiki [\d.]+ at http:\/\/127\.0\.0\.1:/u,
+      /\n\S+ [^\n]+ for MCP server DeepWiki [\d.]+ at http:\/\/127\.0\.0\.1:/u,
     );
     expect(result.stderr).toContain("Sign in to 127.0.0.1:");
     expect(result.page).toContain("200");

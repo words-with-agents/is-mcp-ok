@@ -30,7 +30,8 @@ import {
   OUTPUT_HELP,
   percent,
   plural,
-  printSections,
+  logSections,
+  rerunWith,
   startOut,
   usageError,
 } from "./output.ts";
@@ -245,9 +246,7 @@ async function check(out: Out<Report>, argv: string[]): Promise<number> {
   };
   out.set(report);
 
-  // On GitHub Actions a file's findings name it, so each gets an annotation; elsewhere the verdict
-  // names it once.
-  const file = !url && out.profile.annotations === "github" ? target : undefined;
+  const file = url ? undefined : target;
   const sorted = [...report.diagnostics].sort((a, b) => a.code.localeCompare(b.code));
   for (const d of sorted) out.diagnostic(diagnosticRecord(d, file));
   for (const record of adviceRecords(report.advice.map((advice) => ({ advice }))))
@@ -258,7 +257,23 @@ async function check(out: Out<Report>, argv: string[]): Promise<number> {
     for (const record of adviceRecords(answer.advice.map((advice) => ({ advice, about }))))
       out.diagnostic(record);
   }
-  printSections(out, sections(report));
+  logSections(out, sections(report));
+  if (report.diagnostics.length && !out.profile.full)
+    out.next(rerunWith(undefined, argv, "--full"), `adds each code's link to ${DOCS}`);
+  if (report.copilotStudioStandardBreaks && !standard)
+    out.next(
+      rerunWith(undefined, argv, "--copilot-studio-standard"),
+      "fails on what breaks Copilot Studio's standard harness",
+    );
+  if (
+    url &&
+    values.call === undefined &&
+    list.tools.some((tool) => tool.annotations?.readOnlyHint === true)
+  )
+    out.next(
+      rerunWith(undefined, argv, "--call <samples.json>"),
+      "calls the read-only tools in samples.json and checks their answers",
+    );
 
   const errors = report.diagnostics.filter((d) => d.severity === "error").length;
   const warnings = report.diagnostics.filter((d) => d.severity === "warn").length;
@@ -279,9 +294,7 @@ function sections(report: Report): string[][] {
   const copilot: string[] = [];
   if (report.copilotStudioHarness) copilot.push("Copilot Studio target: standard harness.");
   if (report.copilotStudioStandardBreaks)
-    copilot.push(
-      "Copilot Studio's standard harness can break; use --copilot-studio-standard to fail CI on these findings.",
-    );
+    copilot.push("Copilot Studio's standard harness can break.");
   const answers: string[] = [];
   if (report.answers.length) {
     const tokens = report.answers.reduce((sum, answer) => sum + answer.tokens, 0);
@@ -302,10 +315,7 @@ function sections(report: Report): string[][] {
     for (const call of report.refused)
       notCalled.push(`  ${call.name}: ${REFUSED[call.reason](call)}`);
   }
-  const docs = report.diagnostics.length
-    ? [`Each code is explained at ${DOCS}; --full adds each finding's link.`]
-    : [];
-  return [copilot, renderBudget(report.budget), answers, notCalled, docs];
+  return [copilot, renderBudget(report.budget), answers, notCalled];
 }
 
 const REFUSED: Record<McpRefusedCall["reason"], (call: McpRefusedCall) => string> = {

@@ -7,6 +7,8 @@ import {
   type DiagnosticRecord,
   type Out,
   type Renderer,
+  readerFlags,
+  withFlag,
 } from "readerly";
 import {
   isMcpHeaderName,
@@ -76,6 +78,18 @@ function redact(argv: readonly string[]): string[] {
 }
 
 export const isUrl = (value: string) => URL_PATTERN.test(value);
+
+const quote = (arg: string) =>
+  /^[\w@%+=:,./-]+$/u.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`;
+
+/**
+ * This run's command with `flags` added, for a `next:` line: the arguments as readerly's own rerun
+ * line has them, without reader flags, with every URL and header value replaced.
+ */
+export function rerunWith(command: string | undefined, argv: readonly string[], flags: string) {
+  const rest = readerFlags(redact(argv)).rest.map(quote);
+  return withFlag([TOOL, ...(command ? [command] : []), ...rest].join(" "), flags);
+}
 
 /** A bad flag or input: exit 2, printed in the reader's format. */
 export function usageError(message: string, command?: string): never {
@@ -149,21 +163,15 @@ export function answerLines(answer: McpAnswer, about: string): string[] {
 }
 
 /**
- * Sections that aren't findings, such as the budget table. Text prints them below the findings,
- * unless `--quiet`; the agent format gets them as lines it may cut first, and jsonl as log records.
+ * What a run read besides findings, such as the budget table, one log line each. readerly decides
+ * where they go: text prints them before the verdict and leaves them out with `--quiet`, the agent
+ * format cuts them first, and json keeps them only in the result.
  */
-export function printSections<Result extends object>(
+export function logSections<Result extends object>(
   out: Out<Result>,
   sections: readonly (readonly string[])[],
 ): void {
-  const shown = sections.filter((lines) => lines.length);
-  if (!shown.length) return;
-  if (out.profile.format === "text") {
-    if (out.profile.verbosity !== "quiet")
-      out.write(shown.map((lines) => lines.join("\n")).join("\n\n"));
-    return;
-  }
-  for (const line of shown.flat()) out.log(line);
+  for (const line of sections.flat()) out.log(line);
 }
 
 /** The reader flags readerly reads, for each command's help after its own `--json`. */
@@ -172,7 +180,7 @@ export const OUTPUT_HELP = `  --format <name>         text, agent, json or jsonl
                           GitHub Actions, text adds an annotation for each finding in a file
   --full                  Print every finding with its docs link, past any limit
   --max-chars <n>         Cut the agent report at <n> characters instead of 8,000
-  --quiet                 Leave the info findings and the sections below them out of text
+  --quiet                 Leave the info findings, the budget and the answers out of text
   --verbose               Print on stderr why each output setting was picked
   --color, --no-color     Color text, or don't
 `;
