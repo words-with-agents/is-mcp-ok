@@ -142,13 +142,14 @@ It calls only tools listed with `annotations.readOnlyHint: true`. Every other en
 
 ### One result
 
-`is-mcp-ok check-result` checks one `tools/call` result read from stdin, such as an answer your agent just got:
+`is-mcp-ok <file> --tool <name>` checks one saved `tools/call` result, such as an answer your agent just got. Pass `-` to read it from stdin:
 
 ```sh
-npx is-mcp-ok check-result --tool search_orders --tools tools.json < result.json
+npx is-mcp-ok result.json --tool search_orders --tools tools.json
+cat result.json | npx is-mcp-ok - --tool search_orders
 ```
 
-`--tool` names the tool that answered. `--tools` takes the server's `tools/list` as JSON, in any form `is-mcp-ok <file>` reads. Without it, the checks that need the list are skipped: the [`uuid`](#uuid) cause, the tool's own result limits, and other tool names as a next step in an error. `--client` and `--json` work as in `is-mcp-ok`; `--json` prints one entry of `answers`. It exits `1` when a client check warns on the result, `0` when none does, and `2` on invalid usage or input. Causes and advice never fail it.
+`--tool` names the tool that answered. `--tools` takes the server's `tools/list` as JSON, in any form `is-mcp-ok <file>` reads. Without it, the checks that need the list are skipped: the [`uuid`](#uuid) cause, the tool's own result limits, and other tool names as a next step in an error. `--client` and the output options other than `--summary` work as for a server; `--json` prints one entry of `answers`. A URL and the other options of a server check are refused. It exits `1` when a client check warns on the result, `0` when none does, and `2` on invalid usage or input. Causes and advice never fail it.
 
 ### Answers on ismcpok.dev
 

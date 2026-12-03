@@ -47,4 +47,4 @@ For a Streamable HTTP server you can reach, `npx is-mcp-ok <url> --call samples.
 listed with `readOnlyHint` true and names every other one it skipped.
 ```
 
-Without an agent, `npx is-mcp-ok <url> --call samples.json` checks the answers of the read-only tools you list, and `is-mcp-ok check-result --tool <name>` checks one result piped on stdin.
+Without an agent, `npx is-mcp-ok <url> --call samples.json` checks the answers of the read-only tools you list, and `npx is-mcp-ok result.json --tool <name>` checks one saved result.

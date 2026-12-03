@@ -1,4 +1,4 @@
-// What both commands print through readerly: it picks text for a person, CI or a pipe, the agent
+// What the CLI prints through readerly: it picks text for a person, CI or a pipe, the agent
 // format for a coding agent, and json or jsonl when asked. `--json` stays the report's own shape.
 import {
   createOut,
@@ -53,13 +53,9 @@ function json<Result extends object>(): Renderer<Result> {
   };
 }
 
-export function startOut<Result extends object>(
-  command: string | undefined,
-  argv: readonly string[],
-): Out<Result> {
+export function startOut<Result extends object>(argv: readonly string[]): Out<Result> {
   return createOut<Result>({
     tool: TOOL,
-    ...(command ? { command } : {}),
     version: pkg.version,
     argv: redact(argv),
     renderers: { json: json<Result>() },
@@ -103,15 +99,16 @@ const quote = (arg: string) =>
  * This run's command with `flags` added, for a `next:` line: the arguments as readerly's own rerun
  * line has them, without reader flags, with every URL and header value replaced.
  */
-export function rerunWith(command: string | undefined, argv: readonly string[], flags: string) {
+export function rerunWith(argv: readonly string[], flags: string) {
   const rest = readerFlags(redact(argv)).rest.map(quote);
-  return withFlag([TOOL, ...(command ? [command] : []), ...rest].join(" "), flags);
+  return withFlag([TOOL, ...rest].join(" "), flags);
 }
 
 /** A bad flag or input: exit 2, printed in the reader's format. */
-export function usageError(message: string, command?: string): never {
-  const help = [TOOL, command, "--help"].filter(Boolean).join(" ");
-  throw new FailureError(failure("usage", message, { fix: `Run ${help} for every option.` }));
+export function usageError(message: string): never {
+  throw new FailureError(
+    failure("usage", message, { fix: `Run ${TOOL} --help for every option.` }),
+  );
 }
 
 const subject = (tool: string | undefined) => tool ?? "server";
@@ -191,7 +188,7 @@ export function logSections<Result extends object>(
   for (const line of sections.flat()) out.log(line);
 }
 
-/** The reader flags readerly reads, for each command's help after its own `--json`. */
+/** The reader flags readerly reads, for the help after `--json`. */
 export const OUTPUT_HELP = `  --format <name>         text, agent, json or jsonl. Without it, a coding agent gets agent, a
                           compact report of at most 8,000 characters, and anyone else text; on
                           GitHub Actions, text adds an annotation for each finding in a file

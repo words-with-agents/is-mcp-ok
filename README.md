@@ -12,7 +12,7 @@ With Node.js 22.12 or later:
 npx is-mcp-ok https://mcp.example.com/mcp      # read a running server over Streamable HTTP
 npx is-mcp-ok tools.json                       # check a saved tools/list or session
 npx is-mcp-ok https://mcp.example.com/mcp --login        # sign in with OAuth first
-npx is-mcp-ok check-result --tool search < result.json   # check one tools/call result
+npx is-mcp-ok result.json --tool search                  # check one tools/call result
 ```
 
 It prints each client's problems with their fix and docs link, what the tools list costs in Claude tokens, and advice. Headers and tokens are never printed, and output names only the server's origin.

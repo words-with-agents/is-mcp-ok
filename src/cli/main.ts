@@ -1,9 +1,6 @@
 #!/usr/bin/env node
-// `is-mcp-ok <url | file>` checks a server or a saved tools/list or session; `is-mcp-ok check-result`
-// checks one tools/call result piped on stdin.
-const argv = process.argv.slice(2);
+// `is-mcp-ok <url | file>` checks a server or a saved tools/list or session, and
+// `is-mcp-ok <file | -> --tool <name>` one tools/call result.
+import { run } from "./check.ts";
 
-process.exitCode =
-  argv[0] === "check-result"
-    ? await import("./check-result.ts").then(({ run }) => run(argv.slice(1)))
-    : await import("./check.ts").then(({ run }) => run(argv));
+process.exitCode = await run(process.argv.slice(2));
