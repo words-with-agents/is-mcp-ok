@@ -16,9 +16,9 @@ const mcpImports = {
 // Written by packages/is-mcp-ok/scripts/generate.ts.
 const generated = ["packages/is-mcp-ok/src/generated/**"];
 
-// TEMPORARY: code copied from loadsheet that is not ported yet (units 3 and 4). Each folder leaves this
+// TEMPORARY: code copied from loadsheet that is not ported yet (unit 4). Each folder leaves this
 // list when its unit lands.
-const notPorted = ["packages/ui/**", "packages/loadsheet/**", "apps/**", "docs/**"];
+const notPorted = ["packages/ui/**", "apps/**"];
 
 export default defineConfig({
   run: {
@@ -54,7 +54,7 @@ export default defineConfig({
           name: "packages",
           include: ["packages/*/test/**/*.test.ts"],
           // TEMPORARY: not ported yet.
-          exclude: ["**/node_modules/**", "packages/ui/**", "packages/loadsheet/**"],
+          exclude: ["**/node_modules/**", "packages/ui/**"],
         },
       },
     ],

@@ -1,4 +1,4 @@
-// `loadsheet mcp check-result`: checks one tools/call result piped on stdin, such as an answer an
+// `is-mcp-ok check-result`: checks one tools/call result piped on stdin, such as an answer an
 // agent just got, without a server or a session file.
 import { readFile } from "node:fs/promises";
 import { text as readStream } from "node:stream/consumers";
@@ -10,27 +10,27 @@ import {
   normalizeToolResult,
   type McpAnswerContext,
   type McpClient,
-} from "@loadsheet/mcp";
-import pkg from "../package.json" with { type: "json" };
-import { parseJson, renderAnswer } from "./mcp.ts";
+} from "../index.ts";
+import pkg from "../../package.json" with { type: "json" };
+import { parseJson, renderAnswer } from "./check.ts";
 
 const CLIENTS = Object.keys(MCP_CLIENT_LABELS) as McpClient[];
 
-const usage = `loadsheet ${pkg.version}
+const usage = `is-mcp-ok ${pkg.version}
 Checks one MCP tools/call result read as JSON from stdin: its size in Claude tokens, what could be
 removed from it, advice on it, and what each client does with it. It prints no value from it.
 
-Usage: loadsheet mcp check-result --tool <name> [options] < result.json
+Usage: is-mcp-ok check-result --tool <name> [options] < result.json
                           stdin holds a tools/call result or the JSON-RPC response carrying it
 
 Options:
   --tool <name>           The tool that answered
-  --tools <file>          The server's tools/list as JSON (what \`loadsheet mcp <file>\` reads), for
-                          the tool's output schema and limits and the checks that need every tool,
-                          such as whether a UUID can be sent back. Without it, those are skipped
+  --tools <file>          The server's tools/list as JSON (what \`is-mcp-ok <file>\` reads), for the
+                          tool's output schema and limits and the checks that need every tool, such
+                          as whether a UUID can be sent back. Without it, those are skipped
   --client <id>           Check only this client, repeatable:
                           ${CLIENTS.join(", ")}
-  --json                  Print the check as JSON: one entry of \`loadsheet mcp --json\`'s answers
+  --json                  Print the check as JSON: one entry of \`is-mcp-ok --json\`'s answers
   -h, --help              Print this help
 
 Exit codes: 0 when no client check warns on the result, 1 when one does (a client cuts it, saves
@@ -103,7 +103,7 @@ export async function run(argv: string[]): Promise<void> {
     return;
   }
   const lines = [
-    `loadsheet@${pkg.version}: answer of ${name}${context.tools ? "" : ", checked without the tools list"}`,
+    `is-mcp-ok@${pkg.version}: answer of ${name}${context.tools ? "" : ", checked without the tools list"}`,
   ];
   if (context.tools && !context.tool) lines.push(`${name} is not in ${values.tools}.`);
   lines.push(...renderAnswer(answer, "", false));

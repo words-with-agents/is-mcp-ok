@@ -7,14 +7,14 @@ import { createServer as createTcpServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkMcpToolList, mcpReport, normalizeSession } from "@loadsheet/mcp";
+import { answerCauseTools } from "../src/answers/causes.fixtures.ts";
+import { checkMcpToolList, mcpDocsUrl, mcpReport, normalizeSession } from "../src/index.ts";
+import { MCP_SESSION_SENTINEL, mcpSessionFixtures } from "../src/session-fixtures.ts";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
-import { answerCauseTools } from "../../mcp/src/answers/causes.fixtures.ts";
-import { MCP_SESSION_SENTINEL, mcpSessionFixtures } from "../../mcp/src/session-fixtures.ts";
 
 // Runs the built CLI, so `pnpm build` comes first.
 const cli = fileURLToPath(new URL("../dist/cli.mjs", import.meta.url));
-const fixture = fileURLToPath(new URL("../../mcp/test/fixtures/deepwiki.json", import.meta.url));
+const fixture = fileURLToPath(new URL("fixtures/deepwiki.json", import.meta.url));
 const deepwiki = JSON.parse(readFileSync(fixture, "utf8")) as {
   initialize: unknown;
   tools: unknown[];
@@ -23,12 +23,8 @@ const deepwiki = JSON.parse(readFileSync(fixture, "utf8")) as {
 // Async, so the test's own HTTP server can answer while the CLI runs.
 const run = (...args: string[]) =>
   new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
-    execFile(
-      process.execPath,
-      [cli, "mcp", ...args],
-      { encoding: "utf8" },
-      (error, stdout, stderr) =>
-        resolve({ status: error ? (error.code as number) : 0, stdout, stderr }),
+    execFile(process.execPath, [cli, ...args], { encoding: "utf8" }, (error, stdout, stderr) =>
+      resolve({ status: error ? (error.code as number) : 0, stdout, stderr }),
     );
   });
 
@@ -40,7 +36,7 @@ let scratch: string;
 const seen: (string | undefined)[] = [];
 
 beforeAll(async () => {
-  scratch = await mkdtemp(join(tmpdir(), "loadsheet-mcp-"));
+  scratch = await mkdtemp(join(tmpdir(), "is-mcp-ok-"));
   server = createServer((req, res) => {
     let body = "";
     req.on("data", (chunk) => (body += chunk));
@@ -85,7 +81,7 @@ async function writeList(name: string, input: unknown): Promise<string> {
   return path;
 }
 
-describe("loadsheet mcp", () => {
+describe("is-mcp-ok", () => {
   it("--json on a tools/list file gives checkMcpToolList's diagnostics with the matrix", async () => {
     const result = await run(fixture, "--json");
     expect(result.stderr).toBe("");
@@ -99,9 +95,9 @@ describe("loadsheet mcp", () => {
 
   it("prints each warning with its fix and docs link", async () => {
     const result = await run(fixture);
-    expect(result.stdout).toMatch(/^loadsheet@[^:]+: MCP server DeepWiki/u);
+    expect(result.stdout).toMatch(/^is-mcp-ok@[^:]+: MCP server DeepWiki/u);
     expect(result.stdout).toContain("warn MCP0001 ask_wiki_question");
-    expect(result.stdout).toContain("docs: https://loadsheet.dev/docs/reference/mcp#mcp0001");
+    expect(result.stdout).toContain(`docs: ${mcpDocsUrl("MCP0001")}`);
   });
 
   it("--max-warnings fails the run when there are more warnings", async () => {
@@ -231,16 +227,16 @@ describe("loadsheet mcp", () => {
     expect(result.status).toBe(2);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain(message);
-    expect(result.stderr).toContain("Usage: loadsheet mcp");
+    expect(result.stderr).toContain("Usage: is-mcp-ok <url>");
   });
 });
 
 const S = MCP_SESSION_SENTINEL;
 
-/** Runs `loadsheet mcp <args>` with `input` on stdin. */
+/** Runs `is-mcp-ok <args>` with `input` on stdin. */
 const runWithStdin = (args: string[], input: string) =>
   new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
-    const child = spawn(process.execPath, [cli, "mcp", ...args]);
+    const child = spawn(process.execPath, [cli, ...args]);
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => (stdout += chunk));
@@ -249,7 +245,7 @@ const runWithStdin = (args: string[], input: string) =>
     child.stdin.end(input);
   });
 
-describe("loadsheet mcp with recorded calls", () => {
+describe("is-mcp-ok with recorded calls", () => {
   const session = mcpSessionFixtures.orders;
   const { calls: _calls, ...listOnly } = session;
   const errors = checkMcpToolList(session as never).filter((d) => d.severity === "error").length;
@@ -343,7 +339,7 @@ describe("loadsheet mcp with recorded calls", () => {
   });
 });
 
-describe("loadsheet mcp --call", () => {
+describe("is-mcp-ok --call", () => {
   const tools = [
     {
       name: "search_orders",
@@ -467,7 +463,7 @@ describe("loadsheet mcp --call", () => {
   });
 });
 
-describe("loadsheet mcp check-result", () => {
+describe("is-mcp-ok check-result", () => {
   const uuids = ["3f2b9c1e-7a4d-4e8b-9c0f-1a2b3c4d5e6f", "8d7c6b5a-4e3f-4a1b-8c9d-0e1f2a3b4c5d"];
   const result = {
     content: [
@@ -480,7 +476,7 @@ describe("loadsheet mcp check-result", () => {
     expect(out.stderr).toBe("");
     expect(out.status).toBe(0);
     expect(out.stdout).toMatch(
-      /^loadsheet@[^:]+: answer of lookup, checked without the tools list\n/u,
+      /^is-mcp-ok@[^:]+: answer of lookup, checked without the tools list\n/u,
     );
     expect(out.stdout).toMatch(/\nlookup: \d+ tokens, \d+ removable \(\d+%\)\n  causes: indent /u);
     expect(out.stdout).not.toContain("uuid");
@@ -493,7 +489,7 @@ describe("loadsheet mcp check-result", () => {
     const args = ["check-result", "--tool", "lookup", "--tools", tools];
     const text = await runWithStdin(args, JSON.stringify(result));
     expect(text.status).toBe(0);
-    expect(text.stdout).toMatch(/^loadsheet@[^:]+: answer of lookup\n/u);
+    expect(text.stdout).toMatch(/^is-mcp-ok@[^:]+: answer of lookup\n/u);
     expect(text.stdout).toMatch(/causes: .*uuid \d+ \(\d+%\) in ref, related/u);
     expect(text.stdout).not.toContain(S);
     const json = await runWithStdin(
@@ -562,12 +558,18 @@ describe("loadsheet mcp check-result", () => {
     expect(out.status).toBe(2);
     expect(out.stdout).toBe("");
     expect(out.stderr).toContain(message);
-    expect(out.stderr).toContain("Usage: loadsheet mcp check-result");
+    expect(out.stderr).toContain("Usage: is-mcp-ok check-result");
     expect(out.stderr).not.toContain(S);
   });
 
+  it("prints its version", async () => {
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    const result = await run("--version");
+    expect(result).toEqual({ status: 0, stdout: `${pkg.version}\n`, stderr: "" });
+  });
+
   it("is listed in both helps", async () => {
-    expect((await run("--help")).stdout).toContain("loadsheet mcp check-result --tool <name>");
+    expect((await run("--help")).stdout).toContain("is-mcp-ok check-result --tool <name>");
     expect((await run("check-result", "--help")).stdout).toContain("--tools <file>");
   });
 });
@@ -576,9 +578,9 @@ describe("loadsheet mcp check-result", () => {
 // `/oauth/<as>/mcp` wants a token from the authorization server `/as/<as>`:
 // `both` takes a client metadata URL and dynamic registration, `cimd` and `dcr` one each,
 // `none` neither, and `deny` declines every sign-in.
-describe("loadsheet mcp --login", () => {
+describe("is-mcp-ok --login", () => {
   const ACCESS = "oauth-access-token-9f8e7d";
-  const CLIENT_METADATA = "https://loadsheet.dev/oauth/cli-client.json";
+  const CLIENT_METADATA = "https://ismcpok.dev/oauth/cli-client.json";
   const issued = new Map<string, { challenge: string; clientId: string; redirectUri: string }>();
   const as = {
     authorize: [] as URLSearchParams[],
@@ -587,7 +589,7 @@ describe("loadsheet mcp --login", () => {
   };
   let oauth: Server;
   let origin: string;
-  // The CLI's fixed callback port for these tests, through LOADSHEET_OAUTH_PORT: never 33418,
+  // The CLI's fixed callback port for these tests, through IS_MCP_OK_OAUTH_PORT: never 33418,
   // which a real sign-in on this machine may hold.
   let port: number;
 
@@ -697,12 +699,12 @@ describe("loadsheet mcp --login", () => {
     const childEnv: Record<string, string | undefined> = {
       ...process.env,
       BROWSER: "none",
-      LOADSHEET_OAUTH_PORT: String(port),
+      IS_MCP_OK_OAUTH_PORT: String(port),
       ...env,
     };
     for (const [name, value] of Object.entries(childEnv))
       if (value === undefined) delete childEnv[name];
-    const child = spawn(process.execPath, [cli, "mcp", ...args, "--login"], {
+    const child = spawn(process.execPath, [cli, ...args, "--login"], {
       env: childEnv,
     });
     let stdout = "";
@@ -756,11 +758,11 @@ describe("loadsheet mcp --login", () => {
   it("signs in with the client metadata URL on the fixed port and prints the report", async () => {
     reset();
     const result = await login([`${origin}/oauth/both/mcp`], {
-      LOADSHEET_OAUTH_CLIENT_METADATA: undefined,
+      IS_MCP_OK_OAUTH_CLIENT_METADATA: undefined,
     });
     expect(result.status).toBe(0);
     expect(result.stdout).toMatch(
-      /^loadsheet@[^:]+: MCP server DeepWiki [\d.]+ at http:\/\/127\.0\.0\.1:/u,
+      /^is-mcp-ok@[^:]+: MCP server DeepWiki [\d.]+ at http:\/\/127\.0\.0\.1:/u,
     );
     expect(result.stderr).toContain("Sign in to 127.0.0.1:");
     expect(result.page).toContain("200");
@@ -780,7 +782,7 @@ describe("loadsheet mcp --login", () => {
   it("registers dynamically when the metadata URL is off, and --json stays pure", async () => {
     reset();
     const result = await login([`${origin}/oauth/both/mcp`, "--json"], {
-      LOADSHEET_OAUTH_CLIENT_METADATA: "",
+      IS_MCP_OK_OAUTH_CLIENT_METADATA: "",
     });
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({
@@ -796,7 +798,7 @@ describe("loadsheet mcp --login", () => {
   it("takes an ephemeral port and registers dynamically when the fixed port is busy", async () => {
     reset();
     const result = await withBusyPort(() =>
-      login([`${origin}/oauth/both/mcp`], { LOADSHEET_OAUTH_CLIENT_METADATA: undefined }),
+      login([`${origin}/oauth/both/mcp`], { IS_MCP_OK_OAUTH_CLIENT_METADATA: undefined }),
     );
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("MCP server DeepWiki");
@@ -811,7 +813,7 @@ describe("loadsheet mcp --login", () => {
     const metadataUrl = "https://example.test/cli-client.json";
     const result = await withBusyPort(() =>
       login([`${origin}/oauth/cimd/mcp`, "--json"], {
-        LOADSHEET_OAUTH_CLIENT_METADATA: metadataUrl,
+        IS_MCP_OK_OAUTH_CLIENT_METADATA: metadataUrl,
       }),
     );
     expect(result.status).toBe(0);
@@ -899,7 +901,7 @@ describe("loadsheet mcp --login", () => {
 
 describe("the browser opener", () => {
   it("passes the URL as one argument with no shell, so %NAME% stays literal", async () => {
-    const { browserOpener } = await import("../src/mcp-login.ts");
+    const { browserOpener } = await import("../src/cli/login.ts");
     const url = "https://auth.example.com/%PATH%/authorize?a=1&b=%USERNAME%";
     expect(browserOpener(url, "win32")).toEqual(["rundll32", ["url.dll,FileProtocolHandler", url]]);
     expect(browserOpener(url, "darwin")).toEqual(["open", [url]]);

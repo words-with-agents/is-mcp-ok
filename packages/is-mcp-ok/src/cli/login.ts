@@ -1,4 +1,4 @@
-// `loadsheet mcp <url> --login`: an OAuth sign-in in the user's browser with a callback on
+// `is-mcp-ok <url> --login`: an OAuth sign-in in the user's browser with a callback on
 // 127.0.0.1. The access token lives in this process for one read: never printed, never on disk.
 import { spawn } from "node:child_process";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -9,17 +9,17 @@ import {
   finishMcpAuthorization,
   McpFetchError,
   parseWwwAuthenticate,
-} from "@loadsheet/mcp";
+} from "../index.ts";
 
 /** The fixed port cli-client.json lists, so a client metadata URL works without loopback port variance. */
 export const LOGIN_PORT = 33418;
-const CLIENT_METADATA_URL = "https://loadsheet.dev/oauth/cli-client.json";
+const CLIENT_METADATA_URL = "https://ismcpok.dev/oauth/cli-client.json";
 const TIMEOUT_MS = 5 * 60_000;
 const CALLBACK_GRACE_MS = 1_000;
 
-/** The fixed callback port; `LOADSHEET_OAUTH_PORT` moves it so tests don't need 33418 free. */
+/** The fixed callback port; `IS_MCP_OK_OAUTH_PORT` moves it so tests don't need 33418 free. */
 function fixedPort(): number {
-  const port = Number(process.env.LOADSHEET_OAUTH_PORT);
+  const port = Number(process.env.IS_MCP_OK_OAUTH_PORT);
   return Number.isInteger(port) && port > 0 && port < 65536 ? port : LOGIN_PORT;
 }
 
@@ -71,7 +71,7 @@ async function signIn(
   wwwAuthenticate: string | undefined,
 ): Promise<string> {
   const discovery = await discoverMcpAuthorization(url, wwwAuthenticate ? { wwwAuthenticate } : {});
-  const metadataUrl = process.env.LOADSHEET_OAUTH_CLIENT_METADATA ?? CLIENT_METADATA_URL;
+  const metadataUrl = process.env.IS_MCP_OK_OAUTH_CLIENT_METADATA ?? CLIENT_METADATA_URL;
   const callback = await listenForCallback();
   try {
     const redirectUri = `http://127.0.0.1:${callback.port}/callback`;
@@ -82,7 +82,7 @@ async function signIn(
       (callback.port === fixedPort() || !discovery.authorizationServer.registration_endpoint);
     const { url: authorizeUrl, pending } = await beginMcpAuthorization(discovery, {
       redirectUri,
-      clientName: "loadsheet",
+      clientName: "is-mcp-ok",
       ...(cimd ? { clientMetadataUrl: metadataUrl } : {}),
     });
     process.stderr.write(`Sign in to ${host} in your browser: ${authorizeUrl}\n`);
@@ -197,7 +197,7 @@ async function listenForCallback() {
 
 function page(text: string): string {
   const escaped = text.replace(/[&<>"']/gu, (char) => `&#${char.charCodeAt(0)};`);
-  return `<!doctype html><meta charset="utf-8"><title>loadsheet</title><p>${escaped}</p>\n`;
+  return `<!doctype html><meta charset="utf-8"><title>is-mcp-ok</title><p>${escaped}</p>\n`;
 }
 
 /**

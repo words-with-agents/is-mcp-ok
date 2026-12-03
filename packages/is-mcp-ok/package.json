@@ -10,6 +10,9 @@
     "url": "git+https://github.com/words-with-agents/is-mcp-ok.git",
     "directory": "packages/is-mcp-ok"
   },
+  "bin": {
+    "is-mcp-ok": "./dist/cli.mjs"
+  },
   "files": [
     "dist"
   ],

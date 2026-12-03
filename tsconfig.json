@@ -24,6 +24,6 @@
     "tsdown.shared.ts",
     "vite.config.ts"
   ],
-  // TEMPORARY: not ported yet (units 3 and 4); each gets its own package or tsconfig and leaves this list.
-  "exclude": ["packages/ui", "packages/loadsheet", "apps"]
+  // TEMPORARY: not ported yet (unit 4); each gets its own package or tsconfig and leaves this list.
+  "exclude": ["packages/ui", "apps"]
 }

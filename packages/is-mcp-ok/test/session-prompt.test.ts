@@ -6,7 +6,7 @@ import type {
   McpCall,
   McpReport,
   McpSession,
-} from "@loadsheet/mcp";
+} from "../src/index.ts";
 import { describe, expect, it } from "vite-plus/test";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -22,13 +22,12 @@ const ANSWER: (keyof McpAnswer)[] = ["tokens", "removable", "causes", "advice", 
 const CAUSE: (keyof McpAnswerCause)[] = ["cause", "tokens", "keys"];
 
 describe("docs/mcp-session-prompt.md", () => {
-  it("is linked from both READMEs", () => {
-    expect(read("../../../README.md")).toContain("docs/mcp-session-prompt.md");
+  it("is linked from the package README", () => {
     expect(read("../README.md")).toContain("docs/mcp-session-prompt.md");
   });
 
   it("holds a prompt short enough to paste", () => {
-    expect(prompt).toContain("npx loadsheet mcp mcp-session.json --json");
+    expect(prompt).toContain("npx is-mcp-ok mcp-session.json --json");
     expect(prompt.split("\n").length).toBeLessThanOrEqual(60);
   });
 

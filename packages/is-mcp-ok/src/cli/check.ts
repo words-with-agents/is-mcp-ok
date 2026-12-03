@@ -8,6 +8,7 @@ import {
   McpAuthError,
   MCP_CLIENT_LABELS,
   McpFetchError,
+  mcpDocsUrl,
   mcpEndpointLabel,
   mcpReport,
   normalizeSession,
@@ -20,27 +21,30 @@ import {
   type McpRefusedCall,
   type McpSampleCall,
   type McpSession,
-} from "@loadsheet/mcp";
-import pkg from "../package.json" with { type: "json" };
-import { McpLoginError, readWithLogin } from "./mcp-login.ts";
+} from "../index.ts";
+import pkg from "../../package.json" with { type: "json" };
+import { McpLoginError, readWithLogin } from "./login.ts";
 
 const CLIENTS = Object.keys(MCP_CLIENT_LABELS) as McpClient[];
 
-const usage = `loadsheet ${pkg.version}
+// The reference page, without a code's anchor.
+const DOCS = mcpDocsUrl("").replace(/#.*$/u, "");
+
+const usage = `is-mcp-ok ${pkg.version}
 Checks an MCP server's tools/list against what each MCP client does with it: the tools a client
 leaves out, cuts, rewrites or asks the user to confirm. Then what the list costs in Claude tokens,
 advice on it, and each recorded answer: its tokens, what could be removed, and advice.
 
-Usage: loadsheet mcp <url> [options]    Read a running server over Streamable HTTP, as a client
+Usage: is-mcp-ok <url> [options]        Read a running server over Streamable HTTP, as a client
                                         does when it connects: initialize, then every page of
                                         tools/list
-       loadsheet mcp <file> [options]   Check a tools/list or a session saved as JSON: a tools
+       is-mcp-ok <file> [options]       Check a tools/list or a session saved as JSON: a tools
                                         array, { tools }, { initialize, tools } or a JSON-RPC
                                         response, or { initialize, tools, calls } where each
                                         call is { name, arguments, result }
-       loadsheet mcp check-result --tool <name> [--tools <file>] [--json]
+       is-mcp-ok check-result --tool <name> [--tools <file>] [--json]
                                         Check one tools/call result read as JSON from stdin;
-                                        \`loadsheet mcp check-result --help\`
+                                        \`is-mcp-ok check-result --help\`
 
 Options:
   --call <samples.json>   With a URL: call these tools after tools/list and check each answer, in
@@ -56,8 +60,9 @@ Options:
   --copilot-studio-standard
                           Fail on Copilot Studio's standard-harness errors when checking that client
   --max-warnings <n>      Also exit 1 when there are more than <n> warnings
-  --json                  Print the result as JSON: the shape loadsheet.dev's POST /api/mcp answers
+  --json                  Print the result as JSON: the shape ismcpok.dev's POST /api/mcp answers
   -h, --help              Print this help
+  -v, --version           Print the version
 
 Exit codes: 0 with no error diagnostics, no answer a client check warns on, and within any
 --max-warnings limit; 1 on an error diagnostic, on an answer's client warning or error, or when
@@ -65,7 +70,7 @@ that limit is exceeded; 2 on invalid usage or file input; 3 when the server can'
 Diagnostic warnings alone pass by default; use --max-warnings 0 to fail on any. An answer's
 client checks are warn at most, so a warning there fails the run. The budget, the advice and
 each answer's causes are info and never fail a run.
-Each code is explained at https://loadsheet.dev/docs/reference/mcp.
+Each code is explained at ${DOCS}.
 `;
 
 function fail(message: string): never {
@@ -74,8 +79,6 @@ function fail(message: string): never {
 }
 
 export async function run(argv: string[]): Promise<void> {
-  if (argv[0] === "check-result")
-    return import("./mcp-check-result.ts").then((command) => command.run(argv.slice(1)));
   let args;
   try {
     args = parseArgs({
@@ -90,6 +93,7 @@ export async function run(argv: string[]): Promise<void> {
         "max-warnings": { type: "string" },
         json: { type: "boolean" },
         help: { type: "boolean", short: "h" },
+        version: { type: "boolean", short: "v" },
       },
     });
   } catch (error) {
@@ -98,6 +102,10 @@ export async function run(argv: string[]): Promise<void> {
   const { values, positionals } = args;
   if (values.help) {
     process.stdout.write(usage);
+    return;
+  }
+  if (values.version) {
+    process.stdout.write(`${pkg.version}\n`);
     return;
   }
   if (positionals.length !== 1)
@@ -140,8 +148,8 @@ export async function run(argv: string[]): Promise<void> {
     const samples = values.call === undefined ? undefined : await readSamples(values.call);
     const options = (extra: Record<string, string>) => ({
       headers: { ...headers, ...extra },
-      clientInfo: { name: "loadsheet", version: pkg.version },
-      // No Worker's subrequest budget here, so read more pages than loadsheet.dev does.
+      clientInfo: { name: "is-mcp-ok", version: pkg.version },
+      // No Worker's subrequest budget here, so read more pages than ismcpok.dev does.
       maxPages: 100,
     });
     const read = async (
@@ -237,7 +245,7 @@ function renderMcpText(
   const count = (severity: McpDiagnostic["severity"]) =>
     report.diagnostics.filter((d) => d.severity === severity).length;
   const lines = [
-    `loadsheet@${pkg.version}: MCP server ${name ? `${name} at ` : ""}${where}, ${plural(report.toolCount, "tool")}, ${plural(report.clients.length, "client")} checked`,
+    `is-mcp-ok@${pkg.version}: MCP server ${name ? `${name} at ` : ""}${where}, ${plural(report.toolCount, "tool")}, ${plural(report.clients.length, "client")} checked`,
     `${plural(count("error"), "error")}, ${plural(count("warn"), "warning")}, ${count("info")} info`,
   ];
   if (report.copilotStudioHarness) lines.push("Copilot Studio target: standard harness.");
