@@ -786,7 +786,7 @@ describe("is-mcp-ok --call", () => {
   });
 });
 
-describe("is-mcp-ok check-result", () => {
+describe("is-mcp-ok --tool", () => {
   const uuids = ["3f2b9c1e-7a4d-4e8b-9c0f-1a2b3c4d5e6f", "8d7c6b5a-4e3f-4a1b-8c9d-0e1f2a3b4c5d"];
   const result = {
     content: [
@@ -795,7 +795,7 @@ describe("is-mcp-ok check-result", () => {
   };
 
   it("checks one result from stdin, skipping the UUID cause without --tools", async () => {
-    const out = await runWithStdin(["check-result", "--tool", "lookup"], JSON.stringify(result));
+    const out = await runWithStdin(["-", "--tool", "lookup"], JSON.stringify(result));
     expect(out.stderr).toBe("");
     expect(out.status).toBe(0);
     expect(out.stdout).toMatch(
@@ -803,7 +803,7 @@ describe("is-mcp-ok check-result", () => {
     );
     expect(out.stdout).toMatch(/^lookup: \d+ tokens, \d+ removable \(\d+%\)\n  causes: indent /u);
     expect(out.stdout).toContain(
-      "\nnext: is-mcp-ok check-result --tool lookup --tools <tools.json>   (adds the checks that need the tools list)\n",
+      "\nnext: is-mcp-ok - --tool lookup --tools <tools.json>   (adds the checks that need the tools list)\n",
     );
     expect(out.stdout).not.toContain("uuid");
     expect(out.stdout + out.stderr).not.toContain(S);
@@ -812,7 +812,7 @@ describe("is-mcp-ok check-result", () => {
 
   it("with --tools, counts UUIDs no listed tool takes back", async () => {
     const tools = await writeList("cause-tools", { tools: answerCauseTools });
-    const args = ["check-result", "--tool", "lookup", "--tools", tools];
+    const args = ["-", "--tool", "lookup", "--tools", tools];
     const text = await runWithStdin(args, JSON.stringify(result));
     expect(text.status).toBe(0);
     expect(text.stdout).toMatch(/\n\S+ [^\n]+ for the answer of lookup\n/u);
@@ -840,10 +840,7 @@ describe("is-mcp-ok check-result", () => {
       ],
       structuredContent: { hasMore: true },
     };
-    const out = await runWithStdin(
-      ["check-result", "--tool", "lookup", "--json"],
-      JSON.stringify(paged),
-    );
+    const out = await runWithStdin(["-", "--tool", "lookup", "--json"], JSON.stringify(paged));
     expect(out.stderr).toBe("");
     expect(out.status).toBe(0);
     expect(JSON.parse(out.stdout).clientFindings).toEqual([]);
@@ -851,7 +848,7 @@ describe("is-mcp-ok check-result", () => {
 
   it("exits 1 when a client check warns on the result, and prints it in full", async () => {
     const paged = { content: [{ type: "text", text: "{}" }], structuredContent: { hasMore: true } };
-    const out = await runWithStdin(["check-result", "--tool", "lookup"], JSON.stringify(paged));
+    const out = await runWithStdin(["-", "--tool", "lookup"], JSON.stringify(paged));
     expect(out.stderr).toBe("");
     expect(out.status).toBe(1);
     expect(out.stdout).toMatch(/\n✖ 2 warnings, 1 info for the answer of lookup/u);
@@ -863,7 +860,7 @@ describe("is-mcp-ok check-result", () => {
   it("says when --tools doesn't list the tool", async () => {
     const tools = await writeList("cause-tools-other", { tools: answerCauseTools });
     const out = await runWithStdin(
-      ["check-result", "--tool", "elsewhere", "--tools", tools],
+      ["-", "--tool", "elsewhere", "--tools", tools],
       JSON.stringify(result),
     );
     expect(out.status).toBe(0);
@@ -877,16 +874,35 @@ describe("is-mcp-ok check-result", () => {
       JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32000, message: S } }),
       "got an error response -32000.",
     ],
-    [[], JSON.stringify(result), "--tool names the tool"],
+    [["--tools", "tools.json"], JSON.stringify(result), "--tools goes with --tool"],
+    [
+      ["--tool", "lookup", "--header", "A: 1"],
+      JSON.stringify(result),
+      "--header checks a server or a tools/list",
+    ],
     [["--tool", "lookup", "--client", "nope"], JSON.stringify(result), "Unknown client nope"],
     [["--tool", "lookup", "--tools", "missing.json"], JSON.stringify(result), "no such file"],
   ])("%j with bad input is a usage error, exit 2", async (args, input, message) => {
-    const out = await runWithStdin(["check-result", ...args], input);
+    const out = await runWithStdin(["-", ...args], input);
     expect(out.status).toBe(2);
     expect(out.stdout).toBe("");
     expect(out.stderr).toContain(message);
-    expect(out.stderr).toContain("fix: Run is-mcp-ok check-result --help for every option.");
+    expect(out.stderr).toContain("fix: Run is-mcp-ok --help for every option.");
     expect(out.stderr).not.toContain(S);
+  });
+
+  it("reads the result from a file as from stdin", async () => {
+    const file = await writeList("lookup-result", result);
+    const out = await run(file, "--tool", "lookup", "--json");
+    expect(out.status).toBe(0);
+    expect(JSON.parse(out.stdout)).toMatchObject({ tool: "lookup", call: 0, isError: false });
+  });
+
+  it("refuses a URL: a result is checked from a file or stdin", async () => {
+    const out = await run("https://mcp.example.com/mcp?token=secret", "--tool", "lookup");
+    expect(out.status).toBe(2);
+    expect(out.stderr).toContain("pass its file, or - for stdin");
+    expect(out.stderr).not.toContain("secret");
   });
 
   it("prints its version", async () => {
@@ -895,9 +911,10 @@ describe("is-mcp-ok check-result", () => {
     expect(result).toEqual({ status: 0, stdout: `${pkg.version}\n`, stderr: "" });
   });
 
-  it("is listed in both helps", async () => {
-    expect((await run("--help")).stdout).toContain("is-mcp-ok check-result --tool <name>");
-    expect((await run("check-result", "--help")).stdout).toContain("--tools <file>");
+  it("is in the help", async () => {
+    const help = (await run("--help")).stdout;
+    expect(help).toContain("is-mcp-ok <file | -> --tool <name>");
+    expect(help).toContain("--tools <file>");
   });
 });
 

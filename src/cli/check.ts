@@ -1,7 +1,9 @@
 import { appendFile, readFile, writeFile } from "node:fs/promises";
+import { text as readStream } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 import { failure, FailureError, readerFlags, type DiagnosticRecord, type Out } from "readerly";
 import {
+  checkMcpAnswer,
   fetchMcpSession,
   fetchMcpToolList,
   isMcpHeaderName,
@@ -15,7 +17,9 @@ import {
   mcpEndpointLabel,
   mcpReport,
   normalizeSession,
+  normalizeToolResult,
   parseMcpEndpoint,
+  type McpAnswer,
   type McpBudget,
   type McpBudgetDiff,
   type McpClient,
@@ -61,9 +65,11 @@ Usage: is-mcp-ok <url> [options]        Read a running server over Streamable HT
                                         array, { tools }, { initialize, tools } or a JSON-RPC
                                         response, or { initialize, tools, calls } where each
                                         call is { name, arguments, result }
-       is-mcp-ok check-result --tool <name> [--tools <file>] [--json]
-                                        Check one tools/call result read as JSON from stdin;
-                                        \`is-mcp-ok check-result --help\`
+       is-mcp-ok <file | -> --tool <name> [options]
+                                        Check one tools/call result saved as JSON, or piped on
+                                        stdin with -: a result or the JSON-RPC response carrying
+                                        it. Its size in Claude tokens, what could be removed,
+                                        advice, and what each client does with it
 
 Options:
   --call <samples.json>   With a URL: call these tools after tools/list and check each answer, in
@@ -93,8 +99,16 @@ Budget:
                           The budget these limit is the tools list plus the instructions: what a
                           client sends the model before any call
 
+One result:
+  --tool <name>           Read <file> as one tools/call result of this tool. Only --tools,
+                          --client and the output options apply
+  --tools <file>          With --tool: the server's tools/list, any file the CLI reads, for the
+                          tool's output schema and limits and the checks that need every tool,
+                          such as whether a UUID can be sent back. Without it, those are skipped
+
 Output:
-  --json                  Print the result as JSON: the shape ismcpok.dev's POST /api/mcp answers
+  --json                  Print the result as JSON: the shape ismcpok.dev's POST /api/mcp answers,
+                          or with --tool one entry of its answers
   --summary <file>        Also append the result as Markdown to <file>, such as
                           "$GITHUB_STEP_SUMMARY" or a file a pull request comment posts
 ${OUTPUT_HELP}
@@ -126,7 +140,7 @@ type Report = ReturnType<typeof mcpReport> & {
 };
 
 export async function run(argv: string[]): Promise<number> {
-  const out = startOut<Report>(undefined, argv);
+  const out = startOut<Report | McpAnswer>(argv);
   try {
     checkReaderFlags(argv);
     return await check(out, argv);
@@ -152,6 +166,8 @@ function parseCheckArgs(argv: string[]) {
         "max-increase": { type: "string" },
         "max-tokens": { type: "string" },
         summary: { type: "string" },
+        tool: { type: "string" },
+        tools: { type: "string" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
       },
@@ -169,7 +185,7 @@ async function appendSummary(path: string, markdown: string): Promise<void> {
   }
 }
 
-async function check(out: Out<Report>, argv: string[]): Promise<number> {
+async function check(out: Out<Report | McpAnswer>, argv: string[]): Promise<number> {
   const { values, positionals } = parseCheckArgs(argv);
   if (values.help) {
     process.stdout.write(usage);
@@ -179,6 +195,9 @@ async function check(out: Out<Report>, argv: string[]): Promise<number> {
     process.stdout.write(`${pkg.version}\n`);
     return 0;
   }
+  if (values.tool !== undefined)
+    return out.end(await checkResult(out, values, positionals, argv, values.tool));
+  if (values.tools !== undefined) fail("--tools goes with --tool, to check one tools/call result");
   const { status, verdict, markdown } = await checkReport(out, values, positionals, argv).catch(
     async (error: unknown) => {
       if (values.summary !== undefined)
@@ -192,7 +211,7 @@ async function check(out: Out<Report>, argv: string[]): Promise<number> {
 }
 
 async function checkReport(
-  out: Out<Report>,
+  out: Out<Report | McpAnswer>,
   values: ReturnType<typeof parseCheckArgs>["values"],
   positionals: string[],
   argv: string[],
@@ -201,11 +220,7 @@ async function checkReport(
     fail(`Expected one MCP server URL or tools/list file, got ${positionals.length}`);
   const target = positionals[0]!;
 
-  const clients = values.client?.map((client) => {
-    if (!CLIENTS.includes(client as McpClient))
-      fail(`Unknown client ${client}; expected one of ${CLIENTS.join(", ")}`);
-    return client as McpClient;
-  });
+  const clients = parseClients(values.client);
   const standard = values["copilot-studio-standard"];
   if (standard && clients && !clients.includes("copilot-studio"))
     fail("--copilot-studio-standard requires Copilot Studio to be among the checked clients");
@@ -340,10 +355,10 @@ async function checkReport(
     report.budgetDiff ? renderBudgetDiff(report.budgetDiff, values.baseline!) : [],
   ]);
   if (report.diagnostics.length && !out.profile.full)
-    out.next(rerunWith(undefined, argv, "--full"), `adds each code's link to ${DOCS}`);
+    out.next(rerunWith(argv, "--full"), `adds each code's link to ${DOCS}`);
   if (report.copilotStudioStandardBreaks && !standard)
     out.next(
-      rerunWith(undefined, argv, "--copilot-studio-standard"),
+      rerunWith(argv, "--copilot-studio-standard"),
       "fails on what breaks Copilot Studio's standard harness",
     );
   if (
@@ -352,7 +367,7 @@ async function checkReport(
     list.tools.some((tool) => tool.annotations?.readOnlyHint === true)
   )
     out.next(
-      rerunWith(undefined, argv, "--call <samples.json>"),
+      rerunWith(argv, "--call <samples.json>"),
       "calls the read-only tools in samples.json and checks their answers",
     );
 
@@ -390,6 +405,76 @@ async function checkReport(
           ...(diff ? { budgetDiff: diff, baseline: values.baseline! } : {}),
         });
   return { status, verdict, markdown };
+}
+
+/** What `--tool` leaves no meaning for: each reads a server or a tools/list. */
+const LIST_FLAGS = [
+  "header",
+  "login",
+  "call",
+  "copilot-studio-standard",
+  "max-warnings",
+  "save",
+  "baseline",
+  "max-increase",
+  "max-tokens",
+  "summary",
+] as const;
+
+/** `is-mcp-ok <file | -> --tool <name>`: one tools/call result, checked as one of a report's answers. */
+async function checkResult(
+  out: Out<Report | McpAnswer>,
+  values: ReturnType<typeof parseCheckArgs>["values"],
+  positionals: string[],
+  argv: string[],
+  name: string,
+) {
+  const flag = LIST_FLAGS.find((flag) => values[flag] !== undefined);
+  if (flag) fail(`--${flag} checks a server or a tools/list; --tool checks one tools/call result`);
+  if (positionals.length !== 1)
+    fail(`Expected one tools/call result file, or - for stdin, got ${positionals.length}`);
+  const source = positionals[0]!;
+  if (isUrl(source)) fail("--tool checks a saved tools/call result: pass its file, or - for stdin");
+  const clients = parseClients(values.client);
+
+  const tools =
+    values.tools === undefined ? undefined : (await readSession(values.tools, "--tools")).tools;
+  const tool = tools?.find((entry) => entry.name === name);
+  let text: string;
+  if (source === "-") {
+    if (process.stdin.isTTY) fail("Pipe one tools/call result as JSON on stdin");
+    text = await readStream(process.stdin);
+  } else {
+    text = await readText(source);
+  }
+  const result = parseJson(
+    text,
+    (message) =>
+      fail(`${source === "-" ? "stdin" : source} is not a tools/call result: ${message}`),
+    normalizeToolResult,
+  );
+  const answer = checkMcpAnswer(
+    { name, result },
+    tools ? { ...(tool ? { tool } : {}), tools } : {},
+    clients ? { clients } : {},
+  );
+  out.set(answer);
+  for (const finding of answer.clientFindings) out.diagnostic(findingRecord(finding, name));
+  for (const record of adviceRecords(answer.advice.map((advice) => ({ advice, about: name }))))
+    out.diagnostic(record);
+  logSections(out, [
+    answerLines(answer, name),
+    tools && !tool ? [`${name} is not in ${values.tools}.`] : [],
+  ]);
+  if (!tools)
+    out.next(rerunWith(argv, "--tools <tools.json>"), "adds the checks that need the tools list");
+  return {
+    // A client check tops out at warn, and a warning means the client loses part of the answer.
+    status: answer.clientFindings.some((finding) => finding.severity !== "info")
+      ? ("failed" as const)
+      : ("ok" as const),
+    summary: `for the answer of ${name}${tools ? "" : ", checked without the tools list"}`,
+  };
 }
 
 /** What a report holds besides findings: Copilot Studio's target, the budget, the answers, the calls not made. */
@@ -505,25 +590,35 @@ function renderBudgetDiff(diff: McpBudgetDiff, baseline: string): string[] {
 /** A tools/list or session file, as `is-mcp-ok <file>` reads it. */
 async function readSession(path: string, flag?: string): Promise<McpSession> {
   const named = flag ? `${flag} ${path}` : path;
-  let text: string;
+  return parseJson(
+    await readText(path, named),
+    (message) => fail(`${named} is not a tools/list or session: ${message}`),
+    normalizeSession,
+  );
+}
+
+async function readText(path: string, named = path): Promise<string> {
   try {
-    text = await readFile(path, "utf8");
+    return await readFile(path, "utf8");
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     fail(`Cannot read ${named}: ${code === "ENOENT" ? "no such file" : (error as Error).message}`);
   }
-  return parseJson(
-    text,
-    (message) => fail(`${named} is not a tools/list or session: ${message}`),
-    normalizeSession,
-  );
+}
+
+function parseClients(ids: string[] | undefined): McpClient[] | undefined {
+  return ids?.map((id) => {
+    if (!CLIENTS.includes(id as McpClient))
+      fail(`Unknown client ${id}; expected one of ${CLIENTS.join(", ")}`);
+    return id as McpClient;
+  });
 }
 
 /**
  * Parses JSON input and normalizes it, reporting a failure through `onError` without quoting the
  * input: JSON.parse's own message holds a slice of it, and a server's error text can be private.
  */
-export function parseJson<T>(
+function parseJson<T>(
   text: string,
   onError: (message: string) => never,
   normalize: (input: unknown) => T,
