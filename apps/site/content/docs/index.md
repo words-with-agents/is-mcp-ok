@@ -13,7 +13,7 @@ Paste a public server's URL into [ismcpok.dev](/). A server that needs OAuth can
 
 ## CLI
 
-Node.js 22.12 or later:
+Node.js 26 or later:
 
 ```sh
 npx is-mcp-ok https://mcp.example.com/mcp           # read a running server
@@ -22,6 +22,14 @@ npx is-mcp-ok tools.json                            # check a saved list
 ```
 
 It exits `1` on an error diagnostic, so it can fail CI. `--max-warnings 0` fails on warnings too. `npx is-mcp-ok --help` lists every option.
+
+## In your agent
+
+`is-mcp-ok mcp` serves the checks as an MCP server over stdio, with one tool that checks a server and one that checks a `tools/call` result. See [As an MCP server](/docs/reference/mcp#as-an-mcp-server).
+
+```sh
+claude mcp add is-mcp-ok -- npx -y is-mcp-ok mcp
+```
 
 ## Library
 

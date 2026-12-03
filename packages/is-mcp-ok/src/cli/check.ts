@@ -45,6 +45,8 @@ Usage: is-mcp-ok <url> [options]        Read a running server over Streamable HT
        is-mcp-ok check-result --tool <name> [--tools <file>] [--json]
                                         Check one tools/call result read as JSON from stdin;
                                         \`is-mcp-ok check-result --help\`
+       is-mcp-ok mcp                    Serve both checks as an MCP server over stdio;
+                                        \`is-mcp-ok mcp --help\`
 
 Options:
   --call <samples.json>   With a URL: call these tools after tools/list and check each answer, in
@@ -237,7 +239,7 @@ export async function run(argv: string[]): Promise<void> {
 const ORDER = { error: 0, warn: 1, info: 2 } as const;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-function renderMcpText(
+export function renderMcpText(
   report: ReturnType<typeof mcpReport> & { refused?: McpRefusedCall[] },
   where: string,
 ): string {

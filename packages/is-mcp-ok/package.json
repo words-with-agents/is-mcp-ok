@@ -31,11 +31,16 @@
     "generate": "node scripts/generate.ts",
     "prepack": "pnpm --filter is-mcp-ok build"
   },
+  "dependencies": {
+    "@agntn/tools": "catalog:",
+    "@modelcontextprotocol/server": "catalog:"
+  },
   "devDependencies": {
+    "@modelcontextprotocol/client": "catalog:",
     "ajv": "catalog:",
     "miniflare": "catalog:"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=26"
   }
 }

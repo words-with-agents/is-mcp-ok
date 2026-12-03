@@ -10,7 +10,19 @@ const mcpImports = {
     name,
     message: mcpMessage,
   })),
-  patterns: [{ group: ["node:*", "@loadsheet/*", "loadsheet/*", "ajv/*"], message: mcpMessage }],
+  patterns: [
+    {
+      group: [
+        "node:*",
+        "@loadsheet/*",
+        "loadsheet/*",
+        "ajv/*",
+        "@agntn/*",
+        "@modelcontextprotocol/*",
+      ],
+      message: mcpMessage,
+    },
+  ],
 };
 
 // Written by packages/is-mcp-ok/scripts/generate.ts.

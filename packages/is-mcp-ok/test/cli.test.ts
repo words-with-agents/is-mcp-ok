@@ -568,9 +568,12 @@ describe("is-mcp-ok check-result", () => {
     expect(result).toEqual({ status: 0, stdout: `${pkg.version}\n`, stderr: "" });
   });
 
-  it("is listed in both helps", async () => {
+  it("is listed in the helps", async () => {
     expect((await run("--help")).stdout).toContain("is-mcp-ok check-result --tool <name>");
     expect((await run("check-result", "--help")).stdout).toContain("--tools <file>");
+    expect((await run("--help")).stdout).toContain("is-mcp-ok mcp ");
+    expect((await run("mcp", "--help")).stdout).toContain("is_mcp_ok_check_result");
+    expect((await run("mcp", "--stdio")).status).toBe(2);
   });
 });
 

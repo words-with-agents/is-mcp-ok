@@ -6,7 +6,7 @@ Checks an MCP server's `tools/list` against what each MCP client does with it. C
 
 On the web: paste a public server's URL into [ismcpok.dev](https://ismcpok.dev).
 
-From a terminal, with Node.js 22.12 or later:
+From a terminal, with Node.js 26 or later:
 
 ```sh
 npx is-mcp-ok https://mcp.example.com/mcp           # read a running server
@@ -15,6 +15,12 @@ npx is-mcp-ok https://mcp.example.com/mcp --login   # sign in with OAuth first
 ```
 
 It exits `1` on an error diagnostic, so it can fail CI; `--max-warnings 0` fails on warnings too.
+
+From your agent, as an MCP server over stdio with two tools, one that checks a server and one that checks a `tools/call` result:
+
+```sh
+claude mcp add is-mcp-ok -- npx -y is-mcp-ok mcp
+```
 
 In code, the same checks run in Node, the browser and a Cloudflare Worker:
 

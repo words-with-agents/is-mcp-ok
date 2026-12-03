@@ -8,6 +8,7 @@ import {
   MCP_CLIENT_LABELS,
   normalizeToolList,
   normalizeToolResult,
+  type McpAnswer,
   type McpAnswerContext,
   type McpClient,
 } from "../index.ts";
@@ -102,12 +103,21 @@ export async function run(argv: string[]): Promise<void> {
     process.stdout.write(`${JSON.stringify(answer, null, 2)}\n`);
     return;
   }
+  process.stdout.write(renderResultText(answer, context, values.tools));
+}
+
+/** `check-result`'s text: the answer's tokens, causes, advice and findings, never a value from it. */
+export function renderResultText(
+  answer: McpAnswer,
+  context: McpAnswerContext,
+  toolsSource = "the tools list",
+): string {
   const lines = [
-    `is-mcp-ok@${pkg.version}: answer of ${name}${context.tools ? "" : ", checked without the tools list"}`,
+    `is-mcp-ok@${pkg.version}: answer of ${answer.tool}${context.tools ? "" : ", checked without the tools list"}`,
   ];
-  if (context.tools && !context.tool) lines.push(`${name} is not in ${values.tools}.`);
+  if (context.tools && !context.tool) lines.push(`${answer.tool} is not in ${toolsSource}.`);
   lines.push(...renderAnswer(answer, "", false));
   if (!answer.causes.length && !answer.advice.length && !answer.clientFindings.length)
     lines.push("Nothing to remove and no advice.");
-  process.stdout.write(`${lines.join("\n")}\n`);
+  return `${lines.join("\n")}\n`;
 }

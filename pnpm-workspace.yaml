@@ -5,6 +5,9 @@ packages:
 catalogMode: prefer
 
 catalog:
+  "@agntn/tools": 0.4.1
+  "@modelcontextprotocol/client": ^2.4.0
+  "@modelcontextprotocol/server": ^2.4.0
   "@types/node": ^26.6.6
   "@ui-sdk/core": 0.1.0-beta.17
   "@ui-sdk/vue": 0.1.0-beta.17

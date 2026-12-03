@@ -138,6 +138,27 @@ npx is-mcp-ok check-result --tool search_orders --tools tools.json < result.json
 
 After you [sign in](#on-ismcpokdev) to a server, choose **Preview sample calls** to review tool names and generated arguments without calling any tools. Read-only is the server's claim, not a guarantee. Select only calls you trust, then choose **Call selected tools**. The tab checks that the exact approved arguments still match the calling session's schema and skips schemas it cannot sample safely. It names skipped tools and explains why. The answers are checked in the tab and never reach ismcpok.dev. Without sign-in, ismcpok.dev reads only `tools/list` and never calls a tool.
 
+## As an MCP server
+
+`is-mcp-ok mcp` serves both checks as tools over stdio, so your agent can check a server or an answer without a terminal. Add it to your client as a stdio server:
+
+```sh
+claude mcp add is-mcp-ok -- npx -y is-mcp-ok mcp
+```
+
+```json [mcp.json]
+{ "mcpServers": { "is-mcp-ok": { "command": "npx", "args": ["-y", "is-mcp-ok", "mcp"] } } }
+```
+
+| Tool                     | Checks what                         | Input                                                                                                                                                          |
+| ------------------------ | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `is_mcp_ok_check_server` | What `is-mcp-ok <url \| file>` does | `target`, a server's URL or the path of a saved `tools/list` or session; `headers`, each `"Name: value"`; `clients`; `copilotStudioStandard`; `format`         |
+| `is_mcp_ok_check_result` | What `is-mcp-ok check-result` does  | `tool`, the tool that answered; `result`, its `tools/call` result as JSON text; `tools`, the server's `tools/list` as JSON text, optional; `clients`; `format` |
+
+Each tool answers with the text the CLI prints, or with `format: "json"` the JSON that `--json` prints. When the server can't be read, the file isn't a `tools/list`, or the result isn't JSON, the tool answers with `isError` and the reason, the cases where the CLI exits `2` or `3`. A diagnostic doesn't make it an error: the text's second line counts the errors and warnings. A misspelled argument is refused, not dropped.
+
+The answer names only the server's origin and never holds a header's value. A file path is read on the machine the server runs on. There is no `--login` or `--call`: pass a token in `headers`, and make [sample calls](#sample-calls) with the CLI. The tools are defined with [`@agntn/tools`](https://github.com/agntn/tools), and the server speaks both the 2025-11-25 and the 2026-07-28 revisions of MCP. It needs Node.js 26 or later.
+
 ## Diagnostic Codes
 
 Severity reflects how serious and certain the reported problem is, not just what a client does. Tool exclusion or request failure can be a `warn` rather than an `error` when the failure is inferred. Use `--max-warnings 0` if you want either severity to fail CI.
