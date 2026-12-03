@@ -8,9 +8,12 @@ import { esc } from "./ui";
 export type McpSeverity = "error" | "warn" | "info";
 export type McpStatus = "ok" | McpSeverity;
 
+export type McpEffect = "excluded" | "truncated" | "rewritten" | "stripped" | "review" | "context";
+
 export interface McpCheckFinding {
   client: string;
   severity: McpSeverity;
+  effect: McpEffect;
   message: string;
   source?: { url?: string };
 }
@@ -178,6 +181,58 @@ export function clientStatus(r: McpCheck): Record<string, McpStatus> {
     for (const [id, cell] of Object.entries(row))
       if (RANK[cell.status] > RANK[out[id] ?? "ok"]) out[id] = cell.status;
   return out;
+}
+
+// A finding's effect in one or two words, short enough for a grid cell.
+const EFFECTS: Record<McpEffect, string> = {
+  excluded: "left out",
+  truncated: "cut",
+  rewritten: "rewritten",
+  stripped: "stripped",
+  review: "flagged",
+  context: "limited",
+};
+export const effectLabel = (effect: McpEffect) => EFFECTS[effect];
+
+export interface McpGridFinding extends McpCheckFinding {
+  code: string;
+  anchor: string;
+}
+
+export interface McpGridRow {
+  /** Absent for the server as a whole: its instructions or its tool count. */
+  tool?: string;
+  /** Per client with a problem, its findings on this tool, worst first; a client that keeps the tool has none. */
+  cells: Record<string, McpGridFinding[]>;
+  worst: McpStatus;
+}
+
+/**
+  The report as a grid: a row per tool that some client with a problem (warn or error) does something to, worst first,
+  the server's own row on top; a column per such client. `fine` are the other clients, `kept` the tools no row names.
+*/
+export function mcpGrid(r: McpCheck) {
+  const st = clientStatus(r);
+  const hit = r.clients.filter((c) => RANK[st[c.id] ?? "ok"] >= RANK.warn);
+  const fine = r.clients.filter((c) => !hit.includes(c));
+  const rows = new Map<string | undefined, McpGridRow>();
+  for (const d of r.diagnostics)
+    for (const f of d.findings) {
+      if (!hit.some((c) => c.id === f.client)) continue;
+      let row = rows.get(d.tool);
+      if (!row) rows.set(d.tool, (row = { tool: d.tool, cells: {}, worst: "ok" }));
+      (row.cells[f.client] ??= []).push({ ...f, code: d.code, anchor: mcpAnchor(d) });
+      if (RANK[f.severity] > RANK[row.worst]) row.worst = f.severity;
+    }
+  for (const row of rows.values())
+    for (const cell of Object.values(row.cells))
+      cell.sort((a, b) => RANK[b.severity] - RANK[a.severity]);
+  const sorted = [...rows.values()].sort(
+    (a, b) =>
+      Number(a.tool !== undefined) - Number(b.tool !== undefined) || RANK[b.worst] - RANK[a.worst],
+  );
+  const kept = r.toolCount - sorted.filter((row) => row.tool !== undefined).length;
+  return { clients: hit, fine, rows: sorted, kept };
 }
 
 export interface McpProblem {
