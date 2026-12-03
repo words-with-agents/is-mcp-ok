@@ -28,6 +28,8 @@ export default defineNuxtConfig({
     site: { name: "is-mcp-ok", url: "https://ismcpok.dev" },
     // The app's own page, next to every docs page.
     sitemap: ["/"],
+    // At the foot of the docs sidebar, next to GitHub and the theme button.
+    socials: [{ label: "@_onmax on X", to: "https://x.com/_onmax", icon: "i-simple-icons-x" }],
   },
   css: ["~/assets/css/main.css"],
   // Geist and Geist Mono, the variable fonts the page is drawn in, for every page and the docs' OG images. Left to its
