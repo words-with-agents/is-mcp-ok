@@ -28,7 +28,6 @@
   },
   "scripts": {
     "build": "tsdown",
-    "generate": "node scripts/generate.ts",
     "lint": "vp lint",
     "fmt": "vp fmt",
     "typecheck": "tsrs --noEmit",
