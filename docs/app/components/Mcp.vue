@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useEventListener, usePreferredReducedMotion } from "@vueuse/core";
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import Cmd from "./Cmd.vue";
 import CopyIcon from "./CopyIcon.vue";
 import McpAdvice from "./McpAdvice.vue";
@@ -108,20 +108,22 @@ const cardIds = computed(() => {
   return ids;
 });
 const motion = usePreferredReducedMotion();
-async function aim() {
+const reportMain = useTemplateRef<HTMLElement>("reportMain");
+async function aim(focus = false) {
   target.value = r.value ? mcpTarget(problems.value, anchorOf(location.hash)) : undefined;
   if (!target.value) return;
   await nextTick();
   const el =
-    document.querySelector(".mc-prob[data-on] li[data-on]") ??
-    document.querySelector(".mc-prob[data-on]");
+    reportMain.value?.querySelector<HTMLElement>(".mc-prob[data-on] li[data-on]") ??
+    reportMain.value?.querySelector<HTMLElement>(".mc-prob[data-on]");
+  if (focus) el?.focus({ preventScroll: true });
   el?.scrollIntoView({
     block: "center",
     behavior: motion.value === "reduce" ? "auto" : "smooth",
   });
 }
-watch(r, aim, { flush: "post" });
-useEventListener("hashchange", aim);
+watch(r, () => aim(), { flush: "post" });
+useEventListener("hashchange", () => aim());
 onMounted(() => {
   if (r.value) void aim();
 });
@@ -134,7 +136,7 @@ function link(anchor: string) {
 /** Shows the problem an anchor names, as a shared link would, without copying anything. */
 function go(anchor: string) {
   history.replaceState(history.state, "", mcpHash(anchor));
-  void aim();
+  void aim(true);
 }
 
 const failed = computed(() => (props.pending ? undefined : props.error));
@@ -229,7 +231,7 @@ const ask = computed(() =>
               </p>
             </details>
           </aside>
-          <div class="mc-main">
+          <div ref="reportMain" class="mc-main">
             <McpGrid v-if="grid" :grid="grid" @go="go" />
             <ol v-if="real.length" class="mc-probs">
               <McpProblem

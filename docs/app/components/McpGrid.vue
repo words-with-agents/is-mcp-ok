@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
 import McpClientMark from "./McpClientMark.vue";
 import { type McpGridRow, andList, effectLabel, mcpGrid, mcpHash, mcpMd, plural } from "../lib/mcp";
 import { esc, hideTip, tipUnder } from "../lib/ui";
@@ -20,6 +20,12 @@ const open = ref(false);
 const shown = computed(() =>
   open.value || props.grid.rows.length <= FOLD ? props.grid.rows : props.grid.rows.slice(0, FIRST),
 );
+const table = useTemplateRef<HTMLTableElement>("table");
+async function showAll() {
+  open.value = true;
+  await nextTick();
+  table.value?.querySelector(`tbody > tr:nth-child(${FIRST + 1}) button`)?.focus();
+}
 const label = (id: string) => props.grid.clients.find((c) => c.id === id)?.label ?? id;
 const name = (row: McpGridRow) => row.tool ?? "server";
 
@@ -44,18 +50,18 @@ const isPicked = (row: McpGridRow, client: string) =>
   picked.value?.row === row && picked.value.client === client;
 
 const fineText = computed(() => `Fine in ${andList(props.grid.fine.map((c) => c.label))}.`);
-const keptText = computed(() =>
-  props.grid.rows.every((row) => row.tool === undefined)
-    ? "Every tool works in these clients."
-    : `${props.grid.kept === 1 ? "1 other tool works" : `${plural(props.grid.kept, "other tool")} work`} in these clients.`,
-);
+const unlistedText = computed(() => {
+  const { rows, unlisted } = props.grid;
+  const noun = rows.some((row) => row.tool !== undefined) ? "other tool" : "tool";
+  return `${plural(unlisted, noun)} ${unlisted === 1 ? "has" : "have"} no tool-specific findings in these clients.`;
+});
 </script>
 
 <template>
   <section class="mc-grid" aria-label="What each client does to each tool">
     <template v-if="grid.rows.length">
       <div class="mc-gw">
-        <table class="mc-gt">
+        <table ref="table" class="mc-gt">
           <thead>
             <tr>
               <th scope="col"><span class="sr">Tool</span></th>
@@ -85,19 +91,15 @@ const keptText = computed(() =>
                   {{ effectLabel(row.cells[c.id]![0]!.effect) }}
                 </button>
                 <template v-else
-                  ><span aria-hidden="true">·</span><span class="sr">kept</span></template
+                  ><span aria-hidden="true">·</span
+                  ><span class="sr">No finding for this row</span></template
                 >
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <button
-        v-if="shown.length < grid.rows.length"
-        type="button"
-        class="mc-link"
-        @click="open = true"
-      >
+      <button v-if="shown.length < grid.rows.length" type="button" class="mc-link" @click="showAll">
         {{ plural(grid.rows.length - FIRST, "more tool") }}
       </button>
       <div v-if="picked" class="mc-gd">
@@ -113,7 +115,7 @@ const keptText = computed(() =>
           </li>
         </ul>
       </div>
-      <p v-if="grid.kept" class="mc-small">{{ keptText }}</p>
+      <p v-if="grid.unlisted" class="mc-small">{{ unlistedText }}</p>
     </template>
     <div v-if="grid.fine.length" class="mc-fine">
       <ul data-slot="vh-avatar-group" :aria-label="fineText">

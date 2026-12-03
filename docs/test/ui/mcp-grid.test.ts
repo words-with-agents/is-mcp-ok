@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
-import { createApp, h, nextTick } from "vue";
-import { describe, expect, it } from "vite-plus/test";
+import { mcpReport } from "is-mcp-ok";
+import { createApp, h, nextTick, type VNode } from "vue";
+import { afterEach, describe, expect, it } from "vite-plus/test";
+import Mcp from "../../app/components/Mcp.vue";
 import McpGrid from "../../app/components/McpGrid.vue";
 import { type McpCheck, type McpCheckDiagnostic, mcpGrid } from "../../app/lib/mcp";
 
@@ -58,11 +60,26 @@ const check: McpCheck = {
   },
 };
 
-function mount(onGo: (anchor: string) => void = () => {}) {
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup();
+  history.replaceState(null, "", "/");
+});
+
+function mountReport(render: () => VNode) {
   const root = document.createElement("div");
   document.body.append(root);
-  createApp({ render: () => h(McpGrid, { grid: mcpGrid(check), onGo }) }).mount(root);
+  const app = createApp({ render });
+  app.mount(root);
+  cleanups.push(() => {
+    app.unmount();
+    root.remove();
+  });
   return root;
+}
+
+function mount(onGo: (anchor: string) => void = () => {}, result = check) {
+  return mountReport(() => h(McpGrid, { grid: mcpGrid(result), onGo }));
 }
 
 describe("the MCP check's grid", () => {
@@ -71,8 +88,8 @@ describe("the MCP check's grid", () => {
     expect(grid.clients.map((c) => c.id)).toEqual(["claude-code", "vscode"]);
     expect(grid.fine.map((c) => c.id)).toEqual(["codex"]);
     expect(grid.rows.map((r) => r.tool)).toEqual([undefined, "run_query", "summarize"]);
-    // get-page has a finding only in Codex, which has no column, so it counts as kept with search.
-    expect(grid.kept).toBe(2);
+    // get-page has a finding only in Codex, which has no column, so it counts as unlisted with search.
+    expect(grid.unlisted).toBe(2);
   });
 
   it("starts on the worst cell, and a picked cell says why with a link to its fix", async () => {
@@ -95,11 +112,67 @@ describe("the MCP check's grid", () => {
     expect(went).toEqual(["MCP0006-summarize"]);
   });
 
-  it("marks a cell a client keeps, and names the fine clients", () => {
+  it("marks a cell with no finding, and names the fine clients", () => {
     const root = mount();
     expect(root.querySelectorAll("tbody td:not([class]) button")).toHaveLength(0);
-    expect(root.querySelector("tbody")!.textContent).toContain("kept");
-    expect(root.textContent).toContain("2 other tools work in these clients.");
+    expect(root.querySelector("tbody")!.textContent).toContain("No finding for this row");
+    expect(root.textContent).toContain("2 other tools have no tool-specific findings");
     expect(root.textContent).toContain("Fine in Codex.");
+  });
+
+  it("does not claim the other tool works when Claude Code rejects the whole list", () => {
+    const report = mcpReport(
+      {
+        tools: [
+          { name: "browse", inputSchema: { anyOf: [{ type: "object" }] } },
+          { name: "search", inputSchema: { type: "object" } },
+        ],
+      },
+      { clients: ["claude-code"] },
+    );
+    const root = mount(undefined, report);
+    expect(root.textContent).toContain("none of them load");
+    expect(root.textContent).not.toContain("works in these clients");
+    expect(root.textContent).toContain("1 other tool has no tool-specific findings");
+  });
+
+  it("focuses the first newly revealed cell without changing the pick", async () => {
+    const result = {
+      ...check,
+      toolCount: 9,
+      diagnostics: Array.from({ length: 9 }, (_, i) =>
+        diag("MCP0005", `tool_${i}`, check.diagnostics[1]!.findings),
+      ),
+    };
+    const root = mount(undefined, result);
+    const more = root.querySelector<HTMLButtonElement>(".mc-grid > button")!;
+    expect(root.querySelectorAll("tbody tr")).toHaveLength(5);
+    more.focus();
+    more.click();
+    await nextTick();
+    expect(root.querySelectorAll("tbody tr")).toHaveLength(9);
+    expect(document.activeElement).toBe(
+      root.querySelector('[aria-label="left out: tool_5 in Claude Code"]'),
+    );
+    expect(root.querySelector('[aria-pressed="true"]')?.getAttribute("aria-label")).toBe(
+      "left out: tool_0 in Claude Code",
+    );
+  });
+
+  it.each(["run_query", undefined])("moves focus to the linked fix for %s", async (tool) => {
+    const result = {
+      ...check,
+      diagnostics: [diag("MCP0005", tool, check.diagnostics[1]!.findings)],
+    };
+    const root = mountReport(() => h(Mcp, { result }));
+    const link = root.querySelector<HTMLAnchorElement>(".mc-gd a")!;
+    link.focus();
+    link.click();
+    await nextTick();
+    await nextTick();
+    expect(location.hash).toBe(tool ? "#MCP0005-run_query" : "#MCP0005");
+    expect(document.activeElement).toBe(
+      root.querySelector(tool ? ".mc-prob li[data-on]" : ".mc-prob[data-on]"),
+    );
   });
 });
