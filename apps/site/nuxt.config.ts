@@ -14,6 +14,7 @@ export default defineNuxtConfig({
     name: "is-mcp-ok",
     host: "cloudflare",
     publicUrl: "https://ismcpok.dev",
+    console: true,
     health: true,
     comments: false,
     // server/databases/default.ts: the daily counts of checks and sign-ins.
@@ -64,6 +65,9 @@ export default defineNuxtConfig({
         },
       ],
     },
+  },
+  $development: {
+    vitehub: { console: { auth: false } },
   },
   routeRules: {
     // The check's URL is in the query (`/?url=`), and a sign-in comes back with its code there (`/?code=…`): neither
