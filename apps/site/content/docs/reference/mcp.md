@@ -1,82 +1,82 @@
 ---
 title: MCP servers
-description: What loadsheet mcp checks in an MCP server's tools/list and its answers, each Diagnostic Code and advice rule it reports, and its exit codes for CI.
+description: What is-mcp-ok checks in an MCP server's tools/list and its answers, each Diagnostic Code and advice rule it reports, and its exit codes for CI.
 navigation.order: 4
 ---
 
 A tool that passes the MCP specification can still lose something in a client. Claude Code leaves out a tool whose schema isn't valid draft 2020-12, VS Code omits one that isn't valid draft-07, Copilot Studio drops one with `$ref`, and Codex removes `minimum` and `maxLength` before the model sees the schema. None of this is an error on the server: `tools/list` answers normally, and the tool is missing or different only in that client.
 
-`loadsheet mcp` reads a server's `tools/list` and reports what each client does with it, and what the list costs in Claude tokens. Given the calls a client made, it also measures each answer and what in it the model could do without. [loadsheet.dev/mcp](/mcp) runs the same checks on a public server.
+`is-mcp-ok` reads a server's `tools/list` and reports what each client does with it, and what the list costs in Claude tokens. Given the calls a client made, it also measures each answer and what in it the model could do without. [ismcpok.dev](/) runs the same checks on a public server.
 
 ```sh
-npx loadsheet mcp <url | file> [options]
+npx is-mcp-ok <url | file> [options]
 ```
 
 ## Read a server
 
-Give it a Streamable HTTP endpoint. loadsheet sends the requests a client sends when it connects, `initialize` and then every page of `tools/list`:
+Give it a Streamable HTTP endpoint. is-mcp-ok sends the requests a client sends when it connects, `initialize` and then every page of `tools/list`:
 
 ```sh
-npx loadsheet mcp http://localhost:3000/mcp
+npx is-mcp-ok http://localhost:3000/mcp
 ```
 
 Or give it a `tools/list` saved as JSON: a tools array, `{ tools }`, `{ initialize, tools }`, or a JSON-RPC `tools/list` response. A file can also be a recorded session with `calls`; see [Check answers](#check-answers).
 
 ```sh
-npx loadsheet mcp tools.json
+npx is-mcp-ok tools.json
 ```
 
-Use the final endpoint URL: loadsheet does not follow redirects. The output names only the endpoint's origin, since a path or query can hold a token.
+Use the final endpoint URL: is-mcp-ok does not follow redirects. The output names only the endpoint's origin, since a path or query can hold a token.
 
 | Option                      | What it does                                                                                                                          |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `--header "Name: value"`    | Send this header with every request, such as `--header "Authorization: Bearer $TOKEN"`. Repeatable. loadsheet never prints its value. |
+| `--header "Name: value"`    | Send this header with every request, such as `--header "Authorization: Bearer $TOKEN"`. Repeatable. is-mcp-ok never prints its value. |
 | `--login`                   | Sign in through your browser when the server answers 401 with an OAuth challenge. See [Sign in](#sign-in).                            |
 | `--call <file>`             | After `tools/list`, call the read-only tools listed in the file and check their answers. See [Sample calls](#sample-calls).           |
 | `--client <id>`             | Check only this client. Repeatable.                                                                                                   |
 | `--copilot-studio-standard` | Treat findings documented for Copilot Studio's standard harness as applicable to that target.                                         |
 | `--max-warnings <n>`        | Also exit `1` when there are more than `<n>` warnings.                                                                                |
-| `--json`                    | Print the result as JSON, the same shape `POST /api/mcp` on loadsheet.dev answers.                                                    |
+| `--json`                    | Print the result as JSON, the same shape `POST /api/mcp` on ismcpok.dev answers.                                                      |
 | `-h`, `--help`              | Print the help.                                                                                                                       |
 
 The client ids are `claude-code`, `claude`, `claude-directory`, `chatgpt`, `codex`, `cursor`, `vscode`, `gemini-cli` and `copilot-studio`.
 
-Without a harness target, an integer `exclusiveMinimum` or `$ref` in Copilot Studio is a standard-harness warning, not a failure across Copilot Studio. To fail CI on either finding for the standard harness, use `--client copilot-studio --copilot-studio-standard` with a CLI version that lists the flag in `npx loadsheet mcp --help`.
+Without a harness target, an integer `exclusiveMinimum` or `$ref` in Copilot Studio is a standard-harness warning, not a failure across Copilot Studio. To fail CI on either finding for the standard harness, use `--client copilot-studio --copilot-studio-standard` with a CLI version that lists the flag in `npx is-mcp-ok --help`.
 
 The text output prints each error and warning with its message, its fix and a link to its code below. Info findings, such as client rewrites or confirmation prompts, get one line each. Then come the [budget, the advice and the answers](#budget-advice-and-answers). `--json` includes the full findings, their backing client findings with source and evidence metadata, a client-by-tool matrix, and the `budget`, `advice` and `answers` sections.
 
 ## Sign in
 
-Some servers answer 401 until you sign in with OAuth. You can sign in from loadsheet.dev or from the CLI. loadsheet.dev keeps the token in the tab's memory until you leave or reload the page, and the CLI keeps it for that one run. loadsheet.dev never sees it.
+Some servers answer 401 until you sign in with OAuth. You can sign in from ismcpok.dev or from the CLI. ismcpok.dev keeps the token in the tab's memory until you leave or reload the page, and the CLI keeps it for that one run. ismcpok.dev never sees it.
 
-### On loadsheet.dev
+### On ismcpok.dev
 
-When a server answers 401, [loadsheet.dev/mcp](/mcp) looks for OAuth in the browser and shows a "Sign in to" button when it can sign in. If no OAuth metadata is found, you can pass a token to the CLI instead. Your browser runs the whole sign-in with the server and its authorization server, reads `tools/list` with the token, and checks it in the tab. The token stays in that tab's memory, never in storage, a cookie or the URL, so you can sample calls with it, and it is gone when you leave or reload the page. Neither the token nor the tool list goes to loadsheet.dev.
+When a server answers 401, [ismcpok.dev](/) looks for OAuth in the browser and shows a "Sign in to" button when it can sign in. If no OAuth metadata is found, you can pass a token to the CLI instead. Your browser runs the whole sign-in with the server and its authorization server, reads `tools/list` with the token, and checks it in the tab. The token stays in that tab's memory, never in storage, a cookie or the URL, so you can sample calls with it, and it is gone when you leave or reload the page. Neither the token nor the tool list goes to ismcpok.dev.
 
-After you sign in, the authorization server sends your browser back to `loadsheet.dev/mcp` with a one-time authorization code in the URL. The page takes it out of the address bar straight away. The code is useless without the PKCE verifier, which never leaves the tab.
+After you sign in, the authorization server sends your browser back to `ismcpok.dev` with a one-time authorization code in the URL. The page takes it out of the address bar straight away. The code is useless without the PKCE verifier, which never leaves the tab.
 
 This works only when the server lets a web page call it (CORS). When it doesn't, the page offers CLI sign-in or a command to use a token you already have.
 
 ### With the CLI
 
 ```sh
-npx loadsheet mcp https://mcp.example.com/mcp --login
+npx is-mcp-ok https://mcp.example.com/mcp --login
 ```
 
-loadsheet first reads the server without a token, and signs in only if it answers 401. It listens for the callback on `127.0.0.1` port 33418, or on any free port when that one is taken, prints the sign-in link, and opens it in your browser when it runs in a terminal. Set `BROWSER=none` to only print the link. The token is used for that one run: the read, and with `--call` the calls in the same session. It is never printed or written to disk. If you decline the sign-in, or don't finish it within 5 minutes, the command exits with `3`. `--login` can't be combined with a file or an `Authorization` header.
+is-mcp-ok first reads the server without a token, and signs in only if it answers 401. It listens for the callback on `127.0.0.1` port 33418, or on any free port when that one is taken, prints the sign-in link, and opens it in your browser when it runs in a terminal. Set `BROWSER=none` to only print the link. The token is used for that one run: the read, and with `--call` the calls in the same session. It is never printed or written to disk. If you decline the sign-in, or don't finish it within 5 minutes, the command exits with `3`. `--login` can't be combined with a file or an `Authorization` header.
 
 ### Client metadata
 
-Authorization servers that support client ID metadata documents read loadsheet's from these URLs:
+Authorization servers that support client ID metadata documents read is-mcp-ok's from these URLs:
 
-- `https://loadsheet.dev/oauth/web-client.json` for the page, which redirects to `https://loadsheet.dev/mcp`.
-- `https://loadsheet.dev/oauth/cli-client.json` for the CLI, which redirects to `http://127.0.0.1:33418/callback` or `http://127.0.0.1/callback`.
+- `https://ismcpok.dev/oauth/web-client.json` for the page, which redirects to `https://ismcpok.dev/`.
+- `https://ismcpok.dev/oauth/cli-client.json` for the CLI, which redirects to `http://127.0.0.1:33418/callback` or `http://127.0.0.1/callback`.
 
 Both clients require the authorization server to return a matching OAuth `iss` value before exchanging the code, including with dynamic registration. If the server doesn't send one, pass a token to the CLI with `--header "Authorization: Bearer $TOKEN"` instead. OAuth sign-in needs HTTPS for the MCP server, except for local loopback URLs.
 
 ## Check answers
 
-`tools/list` says what a server offers. What its answers cost the model shows only in the calls a client makes. loadsheet checks answers from a recorded session, from sample calls it makes itself, or one result at a time.
+`tools/list` says what a server offers. What its answers cost the model shows only in the calls a client makes. is-mcp-ok checks answers from a recorded session, from sample calls it makes itself, or one result at a time.
 
 ### A recorded session
 
@@ -103,17 +103,17 @@ A session is a `tools/list` file with the calls a client made:
 `initialize` and `arguments` are optional. Each `result` is a `tools/call` result, or the JSON-RPC response that carries it, kept exactly as it came back: reformatted text changes what the checks measure.
 
 ```sh
-npx loadsheet mcp mcp-session.json
+npx is-mcp-ok mcp-session.json
 ```
 
-Your coding agent is already connected to the server, so it can record the session with its own client. Paste it the prompt in [`docs/mcp-session-prompt.md`](https://github.com/words-with-agents/loadsheet/blob/main/docs/mcp-session-prompt.md): it calls only tools marked read-only, runs the check, and walks you through the fixes.
+Your coding agent is already connected to the server, so it can record the session with its own client. Paste it the prompt in [`docs/mcp-session-prompt.md`](https://github.com/words-with-agents/is-mcp-ok/blob/main/docs/mcp-session-prompt.md): it calls only tools marked read-only, runs the check, and walks you through the fixes.
 
 ### Sample calls
 
 With a URL, `--call` makes the calls itself after `tools/list`, in the same MCP session, and checks each answer in memory. It saves nothing.
 
 ```sh
-npx loadsheet mcp https://mcp.example.com/mcp --call samples.json
+npx is-mcp-ok https://mcp.example.com/mcp --call samples.json
 ```
 
 ```json [samples.json]
@@ -124,19 +124,19 @@ It calls only tools listed with `annotations.readOnlyHint: true`. Every other en
 
 ### One result
 
-`loadsheet mcp check-result` checks one `tools/call` result read from stdin, such as an answer your agent just got:
+`is-mcp-ok check-result` checks one `tools/call` result read from stdin, such as an answer your agent just got:
 
 ```sh
-npx loadsheet mcp check-result --tool search_orders --tools tools.json < result.json
+npx is-mcp-ok check-result --tool search_orders --tools tools.json < result.json
 ```
 
-`--tool` names the tool that answered. `--tools` takes the server's `tools/list` as JSON, in any form `loadsheet mcp <file>` reads. Without it, the checks that need the list are skipped: the [`uuid`](#uuid) cause, the tool's own result limits, and other tool names as a next step in an error. `--client` and `--json` work as in `loadsheet mcp`; `--json` prints one entry of `answers`. It exits `1` when a client check warns on the result, `0` when none does, and `2` on invalid usage or input. Causes and advice never fail it.
+`--tool` names the tool that answered. `--tools` takes the server's `tools/list` as JSON, in any form `is-mcp-ok <file>` reads. Without it, the checks that need the list are skipped: the [`uuid`](#uuid) cause, the tool's own result limits, and other tool names as a next step in an error. `--client` and `--json` work as in `is-mcp-ok`; `--json` prints one entry of `answers`. It exits `1` when a client check warns on the result, `0` when none does, and `2` on invalid usage or input. Causes and advice never fail it.
 
-### Answers on loadsheet.dev
+### Answers on ismcpok.dev
 
-[loadsheet.dev/mcp](/mcp) checks a pasted `tools/list` or session in your browser tab. The paste never reaches loadsheet.dev, and `POST /api/mcp` rejects a body with `calls`.
+[ismcpok.dev](/) checks a pasted `tools/list` or session in your browser tab. The paste never reaches ismcpok.dev, and `POST /api/mcp` rejects a body with `calls`.
 
-After you [sign in](#on-loadsheetdev) to a server, choose **Preview sample calls** to review tool names and generated arguments without calling any tools. Read-only is the server's claim, not a guarantee. Select only calls you trust, then choose **Call selected tools**. The tab checks that the exact approved arguments still match the calling session's schema and skips schemas it cannot sample safely. It names skipped tools and explains why. The answers are checked in the tab and never reach loadsheet.dev. Without sign-in, loadsheet.dev reads only `tools/list` and never calls a tool.
+After you [sign in](#on-ismcpokdev) to a server, choose **Preview sample calls** to review tool names and generated arguments without calling any tools. Read-only is the server's claim, not a guarantee. Select only calls you trust, then choose **Call selected tools**. The tab checks that the exact approved arguments still match the calling session's schema and skips schemas it cannot sample safely. It names skipped tools and explains why. The answers are checked in the tab and never reach ismcpok.dev. Without sign-in, ismcpok.dev reads only `tools/list` and never calls a tool.
 
 ## Diagnostic Codes
 
@@ -178,11 +178,11 @@ Severity reflects how serious and certain the reported problem is, not just what
 
 **Annotations aren't valid.** The tool's `annotations` are not an object, set `title` to something other than a string, set `readOnlyHint`, `destructiveHint`, `idempotentHint` or `openWorldHint` to something other than a boolean, or hold a serialized Zod schema (`_def`, `~standard`, `_zod`). The MCP TypeScript SDK's client rejects the whole `tools/list` response in the first two cases, which loses every tool on that page. A serialized schema is usually one passed where `server.tool()` expects annotations, and the tool then ships with an empty input schema. When MCP0010 reports a tool, MCP0001 and MCP0002 don't report its missing title and hints too.
 
-MCP0004, indented JSON in tool output, needs the server's source, so `loadsheet mcp` doesn't report it as a code. In a recorded answer, the indentation seen on the wire is the [`indent`](#indent) cause.
+MCP0004, indented JSON in tool output, needs the server's source, so `is-mcp-ok` doesn't report it as a code. In a recorded answer, the indentation seen on the wire is the [`indent`](#indent) cause.
 
 ## Budget, advice and answers
 
-After the diagnostics, a report has three sections of loadsheet's own: `budget`, `advice` and `answers`. Every rule in them is `info`, and none of them changes the exit code. The one exception is each answer's `clientFindings`: a client check at `warn` fails the run, as [exit codes](#exit-codes) explain.
+After the diagnostics, a report has three sections of is-mcp-ok's own: `budget`, `advice` and `answers`. Every rule in them is `info`, and none of them changes the exit code. The one exception is each answer's `clientFindings`: a client check at `warn` fails the run, as [exit codes](#exit-codes) explain.
 
 ### Budget
 
@@ -244,7 +244,7 @@ The `budget`, `advice` and `answers` sections hold counts, rule ids, JSON pointe
 | `0`  | No `error` diagnostics, no client check warns on an answer, and the warning count is within any `--max-warnings` limit.                                            |
 | `1`  | At least one `error` diagnostic, a client check at `warn` or `error` on an answer, or more warnings than `--max-warnings` allows.                                  |
 | `2`  | A bad flag, a file that can't be read, or a file that isn't a `tools/list` or a session.                                                                           |
-| `3`  | loadsheet can't read the server: the connection fails, it answers 401, or it returns an error. A `--login` sign-in declined or not finished in time exits `3` too. |
+| `3`  | is-mcp-ok can't read the server: the connection fails, it answers 401, or it returns an error. A `--login` sign-in declined or not finished in time exits `3` too. |
 
 `info` never affects the exit code, and neither do the budget, the advice or an answer's causes. A sample call that fails or isn't made doesn't either. Without `--max-warnings`, diagnostic warnings alone don't fail a run.
 
@@ -260,28 +260,28 @@ Start the server in the background, wait until it answers, then check it:
   run: |
     nohup pnpm dev --port 3000 > dev.log 2>&1 &
     for i in $(seq 1 60); do curl -sf -o /dev/null http://localhost:3000/ && break; sleep 1; done
-    npx loadsheet mcp http://localhost:3000/mcp --max-warnings 0
+    npx is-mcp-ok http://localhost:3000/mcp --max-warnings 0
 ```
 
 To check a deployed server, pass its token from a secret:
 
 ```yaml [.github/workflows/checks.yml]
 - name: Check the staging MCP server
-  run: npx loadsheet mcp https://staging.example.com/mcp --header "Authorization: Bearer $MCP_TOKEN" --max-warnings 0
+  run: npx is-mcp-ok https://staging.example.com/mcp --header "Authorization: Bearer $MCP_TOKEN" --max-warnings 0
   env:
     MCP_TOKEN: ${{ secrets.MCP_TOKEN }}
 ```
 
 ## Check tools in your own tests
 
-The checks come from `@loadsheet/mcp`, so an end-to-end test can run them on what the server returns, including each `tools/call` result, which `loadsheet mcp` never calls. `checkMcpToolList` returns the diagnostics above. `checkMcpClientLimits` and `checkMcpToolResult` return the client findings, each with the client, the rule, a message, a fix and its source:
+The checks come from `is-mcp-ok`, so an end-to-end test can run them on what the server returns, including each `tools/call` result, which `is-mcp-ok` never calls. `checkMcpToolList` returns the diagnostics above. `checkMcpClientLimits` and `checkMcpToolResult` return the client findings, each with the client, the rule, a message, a fix and its source:
 
 Call each page's tools before listing the next page: `listTools` replaces the SDK's cached `outputSchema` validators. Keep the full list for checks that depend on the total tool count.
 
 ```ts [tests/e2e/mcp.spec.ts]
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { checkMcpClientLimits, checkMcpToolResult, formatMcpFindings } from "@loadsheet/mcp";
+import { checkMcpClientLimits, checkMcpToolResult, formatMcpFindings } from "is-mcp-ok";
 import { expect, test } from "vitest";
 import { sampleArguments } from "./mcp-arguments";
 
@@ -319,7 +319,7 @@ warn codex/structured-content-replaces-text search_orders at /structuredContent
 
 Fail a test on `warn`, not only on `error`. No check of an answer is an `error`, because the client still gets the answer, so a test that fails only on errors checks no answer at all. Pass `{ severity: "info" }` to print info too. `formatMcpFindings` also takes what `checkMcpToolList` returns, one `checkMcpAnswer`, or a whole `mcpReport`, where it names each answer's tool and call.
 
-Pass `clients: ["claude-code", "vscode"]` to check only the clients you support, and `codes` to `checkMcpToolList` to report only some codes. `mcpReport` returns what `loadsheet mcp --json` prints, without `source` and `endpoint`. `checkMcpAnswer({ name, arguments, result }, { tool, tools })` returns one entry of its `answers`, so a test can check each answer's causes and advice too.
+Pass `clients: ["claude-code", "vscode"]` to check only the clients you support, and `codes` to `checkMcpToolList` to report only some codes. `mcpReport` returns what `is-mcp-ok --json` prints, without `source` and `endpoint`. `checkMcpAnswer({ name, arguments, result }, { tool, tools })` returns one entry of its `answers`, so a test can check each answer's causes and advice too.
 
 ## What each client is checked for
 
@@ -368,13 +368,13 @@ The table lists rules tested in real clients. A finding in `--json` has `evidenc
 
 ## Fixtures
 
-Every client rule has a public MCP server on loadsheet.dev that carries that one problem, so you can see what a client really does with it:
+Every client rule has a public MCP server on ismcpok.dev that carries that one problem, so you can see what a client really does with it:
 
 ```txt
-https://loadsheet.dev/api/fixtures/mcp/<client>/<rule>
+https://ismcpok.dev/api/fixtures/mcp/<client>/<rule>
 ```
 
-`<client>/<rule>` is the rule id from `--json`, such as `vscode/tool-count` or `claude-code/error-result-truncated`. `https://loadsheet.dev/api/fixtures/mcp/control` serves only the clean tool, for a baseline. `https://loadsheet.dev/api/fixtures/mcp/answers` serves a demo shop for the answer checks: the read-only `search_orders` answers pretty-printed JSON with nulls, a constant column and UUIDs no tool takes back, and `cancel_order` isn't read-only.
+`<client>/<rule>` is the rule id from `--json`, such as `vscode/tool-count` or `claude-code/error-result-truncated`. `https://ismcpok.dev/api/fixtures/mcp/control` serves only the clean tool, for a baseline. `https://ismcpok.dev/api/fixtures/mcp/answers` serves a demo shop for the answer checks: the read-only `search_orders` answers pretty-printed JSON with nulls, a constant column and UUIDs no tool takes back, and `cancel_order` isn't read-only.
 
 Each fixture serves `probe_control`, a clean tool with one required integer `x`, and a probe tool with the problem, usually `probe_<rule>`. A rule about names puts the problem in the probe's name instead, and a rule about the whole server, such as tool count or instructions, puts it in the server. Calling any tool echoes `{ tool, arguments }`: the wire name and arguments that reached the server, not what the model saw. On a rule about results, calling the probe returns the problem result, which ends in `LOADSHEET_SENTINEL_END`. Results probing head-and-tail truncation also carry `LOADSHEET_SENTINEL_MIDDLE` halfway.
 
@@ -388,4 +388,4 @@ To test a client:
    - Renamed tool or rewritten schema: the echo can't show these, since a client can rename a tool for the model and still send the original name. Look at the tool name and schema the client shows: its debug output, its tool list, or ask the agent to quote the tool's name and schema exactly as it was given.
    - Cut result: check that both `LOADSHEET_SENTINEL_MIDDLE` and `LOADSHEET_SENTINEL_END` arrived when both were sent. A client that keeps the head and the tail keeps the end marker and drops the middle one.
 
-The fixture handler writes no logs, counters or storage. loadsheet.dev's hosting keeps its standard request logs (method, URL, status), as for any other request to the site.
+The fixture handler writes no logs, counters or storage. ismcpok.dev's hosting keeps its standard request logs (method, URL, status), as for any other request to the site.

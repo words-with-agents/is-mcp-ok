@@ -3,7 +3,13 @@ import viteHubNuxt from "vite-hub/nuxt";
 
 export default defineNuxtConfig({
   compatibilityDate: "2026-11-01",
-  modules: ["@nuxt/ui", "@ui-sdk/vue/nuxt", "@vite-hub/kit/nuxt", viteHubNuxt],
+  modules: [
+    "@nuxt/ui",
+    "@ui-sdk/vue/nuxt",
+    "@vite-hub/kit/nuxt",
+    viteHubNuxt,
+    "vite-hub/docs/nuxt",
+  ],
   vitehub: {
     name: "is-mcp-ok",
     host: "cloudflare",
@@ -15,11 +21,18 @@ export default defineNuxtConfig({
     // /api/mcp takes a few checks a minute per address.
     rateLimit: true,
     // `vitehub deploy` requests these after an upload, with the health route.
-    deploy: { check: ["/"] },
+    deploy: { check: ["/", "/docs"] },
+  },
+  // content/docs, served at /docs: the CLI, the library and the reference of every Diagnostic Code the check links to.
+  docs: {
+    site: { name: "is-mcp-ok", url: "https://ismcpok.dev" },
+    comments: false,
+    // The app's own page, next to every docs page.
+    sitemap: ["/"],
   },
   css: ["~/assets/css/main.css"],
-  // Geist and Geist Mono, the variable fonts the page is drawn in. Left to its provider, @nuxt/fonts would serve
-  // static cuts from Google and strip the stylesheet's own.
+  // Geist and Geist Mono, the variable fonts the page is drawn in, for every page and the docs' OG images. Left to its
+  // provider, @nuxt/fonts would serve static cuts from Google and strip the stylesheet's own.
   fonts: {
     families: [
       { name: "Geist", src: "/fonts/geist.woff2", weight: "100 900", global: true },
@@ -46,7 +59,7 @@ export default defineNuxtConfig({
       style: [
         {
           id: "ui-sdk-layer-order",
-          textContent: "@layer properties, theme, base, ui-sdk, components, utilities;",
+          textContent: "@layer properties, theme, base, ui-sdk, comark, components, utilities;",
           tagPriority: "critical",
         },
       ],

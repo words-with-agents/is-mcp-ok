@@ -16,14 +16,12 @@ const mcpImports = {
 // Written by packages/is-mcp-ok/scripts/generate.ts.
 const generated = ["packages/is-mcp-ok/src/generated/**"];
 
-// TEMPORARY: code copied from loadsheet that is not ported yet (the site's server and its tests, and the
-// docs). Each folder leaves this list when its unit lands.
+// TEMPORARY: code copied from loadsheet that is not ported yet (the site's server and its tests). Each folder
+// leaves this list when its unit lands.
 const notPorted = [
   "apps/site/server/**",
-  "apps/site/content/**",
   "apps/site/test/mcp.test.ts",
   "apps/site/test/mcp-fixtures.test.ts",
-  "docs/**",
 ];
 
 // What `nuxt build` and `wrangler dev` write in apps/site.
@@ -44,6 +42,7 @@ export default defineConfig({
           input: [
             "packages/*/src/**",
             "apps/site/app/**",
+            "apps/site/content/**",
             "apps/site/server/**",
             "apps/site/public/**",
             "apps/site/nuxt.config.ts",
