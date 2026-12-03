@@ -16,7 +16,6 @@ export default defineNuxtConfig({
     publicUrl: "https://ismcpok.dev",
     console: true,
     health: true,
-    comments: false,
     // server/databases/default.ts: the daily counts of checks and sign-ins.
     database: true,
     // /api/mcp takes a few checks a minute per address.
@@ -27,7 +26,6 @@ export default defineNuxtConfig({
   // content/docs, served at /docs: the CLI, the library and the reference of every Diagnostic Code the check links to.
   docs: {
     site: { name: "is-mcp-ok", url: "https://ismcpok.dev" },
-    comments: false,
     // The app's own page, next to every docs page.
     sitemap: ["/"],
   },

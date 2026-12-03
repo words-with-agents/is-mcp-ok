@@ -1,4 +1,5 @@
 {
   "20261126131123_mcp_counters": "0000_mcp_counters.sql",
-  "20261203104128_cool_thunderbolt": "0001_cool_thunderbolt.sql"
+  "20261203104128_cool_thunderbolt": "0001_cool_thunderbolt.sql",
+  "20261203120327_cool_jane_foster": "0002_cool_jane_foster.sql"
 }

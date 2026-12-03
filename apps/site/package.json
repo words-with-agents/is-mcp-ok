@@ -16,6 +16,7 @@
     "@ui-sdk/core": "catalog:",
     "@ui-sdk/vue": "catalog:",
     "@vite-hub/cms": "0.6.1",
+    "@vite-hub/comments": "0.6.1",
     "@vite-hub/database": "0.6.1",
     "@vite-hub/docs": "0.6.1",
     "@vite-hub/kit": "catalog:",
