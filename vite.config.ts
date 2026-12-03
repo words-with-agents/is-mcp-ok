@@ -4,14 +4,17 @@ import { defineConfig } from "vite-plus";
 // The library runs in a Cloudflare Worker and the browser, where code can't be compiled at runtime: no Node
 // builtins, no Ajv, and no eval. Its Ajv validators are compiled ahead of time.
 const mcpMessage =
-  "@loadsheet/mcp runs in Workers and the browser: no Node builtins, Ajv or other loadsheet packages.";
+  "The is-mcp-ok library runs in Workers and the browser: no Node builtins, Ajv or other packages (the CLI in src/cli is exempt).";
 const mcpImports = {
-  paths: [...builtinModules, "loadsheet", "ajv"].map((name) => ({ name, message: mcpMessage })),
+  paths: [...builtinModules, "loadsheet", "ajv", "is-mcp-ok"].map((name) => ({
+    name,
+    message: mcpMessage,
+  })),
   patterns: [{ group: ["node:*", "@loadsheet/*", "loadsheet/*", "ajv/*"], message: mcpMessage }],
 };
 
-// Written by packages/mcp/scripts/generate.ts.
-const generated = ["packages/mcp/src/generated/**"];
+// Written by packages/is-mcp-ok/scripts/generate.ts.
+const generated = ["packages/is-mcp-ok/src/generated/**"];
 
 // TEMPORARY: code copied from loadsheet that is not ported yet (units 3 and 4). Each folder leaves this
 // list when its unit lands.
@@ -65,12 +68,17 @@ export default defineConfig({
     options: { typeAware: true, typeCheck: false },
     overrides: [
       {
-        files: ["packages/mcp/src/**"],
+        files: ["packages/is-mcp-ok/src/**"],
         rules: {
           "no-restricted-imports": ["error", mcpImports],
           "no-eval": "error",
           "no-new-func": "error",
         },
+      },
+      {
+        // The CLI runs in Node and may import builtins and Ajv.
+        files: ["packages/is-mcp-ok/src/cli/**"],
+        rules: { "no-restricted-imports": "off" },
       },
     ],
   },

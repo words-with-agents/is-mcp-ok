@@ -234,12 +234,12 @@ async function discover(metadata: Record<string, unknown> = {}): Promise<McpAuth
   return discoverMcpAuthorization(MCP, { fetch });
 }
 
-const begin = { redirectUri: "https://loadsheet.dev/mcp", clientName: "loadsheet" };
+const begin = { redirectUri: "https://ismcpok.dev/mcp", clientName: "loadsheet" };
 
 test("uses the client metadata URL when the server supports CIMD", async () => {
   const discovery = await discover({ client_id_metadata_document_supported: true });
   const { fetch, seen } = world();
-  const clientMetadataUrl = "https://loadsheet.dev/oauth/web-client.json";
+  const clientMetadataUrl = "https://ismcpok.dev/oauth/web-client.json";
   const { url, pending } = await beginMcpAuthorization(discovery, {
     ...begin,
     clientMetadataUrl,
@@ -251,7 +251,7 @@ test("uses the client metadata URL when the server supports CIMD", async () => {
 });
 
 test("registers dynamically otherwise", async () => {
-  const clientMetadataUrl = "https://loadsheet.dev/oauth/web-client.json";
+  const clientMetadataUrl = "https://ismcpok.dev/oauth/web-client.json";
   const cases = [
     // A metadata URL the server doesn't take, then a server that takes one but none given.
     { discovery: await discover(), clientMetadataUrl },
@@ -269,7 +269,7 @@ test("registers dynamically otherwise", async () => {
     expect(seen[0]).toMatchObject({ url: `${ISSUER}/register`, method: "POST" });
     expect(JSON.parse(seen[0]!.body!)).toEqual({
       client_name: "loadsheet",
-      redirect_uris: ["https://loadsheet.dev/mcp"],
+      redirect_uris: ["https://ismcpok.dev/mcp"],
       grant_types: ["authorization_code"],
       response_types: ["code"],
       token_endpoint_auth_method: "none",
@@ -297,7 +297,7 @@ test("says no-registration without CIMD or a registration endpoint", async () =>
     await refusal(
       beginMcpAuthorization(discovery, {
         ...begin,
-        clientMetadataUrl: "https://loadsheet.dev/oauth/web-client.json",
+        clientMetadataUrl: "https://ismcpok.dev/oauth/web-client.json",
       }),
     ),
   ).toMatchObject({ code: "no-registration" });
@@ -312,7 +312,7 @@ test("builds the authorization URL with PKCE S256, state, resource and scope", a
   expect(Object.fromEntries(authorize.searchParams)).toEqual({
     response_type: "code",
     client_id: "dcr-client",
-    redirect_uri: "https://loadsheet.dev/mcp",
+    redirect_uri: "https://ismcpok.dev/mcp",
     code_challenge: await sha256(pending.verifier),
     code_challenge_method: "S256",
     state: pending.state,
@@ -323,7 +323,7 @@ test("builds the authorization URL with PKCE S256, state, resource and scope", a
   expect(pending.state).toMatch(/^[\w-]{43}$/);
   expect(JSON.parse(JSON.stringify(pending))).toEqual(pending);
   expect(pending).toMatchObject({
-    redirectUri: "https://loadsheet.dev/mcp",
+    redirectUri: "https://ismcpok.dev/mcp",
     tokenEndpoint: `${ISSUER}/token`,
     issuer: ISSUER,
     resource: MCP,
@@ -367,7 +367,7 @@ test("exchanges the code with the verifier and resource", async () => {
   expect(Object.fromEntries(new URLSearchParams(seen[0]!.body))).toEqual({
     grant_type: "authorization_code",
     code: "auth-code",
-    redirect_uri: "https://loadsheet.dev/mcp",
+    redirect_uri: "https://ismcpok.dev/mcp",
     client_id: "dcr-client",
     code_verifier: pending.verifier,
     resource: MCP,
@@ -389,7 +389,7 @@ test("requires a matching iss for a shared redirect even when not advertised", a
   });
   const { pending } = await beginMcpAuthorization(discovery, {
     ...begin,
-    clientMetadataUrl: "https://loadsheet.dev/oauth/web-client.json",
+    clientMetadataUrl: "https://ismcpok.dev/oauth/web-client.json",
   });
   const net = world();
   expect(

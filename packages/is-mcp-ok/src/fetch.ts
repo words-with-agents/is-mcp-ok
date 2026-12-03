@@ -8,7 +8,7 @@ const PROTOCOL_VERSION = "2025-11-25";
 export interface FetchMcpToolListOptions {
   /** Extra request headers, such as `authorization`. */
   headers?: Record<string, string>;
-  /** The client the `initialize` request names. @default { name: "@loadsheet/mcp", version } */
+  /** The client the `initialize` request names. @default { name: "is-mcp-ok", version } */
   clientInfo?: { name: string; version: string; [field: string]: unknown };
   /** Aborts each request after this many milliseconds. @default 10_000 */
   timeout?: number;

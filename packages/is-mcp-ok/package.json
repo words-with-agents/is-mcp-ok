@@ -1,14 +1,14 @@
 {
-  "name": "@loadsheet/mcp",
-  "version": "0.1.7",
+  "name": "is-mcp-ok",
+  "version": "0.1.0",
   "description": "Checks an MCP server's tools/list against what each MCP client does with it; runs in Node, the browser and a Cloudflare Worker.",
-  "homepage": "https://loadsheet.dev",
+  "homepage": "https://ismcpok.dev",
   "license": "MIT",
   "author": "onmax",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/words-with-agents/loadsheet.git",
-    "directory": "packages/mcp"
+    "url": "git+https://github.com/words-with-agents/is-mcp-ok.git",
+    "directory": "packages/is-mcp-ok"
   },
   "files": [
     "dist"
@@ -26,7 +26,7 @@
   "scripts": {
     "build": "tsdown",
     "generate": "node scripts/generate.ts",
-    "prepack": "pnpm --filter @loadsheet/mcp build"
+    "prepack": "pnpm --filter is-mcp-ok build"
   },
   "devDependencies": {
     "ajv": "catalog:",

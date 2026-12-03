@@ -1,6 +1,6 @@
 // Writes src/generated/*.js, the meta-schema validators compiled ahead of time. Workers forbid
 // `new Function`, which Ajv compiles with at runtime. Run after updating ajv:
-// pnpm --filter @loadsheet/mcp generate
+// pnpm --filter is-mcp-ok generate
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { validatorModules } from "./validators.ts";

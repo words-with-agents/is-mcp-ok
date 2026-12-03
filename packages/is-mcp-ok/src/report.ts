@@ -69,7 +69,7 @@ const RANK: Record<McpCellStatus, number> = { ok: 0, info: 1, warn: 2, error: 3 
 
 /**
  * Checks a server's `tools/list`, and each recorded call's answer when the session has calls, and
- * lays the result out per client: what loadsheet.dev and `loadsheet mcp` print.
+ * lays the result out per client: what ismcpok.dev and `is-mcp-ok` print.
  */
 export function mcpReport(list: McpSession, options: McpReportOptions = {}): McpReport {
   const diagnostics = checkMcpToolList(list, {
@@ -163,7 +163,7 @@ export function checkMcpAnswer(
 
 /** Where a Diagnostic Code is documented. */
 export function mcpDocsUrl(code: string): string {
-  return `https://loadsheet.dev/docs/reference/mcp#${code.toLowerCase()}`;
+  return `https://ismcpok.dev/docs/reference/mcp#${code.toLowerCase()}`;
 }
 
 /** A diagnostic's client findings; MCP0003 and MCP0010 can have none, and then count against each client they name. */

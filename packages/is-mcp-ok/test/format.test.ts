@@ -52,7 +52,7 @@ describe("formatMcpFindings", () => {
     const all = formatMcpFindings(diagnostics, { severity: "info" });
     expect(all).toContain(`info ${info[0]!.code} search\n`);
     expect(all).toContain(
-      `  docs: https://loadsheet.dev/docs/reference/mcp#${info[0]!.code.toLowerCase()}`,
+      `  docs: https://ismcpok.dev/docs/reference/mcp#${info[0]!.code.toLowerCase()}`,
     );
     const severities = all
       .split("\n")

@@ -82,8 +82,8 @@ test("mcpReport combines the Directory warning and ChatGPT info in MCP0002", () 
   expect(report.matrix.tools[0]?.clients.chatgpt).toEqual({ status: "info", codes: ["MCP0002"] });
 });
 
-test("mcpDocsUrl points at the code's anchor on loadsheet.dev", () => {
-  expect(mcpDocsUrl("MCP0005")).toBe("https://loadsheet.dev/docs/reference/mcp#mcp0005");
+test("mcpDocsUrl points at the code's anchor on ismcpok.dev", () => {
+  expect(mcpDocsUrl("MCP0005")).toBe("https://ismcpok.dev/docs/reference/mcp#mcp0005");
 });
 
 const session = mcpSessionFixtures.orders;

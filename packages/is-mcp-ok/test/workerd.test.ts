@@ -27,7 +27,7 @@ let worker: Miniflare;
 
 beforeAll(async () => {
   if (!existsSync(`${root}/dist/index.mjs`))
-    throw new Error("Build @loadsheet/mcp first: pnpm --filter @loadsheet/mcp build");
+    throw new Error("Build is-mcp-ok first: pnpm --filter is-mcp-ok build");
   worker = new Miniflare(
     convertV4MiniflareOptions({
       modulesRoot: root,
@@ -113,9 +113,9 @@ test("workerd builds a PKCE S256 sign-in with Web Crypto", async () => {
     },
   };
   const begin = {
-    redirectUri: "https://loadsheet.dev/mcp",
+    redirectUri: "https://ismcpok.dev/mcp",
     clientName: "loadsheet",
-    clientMetadataUrl: "https://loadsheet.dev/oauth/web-client.json",
+    clientMetadataUrl: "https://ismcpok.dev/oauth/web-client.json",
   };
   const { url, pending } = (await inWorkerd({ discovery, begin })) as {
     url: string;

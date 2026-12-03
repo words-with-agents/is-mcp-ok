@@ -215,7 +215,7 @@ function toolsServer(
   });
 }
 
-test("names @loadsheet/mcp in initialize unless given another clientInfo", async () => {
+test("names is-mcp-ok in initialize unless given another clientInfo", async () => {
   const seen: unknown[] = [];
   const url = await serve((message, _request, response) => {
     if (message.method === "initialize") seen.push(message.params.clientInfo);
@@ -225,7 +225,7 @@ test("names @loadsheet/mcp in initialize unless given another clientInfo", async
   await fetchMcpToolList(url);
   await fetchMcpToolList(url, { clientInfo: { name: "checker", version: "1.0.0" } });
   expect(seen).toEqual([
-    { name: "@loadsheet/mcp", version: pkg.version },
+    { name: "is-mcp-ok", version: pkg.version },
     { name: "checker", version: "1.0.0" },
   ]);
 });
