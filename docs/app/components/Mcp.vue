@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { useEventListener, usePreferredReducedMotion } from "@vueuse/core";
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import Cmd from "./Cmd.vue";
 import CopyIcon from "./CopyIcon.vue";
 import McpAdvice from "./McpAdvice.vue";
 import McpAnswers from "./McpAnswers.vue";
 import McpBudget from "./McpBudget.vue";
-import McpClientMark from "./McpClientMark.vue";
+import McpGrid from "./McpGrid.vue";
 import McpProblem from "./McpProblem.vue";
 import McpSamples from "./McpSamples.vue";
 import SiteTop from "./SiteTop.vue";
@@ -18,13 +18,12 @@ import {
   type McpSamplePreview,
   type McpSignIn,
   anchorOf,
-  andList,
-  clientStatus,
   hostOf,
   localCommand,
   mcpAuthPrompt,
   mcpFailure,
   mcpFixPrompt,
+  mcpGrid,
   mcpHash,
   mcpProblems,
   mcpTarget,
@@ -33,7 +32,7 @@ import {
   plural,
   shortUrl,
 } from "../lib/mcp";
-import { copied, copy, esc, hideTip, tipUnder } from "../lib/ui";
+import { copied, copy } from "../lib/ui";
 
 /**
   Checks an MCP server against every client. The host runs the check: it gets `check` with the URL, then passes the
@@ -65,9 +64,6 @@ const emit = defineEmits<{
   cancelSample: [];
 }>();
 
-// What happens in a client that has a problem, beside its name.
-const SAYS: Record<string, string> = { warn: "problem", error: "breaks" };
-
 const TRY = ["https://mcp.deepwiki.com/mcp", "https://nuxt.com/mcp", "https://mcp.linear.app/mcp"];
 
 const draft = ref(props.url ?? "");
@@ -85,12 +81,7 @@ const r = computed(() => (props.pending ? undefined : props.result));
 const labels = computed(() =>
   Object.fromEntries(r.value?.clients.map((c) => [c.id, c.label]) ?? []),
 );
-const status = computed(() => (r.value ? clientStatus(r.value) : {}));
-// Clients with a problem get a row each; the rest, notes included, sit together as marks that name themselves on hover.
-const hit = computed(() => r.value?.clients.filter((c) => SAYS[status.value[c.id] ?? "ok"]) ?? []);
-const fine = computed(
-  () => r.value?.clients.filter((c) => !SAYS[status.value[c.id] ?? "ok"]) ?? [],
-);
+const grid = computed(() => (r.value ? mcpGrid(r.value) : undefined));
 const problems = computed(() => (r.value ? mcpProblems(r.value) : []));
 const real = computed(() => problems.value.filter((p) => p.severity !== "info"));
 const notes = computed(() => problems.value.filter((p) => p.severity === "info"));
@@ -117,20 +108,22 @@ const cardIds = computed(() => {
   return ids;
 });
 const motion = usePreferredReducedMotion();
-async function aim() {
+const reportMain = useTemplateRef<HTMLElement>("reportMain");
+async function aim(focus = false) {
   target.value = r.value ? mcpTarget(problems.value, anchorOf(location.hash)) : undefined;
   if (!target.value) return;
   await nextTick();
   const el =
-    document.querySelector(".mc-prob[data-on] li[data-on]") ??
-    document.querySelector(".mc-prob[data-on]");
+    reportMain.value?.querySelector<HTMLElement>(".mc-prob[data-on] li[data-on]") ??
+    reportMain.value?.querySelector<HTMLElement>(".mc-prob[data-on]");
+  if (focus) el?.focus({ preventScroll: true });
   el?.scrollIntoView({
     block: "center",
     behavior: motion.value === "reduce" ? "auto" : "smooth",
   });
 }
-watch(r, aim, { flush: "post" });
-useEventListener("hashchange", aim);
+watch(r, () => aim(), { flush: "post" });
+useEventListener("hashchange", () => aim());
 onMounted(() => {
   if (r.value) void aim();
 });
@@ -139,6 +132,11 @@ function link(anchor: string) {
   history.replaceState(history.state, "", mcpHash(anchor));
   target.value = mcpTarget(problems.value, anchor);
   copy(location.href, "Link copied", `link:${anchor}`);
+}
+/** Shows the problem an anchor names, as a shared link would, without copying anything. */
+function go(anchor: string) {
+  history.replaceState(history.state, "", mcpHash(anchor));
+  void aim(true);
 }
 
 const failed = computed(() => (props.pending ? undefined : props.error));
@@ -215,33 +213,6 @@ const ask = computed(() =>
             >
               <CopyIcon :done="copied.key === prompt" />Copy fix prompt
             </button>
-            <ul v-if="hit.length" class="mc-clients" aria-label="Clients with problems">
-              <li v-for="c in hit" :key="c.id" class="mc-cl" :class="`s-${status[c.id]}`">
-                <span data-slot="avatar"><McpClientMark :id="c.id" :label="c.label" /></span
-                >{{ c.label }}<span>{{ SAYS[status[c.id]!] }}</span>
-              </li>
-            </ul>
-            <div v-if="fine.length" class="mc-fine">
-              <ul
-                data-slot="vh-avatar-group"
-                :aria-label="`Fine in ${andList(fine.map((c) => c.label))}`"
-              >
-                <li
-                  v-for="c in fine"
-                  :key="c.id"
-                  data-slot="avatar"
-                  tabindex="0"
-                  :aria-label="c.label"
-                  @mouseenter="tipUnder($event, esc(c.label))"
-                  @mouseleave="hideTip"
-                  @focus="tipUnder($event, esc(c.label))"
-                  @blur="hideTip"
-                >
-                  <McpClientMark :id="c.id" :label="c.label" />
-                </li>
-              </ul>
-              <span v-if="hit.length">{{ fine.length }} fine</span>
-            </div>
             <p v-if="r.signedIn" class="mc-small">
               Read in this tab with your sign-in. Nothing was sent to ismcpok.dev.
             </p>
@@ -260,7 +231,8 @@ const ask = computed(() =>
               </p>
             </details>
           </aside>
-          <div class="mc-main">
+          <div ref="reportMain" class="mc-main">
+            <McpGrid v-if="grid" :grid="grid" @go="go" />
             <ol v-if="real.length" class="mc-probs">
               <McpProblem
                 v-for="p in real"

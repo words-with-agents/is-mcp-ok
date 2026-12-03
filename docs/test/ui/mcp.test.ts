@@ -42,6 +42,7 @@ const check: McpCheck = {
         {
           client: "claude-directory",
           severity: "warn",
+          effect: "review",
           message: "Directory review requires a title.",
           source: { url: "https://claude.com/docs/connectors" },
         },
@@ -53,7 +54,14 @@ const check: McpCheck = {
       tool: "fetch_everything",
       clients: ["cursor"],
       fix: "Split the tool.",
-      findings: [{ client: "cursor", severity: "error", message: "Cursor leaves it out." }],
+      findings: [
+        {
+          client: "cursor",
+          severity: "error",
+          effect: "excluded",
+          message: "Cursor leaves it out.",
+        },
+      ],
     },
     {
       code: "MCP0007",
@@ -61,7 +69,14 @@ const check: McpCheck = {
       tool: "search",
       clients: ["codex"],
       fix: "Nothing to change.",
-      findings: [{ client: "codex", severity: "info", message: "Codex prefixes the name." }],
+      findings: [
+        {
+          client: "codex",
+          severity: "info",
+          effect: "rewritten",
+          message: "Codex prefixes the name.",
+        },
+      ],
     },
   ],
   matrix: {
@@ -214,21 +229,26 @@ describe("the MCP check page on a server", () => {
       expect(html).toContain(s);
   });
 
-  it("renders a result: verdict and broken clients aside, problems with doc links, notes open, CI folded", async () => {
+  it("renders a result: verdict aside, the grid, problems with doc links, notes open, CI folded", async () => {
     const html = await render({ url: URL, result: check });
     expect(html).toContain("Breaks in 1 of 3 clients");
     expect(html).toContain("Example 1.2.0 · 2 tools · mcp.example.com/mcp");
     expect(html).toContain("Copy fix prompt");
-    expect(html).toContain("<span>breaks</span>");
     expect(html.indexOf("Clients leave tools out")).toBeLessThan(
       html.indexOf("Tools have no display title"),
     );
     expect(html).toContain('href="https://ismcpok.dev/docs/reference/mcp#mcp0005"');
     expect(html).toContain("Notes on client behavior");
-    // Clients with a problem get a row; the rest are marks with the count beside them.
-    expect(html).toContain('aria-label="Clients with problems"');
+    // Clients with a problem get a column and each tool they touch a row, worst first; the worst cell starts picked.
+    expect(html).toContain('aria-label="What each client does to each tool"');
+    expect(html.indexOf(">fetch_everything</th>")).toBeLessThan(html.indexOf(">search</th>"));
+    expect(html).toContain('aria-pressed="true" aria-label="left out: fetch_everything in Cursor"');
+    expect(html).toContain('aria-pressed="false" aria-label="flagged: search in Anthropic');
+    expect(html).toContain("<b>Cursor · fetch_everything</b>");
+    expect(html).toContain('href="#MCP0005-fetch_everything"');
+    // The rest are marks, named beside them.
     expect(html).toContain('data-slot="avatar" tabindex="0" aria-label="Codex"');
-    expect(html).toContain("1 fine");
+    expect(html).toContain("Fine in Codex.");
     expect(html).toContain("Run in CI");
     expect(html).toContain(`title="${check.ci}"`);
     expect(html).toContain('href="/docs/reference/mcp#run-in-ci"');
@@ -274,7 +294,12 @@ describe("the MCP check page on a server", () => {
         clients: ["claude-directory"],
         fix: `Add a title to \`${tool}\`.`,
         findings: [
-          { client: "claude-directory", severity: "warn" as const, message: "Needs one." },
+          {
+            client: "claude-directory",
+            severity: "warn" as const,
+            effect: "review" as const,
+            message: "Needs one.",
+          },
         ],
       })),
     };
@@ -298,7 +323,14 @@ describe("the MCP check page on a server", () => {
         tool: `t${i}`,
         clients: ["codex"],
         fix,
-        findings: [{ client: "codex", severity: "warn" as const, message: "Renames it." }],
+        findings: [
+          {
+            client: "codex",
+            severity: "warn" as const,
+            effect: "rewritten" as const,
+            message: "Renames it.",
+          },
+        ],
       })),
     });
     // The sentence every fix starts with covers every tool; the one that adds a sentence names its tool under it.

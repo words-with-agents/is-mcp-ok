@@ -127,7 +127,12 @@ async function showAll(index: number, event: MouseEvent) {
 </script>
 
 <template>
-  <li class="mc-prob" :class="`s-${problem.severity}`" :data-on="target ? '' : undefined">
+  <li
+    class="mc-prob"
+    :class="`s-${problem.severity}`"
+    :data-on="target ? '' : undefined"
+    :tabindex="target ? -1 : undefined"
+  >
     <div class="mc-pt">
       <i class="mc-dot" :class="`s-${problem.severity}`" />
       <b>{{ problemTitle(problem.code) }}</b>
@@ -167,7 +172,7 @@ async function showAll(index: number, event: MouseEvent) {
           :id="rowId(d, n)"
           :key="rowIndexes.get(d)"
           :data-on="on(d, n)"
-          :tabindex="d.tool === undefined ? -1 : undefined"
+          :tabindex="d.tool === undefined || on(d, n) !== undefined ? -1 : undefined"
         >
           <a
             v-if="d.tool !== undefined"
