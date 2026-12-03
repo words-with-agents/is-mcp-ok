@@ -1,5 +1,5 @@
 import type { McpAdvice, McpAnswerContext, McpCall, McpToolResult } from "../types.ts";
-import { answerText } from "./answer.ts";
+import { answerText, isRecord } from "./answer.ts";
 
 /** What an HTTP client library or a backend hands back when a request fails, with the status as group 1. */
 const HTTP_LINES: readonly RegExp[] = [
@@ -217,8 +217,4 @@ function hasNextStep(text: string, called: string, context: McpAnswerContext): b
 
 function escape(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

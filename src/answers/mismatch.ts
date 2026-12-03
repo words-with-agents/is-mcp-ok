@@ -1,6 +1,6 @@
 import { reportableKeys } from "../keys.ts";
 import type { McpAdvice, McpAnswerContext, McpCall } from "../types.ts";
-import { answerText } from "./answer.ts";
+import { answerText, isRecord } from "./answer.ts";
 
 /** Keys that tell the model there is more to fetch, or how much there is. */
 const PAGING_KEY =
@@ -151,8 +151,4 @@ function leafStrings(value: unknown, limit: number, out: string[] = []): string[
   else if (typeof value === "object" && value !== null)
     for (const item of Object.values(value)) leafStrings(item, limit, out);
   return out;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

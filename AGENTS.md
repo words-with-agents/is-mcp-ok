@@ -18,6 +18,7 @@ Checks a remote MCP server's `tools/list` (and, when asked, its read-only tool a
 - There is one site and one deploy. Staging copies are not part of the setup.
 - `mcpDocsUrl(code)` links to an anchor of `docs/content/docs/reference/mcp.md`. Keep each code's and cause's heading or `{#id}` when you edit that page; `test/docs-anchors.test.ts` checks them.
 - The fixtures served by the site are public. A fixture holds invented data only.
+- If a change contradicts a statement in AGENTS.md or SPEC.md, fix that statement in the same commit. Docs describe the current state.
 
 ## Git and releases
 
