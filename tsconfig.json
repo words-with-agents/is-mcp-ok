@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "noEmit": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "target": "esnext",
+    "lib": ["esnext"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": [
+    "packages/*/src",
+    "packages/*/test",
+    "packages/*/scripts",
+    "packages/*/tsdown.config.ts",
+    "packages/*/vite.config.ts",
+    "scripts",
+    "tsdown.shared.ts",
+    "vite.config.ts"
+  ],
+  // TEMPORARY: not ported yet (units 3 and 4); each gets its own package or tsconfig and leaves this list.
+  "exclude": ["packages/ui", "packages/loadsheet", "apps"]
+}

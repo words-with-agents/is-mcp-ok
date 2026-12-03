@@ -1,0 +1,32 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+
+catalogMode: prefer
+
+catalog:
+  "@types/node": ^26.6.6
+  "@ui-sdk/core": 0.1.0-beta.17
+  "@ui-sdk/vue": 0.1.0-beta.17
+  "@vueuse/core": ^15.1.0
+  "@vite-hub/kit": 0.6.1
+  ajv: ^8.20.0
+  happy-dom: ^21.0.4
+  miniflare: 5.20261123.1-beta
+  publint: ^0.3.25
+  tsdown: ^0.23.7
+  tsrs: 0.20.1-ts7.1.0-beta
+  typescript: ^7.0.2
+  valibot: ^1.5.0
+  vite-plus: ^1.4.0
+
+allowBuilds:
+  esbuild: false
+  # The workerd test runs the built package in workerd, which downloads its binary in an install script.
+  workerd: true
+  vue-demi: false
+
+minimumReleaseAgeExclude:
+  - "@ui-sdk/core@0.1.0-beta.17"
+  - "@ui-sdk/vue@0.1.0-beta.17"
+  - "@vite-hub/kit@0.6.1"
