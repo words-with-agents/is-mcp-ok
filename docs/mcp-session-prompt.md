@@ -27,7 +27,7 @@ fix what it finds. Change nothing until I accept a fix.
    each text unchanged (no reformatting, trimming or pretty-printing). If your client cut or
    changed a result, tell me which.
 6. Run `npx is-mcp-ok mcp-session.json --json` and keep its stdout, the report. Exit code 2 means
-   the file is invalid: fix it as stderr says and run it again. 0 and 1 both give a report.
+   the file is invalid: fix it as the output says and run it again. 0 and 1 both give a report.
 7. Present the report to me in plain words:
    - `budget`: the tokens the tools list costs before any call (`total`, `instructions`), and
      the three tools in `budget.tools` with the highest `total`.

@@ -26,11 +26,14 @@ It prints each client's problems with their fix and docs link, what the tools li
 | Option                   | What it does                                                                              |
 | ------------------------ | ----------------------------------------------------------------------------------------- |
 | `--json`                 | Print the report as JSON instead of text                                                  |
+| `--format <name>`        | `text`, `agent`, `json` or `jsonl`; picked from who reads it when left out                |
 | `--client <id>`          | Check only this client, repeatable                                                        |
 | `--header "Name: value"` | Send a header with every request, such as `Authorization: Bearer $TOKEN`                  |
 | `--login`                | Sign in with OAuth in your browser when the server answers 401; the token stays in memory |
 | `--call <samples.json>`  | Call these read-only tools after `tools/list` and check each answer                       |
 | `--max-warnings <n>`     | Also fail when there are more than `n` warnings                                           |
+
+A coding agent such as Claude Code or Codex gets a compact report instead of text: the verdict on the first line, one line per finding with its fix, and at most 8,000 characters. On GitHub Actions, the findings of a checked file also show as annotations.
 
 Exit codes: `0` passes, `1` on an error diagnostic, a client warning on an answer or more warnings than `--max-warnings`, `2` on invalid usage or input, and `3` when the server can't be read. `npx is-mcp-ok --help` lists every option.
 
