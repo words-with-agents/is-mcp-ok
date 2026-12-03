@@ -15,9 +15,8 @@ const mcpCounters = sqliteTable(
   (table) => [primaryKey({ columns: [table.day, table.event] })],
 );
 
-// vite-hub needs the D1 id as a literal at build time. TEMPORARY: the D1 doesn't exist yet; the all-zero id builds the
-// Worker and runs it locally until the deploy (unit 7) creates the database and puts its id here.
+// vite-hub needs the D1 id as a literal at build time.
 export default defineDatabase({
   schema: { mcpCounters },
-  cloudflare: { databaseName: "is-mcp-ok", databaseId: "00000000-0000-0000-0000-000000000000" },
+  cloudflare: { databaseName: "is-mcp-ok", databaseId: "4afb9ab2-6472-422c-af3c-8844845b7d5b" },
 });
