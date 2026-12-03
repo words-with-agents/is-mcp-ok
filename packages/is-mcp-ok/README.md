@@ -37,6 +37,8 @@ A coding agent such as Claude Code or Codex gets a compact report instead of tex
 
 Exit codes: `0` passes, `1` on an error diagnostic, a client warning on an answer or more warnings than `--max-warnings`, `2` on invalid usage or input, and `3` when the server can't be read. `npx is-mcp-ok --help` lists every option.
 
+To fail a pull request on these, run the CLI as a step in your own workflow, with `npx is-mcp-ok@<version>` or as a dev dependency (`pnpm add -D is-mcp-ok`); there is no GitHub Action to install. [Run in CI](https://ismcpok.dev/docs/reference/mcp#run-in-ci) has workflows for a server the job starts, a deployed one and a stdio one.
+
 To check what a server's answers cost, have your coding agent record a session with the prompt in [docs/mcp-session-prompt.md](https://github.com/words-with-agents/is-mcp-ok/blob/main/docs/mcp-session-prompt.md).
 
 It started as part of [loadsheet](https://github.com/words-with-agents/loadsheet). MIT licensed.

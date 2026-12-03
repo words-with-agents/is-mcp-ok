@@ -14,7 +14,7 @@ npx is-mcp-ok tools.json                            # check a saved tools/list o
 npx is-mcp-ok https://mcp.example.com/mcp --login   # sign in with OAuth first
 ```
 
-It exits `1` on an error diagnostic, so it can fail CI; `--max-warnings 0` fails on warnings too.
+It exits `1` on an error diagnostic, so it can fail CI; `--max-warnings 0` fails on warnings too. There is no GitHub Action to install: run it as a step in your own workflow, with `npx` or as a dev dependency. [Run in CI](https://ismcpok.dev/docs/reference/mcp#run-in-ci) has workflows for a server the job starts, a deployed one and a stdio one.
 
 In code, the same checks run in Node, the browser and a Cloudflare Worker:
 

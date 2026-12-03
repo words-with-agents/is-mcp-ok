@@ -265,6 +265,25 @@ An answer's client checks fail it at `warn`. None of them is an `error`: the cli
 
 ## Run in CI
 
+There is no GitHub Action to install. Add a step to your own workflow that runs the CLI: it exits `1` when the check fails, which fails the job (see [Exit codes](#exit-codes)). The same step works in any CI with Node.js 22.12 or later.
+
+Run the CLI in one of two ways:
+
+- **As a dev dependency.** Install it with `pnpm add -D is-mcp-ok`, then run `pnpm exec is-mcp-ok` in the workflow. The lockfile pins the version, and Renovate or Dependabot updates it.
+- **With `npx`, with nothing to install.** Pin a version, such as `npx is-mcp-ok@0.1.1`. Otherwise a new release can change the result when your code hasn't changed.
+
+The CLI needs a `tools/list` to read. Where it reads one depends on how your server runs:
+
+| Your server                                  | What to pass the CLI                                            |
+| -------------------------------------------- | --------------------------------------------------------------- |
+| One the job starts, such as a dev server     | [Its local URL](#a-server-the-job-starts)                       |
+| A deployed one, such as a preview or staging | [Its URL, with a token from a secret](#a-deployed-server)       |
+| A stdio server, or one the job can't reach   | [A file with its `tools/list`](#a-stdio-server-or-a-saved-list) |
+
+Pass `--max-warnings 0` to fail on warnings too.
+
+### A server the job starts
+
 Start the server in the background, wait until it answers, then check it:
 
 ```yaml [.github/workflows/checks.yml]
@@ -273,17 +292,33 @@ Start the server in the background, wait until it answers, then check it:
   run: |
     nohup pnpm dev --port 3000 > dev.log 2>&1 &
     for i in $(seq 1 60); do curl -sf -o /dev/null http://localhost:3000/ && break; sleep 1; done
-    npx is-mcp-ok http://localhost:3000/mcp --max-warnings 0
+    pnpm exec is-mcp-ok http://localhost:3000/mcp --max-warnings 0
 ```
 
-To check a deployed server, pass its token from a secret:
+### A deployed server
+
+Pass its token from a secret. The token is sent to the server only and is never printed:
 
 ```yaml [.github/workflows/checks.yml]
 - name: Check the staging MCP server
-  run: npx is-mcp-ok https://staging.example.com/mcp --header "Authorization: Bearer $MCP_TOKEN" --max-warnings 0
+  run: npx is-mcp-ok@0.1.1 https://staging.example.com/mcp --header "Authorization: Bearer $MCP_TOKEN" --max-warnings 0
   env:
     MCP_TOKEN: ${{ secrets.MCP_TOKEN }}
 ```
+
+### A stdio server, or a saved list
+
+The CLI reads Streamable HTTP only. To check a stdio server, write its `tools/list` to a file with the MCP Inspector's CLI, which starts the server, prints the list as `{ tools }` and stops it. Then check the file:
+
+```yaml [.github/workflows/checks.yml]
+- run: pnpm install --frozen-lockfile && pnpm build
+- name: Check the MCP server
+  run: |
+    npx -y @modelcontextprotocol/inspector --cli node dist/index.js --method tools/list > tools.json
+    pnpm exec is-mcp-ok tools.json --max-warnings 0
+```
+
+A list your own tooling writes works too: the CLI reads a tools array, `{ tools }`, `{ initialize, tools }` or a JSON-RPC `tools/list` response.
 
 ## Check tools in your own tests
 
