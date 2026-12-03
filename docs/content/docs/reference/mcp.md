@@ -149,7 +149,7 @@ npx is-mcp-ok result.json --tool search_orders --tools tools.json
 cat result.json | npx is-mcp-ok - --tool search_orders
 ```
 
-`--tool` names the tool that answered. `--tools` takes the server's `tools/list` as JSON, in any form `is-mcp-ok <file>` reads. Without it, the checks that need the list are skipped: the [`uuid`](#uuid) cause, the tool's own result limits, and other tool names as a next step in an error. `--client`, `--json` and the output options work as for a server; `--json` prints one entry of `answers`. A URL and the other options of a server check are refused. It exits `1` when a client check warns on the result, `0` when none does, and `2` on invalid usage or input. Causes and advice never fail it.
+`--tool` names the tool that answered. `--tools` takes the server's `tools/list` as JSON, in any form `is-mcp-ok <file>` reads. Without it, the checks that need the list are skipped: the [`uuid`](#uuid) cause, the tool's own result limits, and other tool names as a next step in an error. `--client` and the output options other than `--summary` work as for a server; `--json` prints one entry of `answers`. A URL and the other options of a server check are refused. It exits `1` when a client check warns on the result, `0` when none does, and `2` on invalid usage or input. Causes and advice never fail it.
 
 ### Answers on ismcpok.dev
 

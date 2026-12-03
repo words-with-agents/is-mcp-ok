@@ -101,7 +101,7 @@ Budget:
 
 One result:
   --tool <name>           Read <file> as one tools/call result of this tool. Only --tools,
-                          --client and the output options apply
+                          --client and the output options other than --summary apply
   --tools <file>          With --tool: the server's tools/list, any file the CLI reads, for the
                           tool's output schema and limits and the checks that need every tool,
                           such as whether a UUID can be sent back. Without it, those are skipped
@@ -109,7 +109,7 @@ One result:
 Output:
   --json                  Print the result as JSON: the shape ismcpok.dev's POST /api/mcp answers,
                           or with --tool one entry of its answers
-  --summary <file>        Also append the result as Markdown to <file>, such as
+  --summary <file>        Without --tool: also append the report as Markdown to <file>, such as
                           "$GITHUB_STEP_SUMMARY" or a file a pull request comment posts
 ${OUTPUT_HELP}
 Exit codes: 0 with no error diagnostics, no answer a client check warns on, and within any
@@ -429,6 +429,7 @@ async function checkResult(
   argv: string[],
   name: string,
 ) {
+  if (!name) fail("--tool names the tool that answered");
   const flag = LIST_FLAGS.find((flag) => values[flag] !== undefined);
   if (flag) fail(`--${flag} checks a server or a tools/list; --tool checks one tools/call result`);
   if (positionals.length !== 1)
@@ -459,9 +460,12 @@ async function checkResult(
     clients ? { clients } : {},
   );
   out.set(answer);
-  for (const finding of answer.clientFindings) out.diagnostic(findingRecord(finding, name));
-  for (const record of adviceRecords(answer.advice.map((advice) => ({ advice, about: name }))))
-    out.diagnostic(record);
+  const records = [
+    ...answer.clientFindings.map((finding) => findingRecord(finding, name)),
+    ...adviceRecords(answer.advice.map((advice) => ({ advice, about: name }))),
+  ];
+  for (const record of records)
+    out.diagnostic(source === "-" ? record : { ...record, file: source });
   logSections(out, [
     answerLines(answer, name),
     tools && !tool ? [`${name} is not in ${values.tools}.`] : [],

@@ -868,6 +868,7 @@ describe("is-mcp-ok --tool", () => {
   });
 
   it.each([
+    [["--tool="], JSON.stringify(result), "--tool names the tool that answered"],
     [["--tool", "lookup"], "{not json " + S, "stdin is not a tools/call result: not valid JSON"],
     [
       ["--tool", "lookup"],
@@ -881,6 +882,11 @@ describe("is-mcp-ok --tool", () => {
       "--header checks a server or a tools/list",
     ],
     [["--tool", "lookup", "--client", "nope"], JSON.stringify(result), "Unknown client nope"],
+    [
+      ["--tool", "lookup", "--summary", "summary.md"],
+      JSON.stringify(result),
+      "--summary checks a server or a tools/list",
+    ],
     [["--tool", "lookup", "--tools", "missing.json"], JSON.stringify(result), "no such file"],
   ])("%j with bad input is a usage error, exit 2", async (args, input, message) => {
     const out = await runWithStdin(["-", ...args], input);
@@ -896,6 +902,18 @@ describe("is-mcp-ok --tool", () => {
     const out = await run(file, "--tool", "lookup", "--json");
     expect(out.status).toBe(0);
     expect(JSON.parse(out.stdout)).toMatchObject({ tool: "lookup", call: 0, isError: false });
+  });
+
+  it("annotates a saved result's findings on GitHub Actions", async () => {
+    const file = await writeList("paged-result", {
+      content: [{ type: "text", text: "{}" }],
+      structuredContent: { hasMore: true },
+    });
+    const out = await runAs(ACTIONS, file, "--tool", "lookup");
+    expect(out.status).toBe(1);
+    expect(out.stderr).toContain(
+      `::warning title=codex/structured-content-replaces-text,file=${file}::lookup at /structuredContent:`,
+    );
   });
 
   it("refuses a URL: a result is checked from a file or stdin", async () => {
@@ -915,6 +933,7 @@ describe("is-mcp-ok --tool", () => {
     const help = (await run("--help")).stdout;
     expect(help).toContain("is-mcp-ok <file | -> --tool <name>");
     expect(help).toContain("--tools <file>");
+    expect(help).toContain("output options other than --summary apply");
   });
 });
 
