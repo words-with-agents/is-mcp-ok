@@ -25,7 +25,8 @@ export default defineNuxtConfig({
   },
   // content/docs, served at /docs: the CLI, the library and the reference of every Diagnostic Code the check links to.
   docs: {
-    site: { name: "is-mcp-ok", url: "https://ismcpok.dev" },
+    // The Gap grid mark, filled with the text color in light and dark.
+    site: { name: "is-mcp-ok", url: "https://ismcpok.dev", logo: "/logo.svg" },
     // The app's own page, next to every docs page.
     sitemap: ["/"],
     // At the foot of the docs sidebar, next to GitHub and the theme button.
@@ -53,6 +54,12 @@ export default defineNuxtConfig({
           content:
             "Paste an MCP server's URL and see what Claude, ChatGPT, Cursor and 6 other clients do with its tools, worst problem first.",
         },
+      ],
+      // The Gap grid mark: the SVG follows the system theme, the ICO is for browsers without SVG icons.
+      link: [
+        { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+        { rel: "icon", href: "/favicon.ico", sizes: "32x32" },
+        { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       ],
       // ui-sdk prepends its runtime `<style id="ui-sdk-…">` tags to <head>, which would declare the kit's layer before
       // Preflight's `base` and let `button { font: inherit; color: inherit }` beat its parts. It places them after a

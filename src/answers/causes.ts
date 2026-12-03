@@ -1,7 +1,7 @@
 import { reportableKeys } from "../keys.ts";
 import { claudeTokens, MCP_CHARS_PER_TOKEN } from "../tokens.ts";
 import type { McpAmount, McpAnswerCause, McpAnswerContext, McpCall, McpTool } from "../types.ts";
-import { answerChars } from "./answer.ts";
+import { answerChars, isRecord } from "./answer.ts";
 
 /** What an answer's causes add, each on its own, and what all of them remove applied in sequence. */
 export interface McpAnswerCauses {
@@ -201,7 +201,7 @@ function removeFields(
   const keys: string[] = [];
   const visit = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(visit);
-    if (!isObject(node)) return node;
+    if (!isRecord(node)) return node;
     const out: JsonObject = {};
     for (const [key, field] of Object.entries(node)) {
       if (drop(key, field)) {
@@ -225,7 +225,7 @@ function replaceLeaves(
   const keys: string[] = [];
   const visit = (node: unknown, key: string | undefined): unknown => {
     if (Array.isArray(node)) return node.map((item) => visit(item, key));
-    if (isObject(node)) {
+    if (isRecord(node)) {
       const out: JsonObject = {};
       for (const [k, field] of Object.entries(node)) out[k] = visit(field, k);
       return out;
@@ -248,13 +248,13 @@ function removeConstantColumns(value: unknown): Removal {
   let count = 0;
   const keys: string[] = [];
   const visit = (node: unknown): unknown => {
-    if (isObject(node)) {
+    if (isRecord(node)) {
       const out: JsonObject = {};
       for (const [key, field] of Object.entries(node)) out[key] = visit(field);
       return out;
     }
     if (!Array.isArray(node)) return node;
-    if (node.length < 3 || !node.every(isObject)) return node.map(visit);
+    if (node.length < 3 || !node.every(isRecord)) return node.map(visit);
     const rows = node as JsonObject[];
     const constant = new Set<string>();
     for (const key of Object.keys(rows[0]!)) {
@@ -319,7 +319,7 @@ function removeDottedPrefixes(value: unknown): Removal | undefined {
   const used = new Set<string>();
   const visit = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(visit);
-    if (!isObject(node)) return node;
+    if (!isRecord(node)) return node;
     const plan = prefixPlan(Object.keys(node), prefixes);
     const out: JsonObject = {};
     for (const [key, field] of Object.entries(node)) {
@@ -377,7 +377,7 @@ function midnightKeys(value: unknown): Set<string> {
   const stats = new Map<string, { all: number; midnight: number }>();
   const visit = (node: unknown, key: string | undefined) => {
     if (Array.isArray(node)) for (const item of node) visit(item, key);
-    else if (isObject(node)) for (const [k, field] of Object.entries(node)) visit(field, k);
+    else if (isRecord(node)) for (const [k, field] of Object.entries(node)) visit(field, k);
     else if (typeof node === "string" && key !== undefined && TIMESTAMP.test(node)) {
       const stat = stats.get(key) ?? { all: 0, midnight: 0 };
       stat.all++;
@@ -404,7 +404,7 @@ function round(n: number): number {
 function isEmpty(value: unknown): boolean {
   if (value === null || value === "") return true;
   if (Array.isArray(value)) return value.length === 0;
-  return isObject(value) && Object.keys(value).length === 0;
+  return isRecord(value) && Object.keys(value).length === 0;
 }
 
 function isUuidValue(value: unknown): boolean {
@@ -429,13 +429,13 @@ export function acceptsIds(tools: readonly McpTool[]): boolean {
     const stack: unknown[] = [tool.inputSchema];
     while (stack.length) {
       const schema = stack.pop();
-      if (!isObject(schema)) continue;
+      if (!isRecord(schema)) continue;
       if (
         schema.format === "uuid" ||
         (typeof schema.pattern === "string" && /[\da-f]\{8\}/i.test(schema.pattern))
       )
         return true;
-      if (isObject(schema.properties)) {
+      if (isRecord(schema.properties)) {
         for (const [key, child] of Object.entries(schema.properties)) {
           if (ID_PROPERTY.test(key)) return true;
           stack.push(child);
@@ -474,14 +474,10 @@ function indentation(parts: Part[]) {
 
 function walkObjects(value: unknown, visit: (node: JsonObject) => void): void {
   if (Array.isArray(value)) for (const item of value) walkObjects(item, visit);
-  else if (isObject(value)) {
+  else if (isRecord(value)) {
     visit(value);
     for (const field of Object.values(value)) walkObjects(field, visit);
   }
-}
-
-function isObject(value: unknown): value is JsonObject {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function size(value: unknown): number {

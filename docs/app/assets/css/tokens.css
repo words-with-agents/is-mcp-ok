@@ -1,6 +1,6 @@
 /*
   The site's theme for @vite-hub/kit. The kit's parts read the shadcn/ui names, so this file sets those names: a
-  near-white page, white panels and one teal accent. The names after the shadcn set are the site's own. The fonts are
+  near-white page, white panels and one cobalt accent. The names after the shadcn set are the site's own. The fonts are
   Geist (SIL OFL 1.1, see /fonts/OFL.txt), served from public/fonts.
 */
 @font-face {
@@ -40,7 +40,8 @@
   --destructive: #b91c1c;
   --border: #e4e4e0;
   --input: #d4d4cf;
-  --ring: #0f766e;
+  /* Cobalt, h262: far from every status hue, so it never reads as a verdict. */
+  --ring: oklch(0.48 0.19 262);
   --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
@@ -50,8 +51,8 @@
   --ui-font-size: 0.875rem;
   --ui-error: #b91c1c;
   --vh-text-error: #b91c1c;
-  --ui-info: #0f766e;
-  --vh-text-info: #0f766e;
+  --ui-info: var(--ring);
+  --vh-text-info: var(--ring);
   --ui-success: #15803d;
   --vh-text-success: #15803d;
   --shadow-popover: 0 0 0 1px var(--border), 0 16px 40px rgb(28 28 26 / 0.14);
@@ -62,7 +63,7 @@
     from, draws them in Geist Mono: its build serves the Geist Mono file under the pixel face's name. This keeps that.
   */
   --font-pixel: var(--font-mono);
-  /* The teal for prompts, links in rows and the focus ring. */
+  /* The cobalt for prompts, links in rows and the focus ring. */
   --acc: var(--ring);
   --acc-tint: color-mix(in srgb, var(--acc) 22%, transparent);
   /* A block's corner. */
@@ -94,12 +95,10 @@
   --destructive: #f87171;
   --border: #2c2c2a;
   --input: #3a3a37;
-  --ring: #2dd4bf;
+  --ring: oklch(0.75 0.12 262);
   --ui-text-dimmed: #76766f;
   --ui-error: #f87171;
   --vh-text-error: #f87171;
-  --ui-info: #2dd4bf;
-  --vh-text-info: #2dd4bf;
   --ui-success: #3fbf78;
   --vh-text-success: #3fbf78;
   --shadow-popover: 0 0 0 1px var(--input), 0 16px 40px rgb(0 0 0 / 0.5);
