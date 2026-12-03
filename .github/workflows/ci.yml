@@ -65,6 +65,9 @@ jobs:
         run: pnpm check
       - name: Test
         run: pnpm test
+      # Shows what --summary writes on this run's summary page.
+      - name: Summary
+        run: node dist/cli.mjs test/fixtures/deepwiki.json --baseline test/fixtures/deepwiki.json --summary "$GITHUB_STEP_SUMMARY"
 
   # The site in docs/ builds on the library's build. Nothing here deploys it.
   docs:

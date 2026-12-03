@@ -460,6 +460,53 @@ describe("is-mcp-ok budget limits", () => {
   });
 });
 
+describe("is-mcp-ok --summary", () => {
+  it("appends the result as Markdown, once a run, and says no more than the text output", async () => {
+    const file = join(scratch, "step-summary.md");
+    await writeFile(file, "earlier step\n");
+    const baseline = await writeList("summary-baseline", {
+      initialize: deepwiki.initialize,
+      tools: deepwiki.tools.slice(1),
+    });
+    const args = [fixture, "--baseline", baseline, "--summary", file];
+    const result = await run(...args);
+    expect(result.status).toBe(0);
+    const once = readFileSync(file, "utf8");
+    expect(once).toMatch(/^earlier step\n### ✅ is-mcp-ok passed\n\n/u);
+    expect(once).toContain(
+      "**Budget:** 2174 Claude tokens before any call: 553 for the tools list",
+    );
+    expect(once).toMatch(/\*\*Budget vs `\S+summary-baseline\.json`:\*\* \d+ → 2174, \+\d+/u);
+    expect(once).toContain("| --- | --: | --: | --: |");
+    expect(once).toContain("2 tools unchanged.");
+    await run(...args, "--max-increase", "1");
+    const twice = readFileSync(file, "utf8");
+    expect(twice.startsWith(once)).toBe(true);
+    expect(twice.slice(once.length)).toMatch(/^### ❌ is-mcp-ok failed\n/u);
+  });
+
+  it("never holds a header or the server's path", async () => {
+    const file = join(scratch, "private-summary.md");
+    const result = await run(
+      `${base}/private/mcp?key=abc`,
+      "--header",
+      `Authorization: Bearer ${TOKEN}`,
+      "--summary",
+      file,
+    );
+    expect(result.status).toBe(0);
+    const text = readFileSync(file, "utf8");
+    expect(text).toContain("### ✅ is-mcp-ok passed");
+    expect(text).not.toMatch(new RegExp(`${TOKEN}|key=abc|/private`, "u"));
+  });
+
+  it("a summary it can't write is a usage error, exit 2", async () => {
+    const result = await run(fixture, "--summary", join(scratch, "no-dir", "summary.md"));
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("Cannot write");
+  });
+});
+
 const S = MCP_SESSION_SENTINEL;
 
 /** Runs `is-mcp-ok <args>` with `input` on stdin. */

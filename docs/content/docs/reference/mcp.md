@@ -28,24 +28,25 @@ npx is-mcp-ok tools.json
 
 Use the final endpoint URL: is-mcp-ok does not follow redirects. The output names only the endpoint's origin, since a path or query can hold a token.
 
-| Option                      | What it does                                                                                                                                 |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--header "Name: value"`    | Send this header with every request, such as `--header "Authorization: Bearer $TOKEN"`. Repeatable. is-mcp-ok never prints its value.        |
-| `--login`                   | Sign in through your browser when the server answers 401 with an OAuth challenge. See [Sign in](#sign-in).                                   |
-| `--call <file>`             | After `tools/list`, call the read-only tools listed in the file and check their answers. See [Sample calls](#sample-calls).                  |
-| `--client <id>`             | Check only this client. Repeatable.                                                                                                          |
-| `--copilot-studio-standard` | Treat findings documented for Copilot Studio's standard harness as applicable to that target.                                                |
-| `--max-warnings <n>`        | Also exit `1` when there are more than `<n>` warnings.                                                                                       |
-| `--save <file>`             | With a URL: write the `{ initialize, tools }` it read to `<file>`, as a [baseline](#limit-the-budget). Never the calls, a header or the URL. |
-| `--baseline <file>`         | Compare the [budget](#budget) with a saved `tools/list`, and print what each tool added or removed.                                          |
-| `--max-increase <n\|n%>`    | With `--baseline`: also exit `1` when the budget grew by more than `<n>` Claude tokens, or `<n>` percent.                                    |
-| `--max-tokens <n>`          | Also exit `1` when the budget is over `<n>` Claude tokens.                                                                                   |
-| `--json`                    | Print the result as JSON, the same shape `POST /api/mcp` on ismcpok.dev answers.                                                             |
-| `--format <name>`           | Print `text`, `agent`, `json` or `jsonl`. Without it, is-mcp-ok picks one for its reader. See [Output](#output).                             |
-| `--full`                    | Print every finding with its docs link, past any limit.                                                                                      |
-| `--max-chars <n>`           | Cut the `agent` output at `<n>` characters instead of 8,000.                                                                                 |
-| `--quiet`                   | Leave the info findings, the budget and the answers out of the text output.                                                                  |
-| `-h`, `--help`              | Print the help.                                                                                                                              |
+| Option                      | What it does                                                                                                                                   |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--header "Name: value"`    | Send this header with every request, such as `--header "Authorization: Bearer $TOKEN"`. Repeatable. is-mcp-ok never prints its value.          |
+| `--login`                   | Sign in through your browser when the server answers 401 with an OAuth challenge. See [Sign in](#sign-in).                                     |
+| `--call <file>`             | After `tools/list`, call the read-only tools listed in the file and check their answers. See [Sample calls](#sample-calls).                    |
+| `--client <id>`             | Check only this client. Repeatable.                                                                                                            |
+| `--copilot-studio-standard` | Treat findings documented for Copilot Studio's standard harness as applicable to that target.                                                  |
+| `--max-warnings <n>`        | Also exit `1` when there are more than `<n>` warnings.                                                                                         |
+| `--save <file>`             | With a URL: write the `{ initialize, tools }` it read to `<file>`, as a [baseline](#limit-the-budget). Never the calls, a header or the URL.   |
+| `--baseline <file>`         | Compare the [budget](#budget) with a saved `tools/list`, and print what each tool added or removed.                                            |
+| `--max-increase <n\|n%>`    | With `--baseline`: also exit `1` when the budget grew by more than `<n>` Claude tokens, or `<n>` percent.                                      |
+| `--max-tokens <n>`          | Also exit `1` when the budget is over `<n>` Claude tokens.                                                                                     |
+| `--summary <file>`          | Also append the result as Markdown to `<file>`, such as `"$GITHUB_STEP_SUMMARY"`. See [Show the result on GitHub](#show-the-result-on-github). |
+| `--json`                    | Print the result as JSON, the same shape `POST /api/mcp` on ismcpok.dev answers.                                                               |
+| `--format <name>`           | Print `text`, `agent`, `json` or `jsonl`. Without it, is-mcp-ok picks one for its reader. See [Output](#output).                               |
+| `--full`                    | Print every finding with its docs link, past any limit.                                                                                        |
+| `--max-chars <n>`           | Cut the `agent` output at `<n>` characters instead of 8,000.                                                                                   |
+| `--quiet`                   | Leave the info findings, the budget and the answers out of the text output.                                                                    |
+| `-h`, `--help`              | Print the help.                                                                                                                                |
 
 The client ids are `claude-code`, `claude`, `claude-directory`, `chatgpt`, `codex`, `cursor`, `vscode`, `gemini-cli` and `copilot-studio`.
 
@@ -307,7 +308,7 @@ The CLI needs a `tools/list` to read. Where it reads one depends on how your ser
 | A deployed one, such as a preview or staging | [Its URL, with a token from a secret](#a-deployed-server)       |
 | A stdio server, or one the job can't reach   | [A file with its `tools/list`](#a-stdio-server-or-a-saved-list) |
 
-Pass `--max-warnings 0` to fail on warnings too, and `--baseline` with `--max-increase` to [fail when the tools list grows](#fail-when-the-tools-list-grows).
+Pass `--max-warnings 0` to fail on warnings too, `--baseline` with `--max-increase` to [fail when the tools list grows](#fail-when-the-tools-list-grows), and `--summary` to [show the result on GitHub](#show-the-result-on-github).
 
 ### A server the job starts
 
@@ -370,6 +371,36 @@ To compare with production instead, save its list in one step and check the pull
 - run: npx is-mcp-ok@0.1.1 https://example.com/mcp --save base.json
 - run: npx is-mcp-ok@0.1.1 http://localhost:3000/mcp --baseline base.json --max-increase 5%
 ```
+
+### Show the result on GitHub
+
+`--summary <file>` appends the result as Markdown to `<file>`: the verdict, a table of the findings with a link to each code, the budget and, with `--baseline`, what each tool added. It holds no more than the text output: never a header, a token or the URL's path. Each table stops at 50 rows and counts the rest.
+
+To show it on the run's summary page, pass the file GitHub Actions gives each step:
+
+```yaml [.github/workflows/checks.yml]
+- name: Check the MCP server
+  run: pnpm exec is-mcp-ok http://localhost:3000/mcp --baseline mcp-tools.json --max-increase 5% --summary "$GITHUB_STEP_SUMMARY"
+```
+
+To post it on the pull request, write it to a file and let a comment action post it. This uses [marocchino/sticky-pull-request-comment](https://github.com/marocchino/sticky-pull-request-comment), a third-party action that edits its one comment on each run. It needs `pull-requests: write`, which a pull request from a fork doesn't get, so the summary page is the one that works everywhere:
+
+```yaml [.github/workflows/checks.yml]
+permissions:
+  contents: read
+  pull-requests: write
+steps:
+  # …start the server as above
+  - name: Check the MCP server
+    run: pnpm exec is-mcp-ok http://localhost:3000/mcp --baseline mcp-tools.json --max-increase 5% --summary is-mcp-ok.md
+  - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    uses: marocchino/sticky-pull-request-comment@v2
+    with:
+      header: is-mcp-ok
+      path: is-mcp-ok.md
+```
+
+`!cancelled()` posts the comment when the check fails too. Pin the action to a commit SHA, as for any third-party action.
 
 ## Check tools in your own tests
 

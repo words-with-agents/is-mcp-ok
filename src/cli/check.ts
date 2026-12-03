@@ -1,6 +1,6 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { failure, FailureError, readerFlags, type Out } from "readerly";
+import { failure, FailureError, readerFlags, type DiagnosticRecord, type Out } from "readerly";
 import {
   fetchMcpSession,
   fetchMcpToolList,
@@ -25,9 +25,11 @@ import {
 } from "../index.ts";
 import pkg from "../../package.json" with { type: "json" };
 import { McpLoginError, readWithLogin } from "./login.ts";
+import { summaryMarkdown } from "./summary.ts";
 import {
   adviceRecords,
   answerLines,
+  change,
   diagnosticRecord,
   findingRecord,
   isUrl,
@@ -36,6 +38,7 @@ import {
   plural,
   logSections,
   rerunWith,
+  signed,
   checkReaderFlags,
   startOut,
   usageError,
@@ -76,6 +79,8 @@ Options:
   --copilot-studio-standard
                           Fail on Copilot Studio's standard-harness errors when checking that client
   --max-warnings <n>      Also exit 1 when there are more than <n> warnings
+  -h, --help              Print this help
+  -v, --version           Print the version
 
 Budget:
   --save <file>           With a URL: write the { initialize, tools } it read to <file>, as a
@@ -87,11 +92,11 @@ Budget:
   --max-tokens <n>        Exit 1 when the budget is over <n> Claude tokens
                           The budget these limit is the tools list plus the instructions: what a
                           client sends the model before any call
-  -h, --help              Print this help
-  -v, --version           Print the version
 
 Output:
   --json                  Print the result as JSON: the shape ismcpok.dev's POST /api/mcp answers
+  --summary <file>        Also append the result as Markdown to <file>, such as
+                          "$GITHUB_STEP_SUMMARY" or a file a pull request comment posts
 ${OUTPUT_HELP}
 Exit codes: 0 with no error diagnostics, no answer a client check warns on, and within any
 --max-warnings, --max-tokens or --max-increase limit; 1 on an error diagnostic, on an answer's
@@ -147,6 +152,7 @@ async function check(out: Out<Report>, argv: string[]): Promise<number> {
         baseline: { type: "string" },
         "max-increase": { type: "string" },
         "max-tokens": { type: "string" },
+        summary: { type: "string" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
       },
@@ -291,15 +297,16 @@ async function check(out: Out<Report>, argv: string[]): Promise<number> {
 
   const file = url ? undefined : target;
   const sorted = [...report.diagnostics].sort((a, b) => a.code.localeCompare(b.code));
-  for (const d of sorted) out.diagnostic(diagnosticRecord(d, file));
-  for (const record of adviceRecords(report.advice.map((advice) => ({ advice }))))
-    out.diagnostic(record);
+  const records: DiagnosticRecord[] = [
+    ...sorted.map((d) => diagnosticRecord(d, file)),
+    ...adviceRecords(report.advice.map((advice) => ({ advice }))),
+  ];
   for (const answer of report.answers) {
     const about = `${answer.tool} (call ${answer.call + 1})`;
-    for (const finding of answer.clientFindings) out.diagnostic(findingRecord(finding, about));
-    for (const record of adviceRecords(answer.advice.map((advice) => ({ advice, about }))))
-      out.diagnostic(record);
+    records.push(...answer.clientFindings.map((finding) => findingRecord(finding, about)));
+    records.push(...adviceRecords(answer.advice.map((advice) => ({ advice, about }))));
   }
+  for (const record of records) out.diagnostic(record);
   logSections(out, [
     ...sections(report),
     report.budgetDiff ? renderBudgetDiff(report.budgetDiff, values.baseline!) : [],
@@ -343,10 +350,25 @@ async function check(out: Out<Report>, argv: string[]): Promise<number> {
     overTokens && `budget ${cost} Claude tokens, over --max-tokens ${maxTokens}`,
     overIncrease && `budget ${change(diff!)}, over --max-increase ${maxIncrease}`,
   ].filter(Boolean);
-  return out.end({
-    status: errors > 0 || answerFailures || over.length ? "failed" : "ok",
-    summary: `for ${name ? `MCP server ${name} at ` : ""}${endpoint ?? target}: ${plural(report.toolCount, "tool")}, ${plural(report.clients.length, "client")} checked${over.map((reason) => `, ${reason}`).join("")}`,
-  });
+  const status = errors > 0 || answerFailures || over.length ? "failed" : "ok";
+  const verdict = `for ${name ? `MCP server ${name} at ` : ""}${endpoint ?? target}: ${plural(report.toolCount, "tool")}, ${plural(report.clients.length, "client")} checked${over.map((reason) => `, ${reason}`).join("")}`;
+  if (values.summary !== undefined) {
+    const markdown = summaryMarkdown({
+      status,
+      verdict,
+      records,
+      budget: report.budget,
+      ...(diff ? { budgetDiff: diff, baseline: values.baseline! } : {}),
+    });
+    try {
+      await appendFile(values.summary, markdown);
+    } catch (error) {
+      fail(
+        `Cannot write ${values.summary}: ${(error as NodeJS.ErrnoException).code ?? "not writable"}`,
+      );
+    }
+  }
+  return out.end({ status, summary: verdict });
 }
 
 /** What a report holds besides findings: Copilot Studio's target, the budget, the answers, the calls not made. */
@@ -414,12 +436,6 @@ function renderBudget(budget: McpBudget): string[] {
     );
   return lines;
 }
-
-const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
-
-/** A budget's change in tokens and, when the baseline costs anything, in percent. */
-const change = (diff: McpBudgetDiff) =>
-  `${signed(diff.delta)} Claude tokens${diff.share === null ? "" : ` (${diff.share > 0 ? "+" : ""}${(diff.share * 100).toFixed(1)}%)`}`;
 
 function renderBudgetDiff(diff: McpBudgetDiff, baseline: string): string[] {
   const lines = [`budget vs ${baseline}: ${diff.before} → ${diff.after}, ${change(diff)}`];
