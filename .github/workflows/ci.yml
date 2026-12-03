@@ -37,8 +37,8 @@ jobs:
         run: pnpm build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: packages
-          path: packages/*/dist
+          name: dist
+          path: dist
           if-no-files-found: error
           retention-days: 7
 
@@ -58,10 +58,33 @@ jobs:
           cache: pnpm
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: packages
-          path: packages
+          name: dist
+          path: dist
       - run: pnpm install --frozen-lockfile
       - name: Check
         run: pnpm check
       - name: Test
         run: pnpm test
+
+  # The site in docs/ builds on the library's build. Nothing here deploys it.
+  docs:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref || github.sha }}
+      - run: corepack enable
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - run: pnpm install --frozen-lockfile
+      - name: Build the site
+        run: pnpm --filter is-mcp-ok-docs build

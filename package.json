@@ -1,15 +1,34 @@
 {
-  "name": "is-mcp-ok-monorepo",
-  "private": true,
-  "description": "Checks an MCP server's tools against what each MCP client does with them.",
+  "name": "is-mcp-ok",
+  "version": "0.1.1",
+  "description": "Checks an MCP server's tools/list against what each MCP client does with it; runs in Node, the browser and a Cloudflare Worker.",
+  "homepage": "https://ismcpok.dev",
+  "bugs": "https://github.com/words-with-agents/is-mcp-ok/issues",
   "license": "MIT",
+  "author": "onmax",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/words-with-agents/is-mcp-ok.git"
   },
+  "bin": {
+    "is-mcp-ok": "./dist/cli.mjs"
+  },
+  "files": [
+    "dist"
+  ],
   "type": "module",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./fixtures": "./dist/fixtures.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "scripts": {
-    "build": "vp run packages:build",
+    "build": "tsdown",
+    "generate": "node scripts/generate.ts",
     "lint": "vp lint",
     "fmt": "vp fmt",
     "typecheck": "tsrs --noEmit",
@@ -20,11 +39,17 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "ajv": "catalog:",
+    "miniflare": "catalog:",
     "publint": "catalog:",
+    "readerly": "catalog:",
     "tsdown": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
     "vite-plus": "catalog:"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   },
   "packageManager": "pnpm@12.16.1"
 }

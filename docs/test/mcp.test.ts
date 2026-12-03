@@ -33,12 +33,7 @@ vi.mock("vite-hub/database", () => ({
 vi.mock("vite-hub/rate-limit", () => ({ requireRateLimit: async () => {} }));
 
 const fixture = (name: string): { initialize: unknown; tools: unknown[] } =>
-  JSON.parse(
-    readFileSync(
-      new URL(`../../../packages/is-mcp-ok/test/fixtures/${name}.json`, import.meta.url),
-      "utf8",
-    ),
-  );
+  JSON.parse(readFileSync(new URL(`../../test/fixtures/${name}.json`, import.meta.url), "utf8"));
 
 async function scanError(promise: Promise<unknown>): Promise<McpScanError> {
   const error = await promise.then(

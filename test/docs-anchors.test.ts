@@ -5,7 +5,7 @@ import { MCP_TOOL_LIST_CODES, mcpDocsUrl } from "../src/index.ts";
 
 // The reference page every docs link of the library, the CLI and the site points into.
 const page = readFileSync(
-  new URL("../../../apps/site/content/docs/reference/mcp.md", import.meta.url),
+  new URL("../docs/content/docs/reference/mcp.md", import.meta.url),
   "utf8",
 );
 

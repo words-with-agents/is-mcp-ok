@@ -2,7 +2,7 @@
 
 Checks a remote MCP server's `tools/list` (and, when asked, its read-only tool answers) against what each MCP client does with them. One library, one CLI, one website.
 
-`SPEC.md` maps the library (`packages/is-mcp-ok/src`), the CLI (`packages/is-mcp-ok/src/cli`) and the site (`apps/site`): which module does what and which test guards it. Update it when a change moves a responsibility.
+`SPEC.md` maps the library (`src`), the CLI (`src/cli`) and the site (`docs`): which module does what and which test guards it. Update it when a change moves a responsibility.
 
 ## Rules
 
@@ -16,7 +16,7 @@ Checks a remote MCP server's `tools/list` (and, when asked, its read-only tool a
 - Tokens, URLs, hosts and tool names never reach a log or a counter. Counters hold one count per UTC day and outcome.
 - Each client rule cites its source. Observations record what a real client did with the rule's fixture.
 - There is one site and one deploy. Staging copies are not part of the setup.
-- `mcpDocsUrl(code)` links to an anchor of `apps/site/content/docs/reference/mcp.md`. Keep each code's and cause's heading or `{#id}` when you edit that page; `packages/is-mcp-ok/test/docs-anchors.test.ts` checks them.
+- `mcpDocsUrl(code)` links to an anchor of `docs/content/docs/reference/mcp.md`. Keep each code's and cause's heading or `{#id}` when you edit that page; `test/docs-anchors.test.ts` checks them.
 - The fixtures served by the site are public. A fixture holds invented data only.
 
 ## Git and releases

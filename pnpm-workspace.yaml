@@ -1,6 +1,7 @@
 packages:
-  - "packages/*"
-  - "apps/*"
+  - .
+  # ismcpok.dev: the check page, its API and the docs, a private Nuxt app on ViteHub.
+  - docs
 
 catalogMode: prefer
 

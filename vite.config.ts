@@ -13,62 +13,24 @@ const mcpImports = {
   patterns: [{ group: ["node:*", "@loadsheet/*", "loadsheet/*", "ajv/*"], message: mcpMessage }],
 };
 
-// Written by packages/is-mcp-ok/scripts/generate.ts.
-const generated = ["packages/is-mcp-ok/src/generated/**"];
+// Written by scripts/generate.ts.
+const generated = ["src/generated/**"];
 
-// What `nuxt build` and `wrangler dev` write in apps/site.
-const nuxtOutput = [
-  "apps/site/.nuxt/**",
-  "apps/site/.output/**",
-  "apps/site/.vitehub/**",
-  "apps/site/.wrangler/**",
-];
+// What `nuxt build` and `wrangler dev` write in docs.
+const nuxtOutput = ["docs/.nuxt/**", "docs/.output/**", "docs/.vitehub/**", "docs/.wrangler/**"];
 
 export default defineConfig({
-  run: {
-    tasks: {
-      "packages:build": {
-        // The site builds after the library it imports.
-        command: 'pnpm -r --filter "./packages/*" --filter @is-mcp-ok/site run build',
-        cache: {
-          input: [
-            "packages/*/src/**",
-            "apps/site/app/**",
-            "apps/site/content/**",
-            "apps/site/server/**",
-            "apps/site/public/**",
-            "apps/site/nuxt.config.ts",
-            "apps/site/package.json",
-            "packages/*/scripts/**",
-            "packages/*/package.json",
-            "packages/*/tsdown.config.ts",
-            "packages/*/README.md",
-            "packages/*/LICENSE",
-            "tsdown.shared.ts",
-            "tsconfig.json",
-            "package.json",
-            "pnpm-lock.yaml",
-            "pnpm-workspace.yaml",
-            ".node-version",
-            "vite.config.ts",
-          ],
-          output: ["packages/*/dist/**", "apps/site/.output/**"],
-          env: ["NODE_ENV"],
-        },
-      },
-    },
-  },
   test: {
     projects: [
       {
         test: {
-          name: "packages",
-          include: ["packages/*/test/**/*.test.ts"],
+          name: "is-mcp-ok",
+          include: ["test/**/*.test.ts"],
           exclude: ["**/node_modules/**"],
         },
       },
       // The site's page, with Vue's plugin, and its code that runs without Nuxt.
-      "apps/site",
+      "docs",
     ],
   },
   staged: {
@@ -80,7 +42,7 @@ export default defineConfig({
     options: { typeAware: true, typeCheck: false },
     overrides: [
       {
-        files: ["packages/is-mcp-ok/src/**"],
+        files: ["src/**"],
         rules: {
           "no-restricted-imports": ["error", mcpImports],
           "no-eval": "error",
@@ -89,7 +51,7 @@ export default defineConfig({
       },
       {
         // The CLI runs in Node and may import builtins and Ajv.
-        files: ["packages/is-mcp-ok/src/cli/**"],
+        files: ["src/cli/**"],
         rules: { "no-restricted-imports": "off" },
       },
     ],
