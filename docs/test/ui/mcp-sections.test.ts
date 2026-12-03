@@ -3,10 +3,7 @@ import { renderToString } from "vue/server-renderer";
 import { describe, expect, it } from "vite-plus/test";
 import { mcpReport } from "is-mcp-ok";
 // The session fixtures are the library's test data, not part of its published entries.
-import {
-  MCP_SESSION_SENTINEL,
-  mcpSessionFixtures,
-} from "../../../../packages/is-mcp-ok/src/session-fixtures.ts";
+import { MCP_SESSION_SENTINEL, mcpSessionFixtures } from "../../../src/session-fixtures.ts";
 import Mcp from "../../app/components/Mcp.vue";
 import Overlays from "../../app/components/Overlays.vue";
 import {

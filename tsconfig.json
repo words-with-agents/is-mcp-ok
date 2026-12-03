@@ -14,14 +14,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": [
-    "packages/*/src",
-    "packages/*/test",
-    "packages/*/scripts",
-    "packages/*/tsdown.config.ts",
-    "packages/*/vite.config.ts",
-    "scripts",
-    "tsdown.shared.ts",
-    "vite.config.ts"
-  ]
+  "include": ["src", "test", "scripts", "tsdown.config.ts", "vite.config.ts"]
 }

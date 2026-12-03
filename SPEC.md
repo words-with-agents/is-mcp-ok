@@ -4,14 +4,14 @@ How the library, the CLI and the site fit together. The rules are in `AGENTS.md`
 
 ```mermaid
 flowchart LR
-  lib["is-mcp-ok (packages/is-mcp-ok/src)"]
-  cli["CLI (packages/is-mcp-ok/src/cli)"]
-  site["apps/site (ismcpok.dev)"]
+  lib["is-mcp-ok (src)"]
+  cli["CLI (src/cli)"]
+  site["docs (ismcpok.dev)"]
   cli --> lib
   site --> lib
 ```
 
-## The library (`packages/is-mcp-ok`)
+## The library (`src`)
 
 Checks an MCP server's `tools/list` against what each MCP client does with it. The site and the CLI both report through it. It builds two entries: `index.mjs`, one self-contained module that runs in Workers and the browser, and `cli.mjs`, Node only, with its own copy of the library (`tsdown.config.ts`).
 
@@ -20,14 +20,14 @@ Checks an MCP server's `tools/list` against what each MCP client does with it. T
 - `mcpReport(session, { clients?, url? })` (`report.ts`) wraps `checkMcpToolList` with the server's `initialize` info, the tool count, the clients checked and a client-by-tool matrix of statuses and codes, then three sections at info that never touch `diagnostics`: `budget` (`budget.ts`, Claude tokens at `MCP_CHARS_PER_TOKEN.list` 2.4 from `tokens.ts`, instructions and output schemas apart from `total`), `advice` (`listAdvice` in `list-rules.ts`, the `list/*` rules) and `answers`, one `checkMcpAnswer` per call. It is what `POST /api/mcp` answers and `is-mcp-ok --json` prints.
 - `checkMcpAnswer(call, { tool?, tools? }, { index?, clients? })` (`report.ts`, with `answers/`) measures one answer in Claude tokens and returns its `causes` (`answers/causes.ts`, each measured alone, so they overlap), `removable` (every cause applied in sequence), `advice` (`answer/raw-http-error` and `answer/error-no-next-step` in `answers/errors.ts`, `answer/text-structured-mismatch` in `answers/mismatch.ts`) and `clientFindings` from `checkMcpToolResult`. Without `tools` the UUID cause is skipped.
 - Advice and causes hold counts, rule ids, pointers and the key names `reportableKeys` (`keys.ts`) passes, never a value, an argument or error text. `test/privacy.test.ts` checks every `mcpSessionFixtures` entry (`session-fixtures.ts`) for its sentinel.
-- `mcpDocsUrl(code)` is the code's anchor on `https://ismcpok.dev/docs/reference/mcp`, the page in `apps/site/content/docs/reference/mcp.md`. Each code in `MCP_TOOL_LIST_CODES` and each cause in `MCP_ANSWER_CAUSES` has an anchor there; `test/docs-anchors.test.ts` fails when one is missing, so rename a heading only with its code.
+- `mcpDocsUrl(code)` is the code's anchor on `https://ismcpok.dev/docs/reference/mcp`, the page in `docs/content/docs/reference/mcp.md`. Each code in `MCP_TOOL_LIST_CODES` and each cause in `MCP_ANSWER_CAUSES` has an anchor there; `test/docs-anchors.test.ts` fails when one is missing, so rename a heading only with its code.
 - `is-mcp-ok/fixtures` (`fixtures.ts`) holds `mcpFixtures`, one per client rule: the failing and passing cases the rule tests use, and the server the site serves for it, `probe_control` beside a probe with the problem. `test/fixtures-served.test.ts` checks that each served fixture trips only its rule.
 - `mcpObservations` (`observations.ts`) records what real clients did with each rule's fixture: the rule, the client's variant when it has several (`MCP_CLIENT_VARIANTS`), version, date, `confirmed` or `not-reproduced`, a note and an evidence excerpt. A rule that holds in one variant sets `variant`, and only observations in that variant count for it. Each `McpFinding` has `evidence: "observed"` with `observed: { version, date, variant? }` when a confirmed observation counts for its rule, else `evidence: "documented"`. `test/observations.test.ts` fails when an error rule has an observation that didn't reproduce it. The reference page's "Tested in clients" table lists the same observations, in order.
 - `fetchMcpToolList` (`fetch.ts`) reads `initialize` and every `tools/list` page over Streamable HTTP. It never follows redirects. A failure throws `McpFetchError` with a `reason` and, for an HTTP answer, its `status` (and a 401's or 403's `wwwAuthenticate`). `maxPages` (40), `deadline`, `maxBytes` and the per-request `timeout` bound a read to fit one Worker request's 50 subrequests. `fetchMcpSession(url, { calls })` reads the same way, then calls each listed tool with `annotations.readOnlyHint: true` in that MCP session and returns `{ session, refused }`; `refused` names each other call as `not-listed`, `not-read-only` or `failed`, with no argument or error text. The CLI's `--call` and the site's sample calls both go through it.
 - `oauth.ts` holds the OAuth steps the CLI and the page share: discovery, PKCE, client ID metadata or dynamic registration, the `iss` check and the code exchange.
 - `src/generated/` holds Ajv's meta-schema validators, compiled ahead of time by `scripts/generate.ts` with the one Ajv helper inlined, since Workers forbid `new Function`.
 
-## The CLI (`packages/is-mcp-ok/src/cli`)
+## The CLI (`src/cli`)
 
 `bin` is `dist/cli.mjs`, built from `main.ts`, which is the only code that parses argv.
 
@@ -38,7 +38,7 @@ Checks an MCP server's `tools/list` against what each MCP client does with it. T
 - Both print through `output.ts`, on [readerly](https://github.com/words-with-agents/readerly), which tsdown bundles into `dist`, so the package keeps no runtime dependency. readerly picks the format from the reader: text for a person, CI or a pipe, `agent` for a coding agent (the verdict on line 1, one line per finding, at most 8,000 characters and a rerun line for what it cut), and `json` or `jsonl` when asked. `--json` prints the report itself, as before, and a failure as readerly's failure document on stdout. The commands never check who reads: each diagnostic, client finding and advice is one readerly record (with the checked file, when there is one), the budget, the answers and "not called" are log lines, and what to run next (`--full`, `--copilot-studio-standard`, `--call`, `check-result --tools`) is a `next` line. readerly places them for each reader, and on GitHub Actions adds an annotation for each finding of a file. The argv readerly keeps for its rerun line has every URL as `<url>` and every `--header` value as `<value>`. `test/cli.test.ts` runs the built CLI as a pipe, a coding agent and GitHub Actions.
 - `docs/mcp-session-prompt.md` is the prompt that has an agent record a session with its own client; `test/session-prompt.test.ts` reads it there.
 
-## The site (`apps/site`)
+## The site (`docs`)
 
 ismcpok.dev on Nuxt and ViteHub, deployed as one Cloudflare Worker.
 

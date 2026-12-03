@@ -1,5 +1,5 @@
 {
-  "name": "@is-mcp-ok/site",
+  "name": "is-mcp-ok-docs",
   "version": "0.0.0",
   "private": true,
   "description": "ismcpok.dev: paste an MCP server's URL and see what each MCP client does with its tools.",

@@ -1,7 +1,7 @@
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite-plus";
 
-// The site project of the root config's tests (see ../../vite.config.ts): the page's Vue components and its browser
+// The site project of the root config's tests (see ../vite.config.ts): the page's Vue components and its browser
 // and server code that runs without Nuxt.
 export default defineConfig({
   plugins: [vue()],

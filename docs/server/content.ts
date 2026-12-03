@@ -3,11 +3,11 @@ import { defineContent } from "vite-hub/content";
 import { docsCollection } from "vite-hub/docs";
 
 // The ViteHub Console edits the docs pages: a save commits to a draft branch of the repository and a
-// publish opens a pull request. The pages live in apps/site/content, so the store's root is apps/site.
+// publish opens a pull request. The pages live in docs/content, so the store's root is docs.
 // Both sign in to GitHub as the loadsheet CMS GitHub App (VITEHUB_GITHUB_APP_ID and VITEHUB_GITHUB_PRIVATE_KEY
 // on the Worker).
 export default defineContent({
-  extends: [cms, { repo: "words-with-agents/is-mcp-ok", root: "apps/site", publish: "pr" }],
+  extends: [cms, { repo: "words-with-agents/is-mcp-ok", root: "docs", publish: "pr" }],
   collections: { docs: docsCollection() },
   // The repository is public, so anyone reads published pages.
   access: "public",

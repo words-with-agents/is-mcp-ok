@@ -10,7 +10,7 @@ import type {
 import { describe, expect, it } from "vite-plus/test";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-const doc = read("../../../docs/mcp-session-prompt.md");
+const doc = read("../docs/mcp-session-prompt.md");
 const prompt = /```text\n([\s\S]*?)```/u.exec(doc)?.[1] ?? "";
 
 // Typed, so a field renamed in the report or the session fails the typecheck until the prompt follows.
