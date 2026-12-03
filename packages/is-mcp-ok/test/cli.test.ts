@@ -276,9 +276,14 @@ describe("is-mcp-ok", () => {
     const chars = await run(`${base}/mcp`, "--json", "--max-chars", "nope");
     expect(chars.status).toBe(2);
     expect(JSON.parse(chars.stdout)).toMatchObject({ status: "failed" });
-    const format = await run(`${base}/mcp`, "--json", "--format=https://example.com/p?token=fake");
-    expect(format.status).toBe(2);
-    expect(format.stdout + format.stderr).not.toMatch(/example\.com|token=fake/u);
+    for (const flag of [
+      "--format=https://example.com/p?token=fake",
+      "--format= https://example.com/p?token=fake",
+    ]) {
+      const format = await run(`${base}/mcp`, "--json", flag);
+      expect(format.status).toBe(2);
+      expect(format.stdout + format.stderr).not.toMatch(/example\.com|token=fake/u);
+    }
     expect(seen).toEqual([]);
   });
 

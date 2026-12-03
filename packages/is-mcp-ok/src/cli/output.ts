@@ -82,10 +82,9 @@ function redact(argv: readonly string[]): string[] {
   return argv.map((arg, index) => {
     if (argv[index - 1] === "--header" && !arg.startsWith("--")) return header(arg);
     if (arg.startsWith("--header=")) return `--header=${header(arg.slice("--header=".length))}`;
-    const value = /^--[^=]+=(.*)$/su.exec(arg)?.[1];
-    if (value !== undefined && URL_PATTERN.test(value))
-      return `${arg.slice(0, -value.length)}<url>`;
-    return URL_PATTERN.test(arg) ? "<url>" : arg;
+    if (!/[a-z][a-z\d+.-]*:\/\//iu.test(arg)) return arg;
+    const flag = /^--[^=]+=/u.exec(arg)?.[0];
+    return `${flag ?? ""}<url>`;
   });
 }
 
