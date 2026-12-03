@@ -16,6 +16,7 @@ import {
   mcpDocsUrl,
   type McpAdvice,
   type McpAnswer,
+  type McpBudgetDiff,
   type McpDiagnostic,
   type McpFinding,
 } from "../index.ts";
@@ -25,6 +26,11 @@ const TOOL = "is-mcp-ok";
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const percent = (share: number) => `${Math.round(share * 100)}%`;
+export const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
+
+/** A budget's change in tokens and, when the baseline costs anything, in percent. */
+export const change = (diff: McpBudgetDiff) =>
+  `${signed(diff.delta)} Claude tokens${diff.share === null ? "" : ` (${diff.share > 0 ? "+" : ""}${(diff.share * 100).toFixed(1)}%)`}`;
 
 /**
  * `--json` prints the result itself: the report `POST /api/mcp` answers, or one of its answers.

@@ -482,6 +482,78 @@ describe("is-mcp-ok budget limits", () => {
   });
 });
 
+describe("is-mcp-ok --summary", () => {
+  it("appends the result as Markdown, once a run, and says no more than the text output", async () => {
+    const file = join(scratch, "step-summary.md");
+    await writeFile(file, "earlier step");
+    const baseline = await writeList("summary-baseline", {
+      initialize: deepwiki.initialize,
+      tools: deepwiki.tools.slice(1),
+    });
+    const args = [fixture, "--baseline", baseline, "--summary", file];
+    const result = await run(...args);
+    expect(result.status).toBe(0);
+    const once = readFileSync(file, "utf8");
+    expect(once).toMatch(/^earlier step\n\n### ✅ is-mcp-ok passed\n\n/u);
+    expect(once).toContain(
+      "**Budget:** 2174 Claude tokens before any call: 553 for the tools list",
+    );
+    expect(once).toMatch(/\*\*Budget vs `\S+summary-baseline\.json`:\*\* \d+ → 2174, \+\d+/u);
+    expect(once).toContain("| --- | --: | --: | --: |");
+    expect(once).toContain("2 tools unchanged.");
+    await run(...args, "--max-increase", "1");
+    const twice = readFileSync(file, "utf8");
+    expect(twice.startsWith(once)).toBe(true);
+    expect(twice.match(/^### /gmu)).toHaveLength(2);
+    expect(twice.slice(once.length)).toMatch(/^\n+### ❌ is-mcp-ok failed\n/u);
+  });
+
+  it("never holds a header or the server's path", async () => {
+    const file = join(scratch, "private-summary.md");
+    const result = await run(
+      `${base}/private/mcp?key=abc`,
+      "--header",
+      `Authorization: Bearer ${TOKEN}`,
+      "--summary",
+      file,
+    );
+    expect(result.status).toBe(0);
+    const text = readFileSync(file, "utf8");
+    expect(text).toContain("### ✅ is-mcp-ok passed");
+    expect(text).not.toMatch(new RegExp(`${TOKEN}|key=abc|/private`, "u"));
+  });
+
+  it("a summary it can't write is a usage error, exit 2", async () => {
+    const result = await run(fixture, "--summary", join(scratch, "no-dir", "summary.md"));
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("Cannot write");
+  });
+
+  it("appends only a generic failed verdict for an unreadable input file, exit 2", async () => {
+    const file = join(scratch, "unreadable-input.md");
+    const result = await run(join(scratch, "missing-private.json"), "--summary", file);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("Cannot read");
+    expect(readFileSync(file, "utf8").trim()).toBe(
+      "### ❌ is-mcp-ok failed\n\nNo report was generated. See the CLI output for details.",
+    );
+  });
+
+  it("preserves exit 3 when the server can't be read, even if the summary can't be written", async () => {
+    const file = join(scratch, "unreadable-server.md");
+    const args = [`${base}/private/mcp?key=abc`, "--header", `Authorization: Bearer bad-${TOKEN}`];
+    const result = await run(...args, "--summary", file);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain("Cannot read the MCP server");
+    expect(readFileSync(file, "utf8").trim()).toBe(
+      "### ❌ is-mcp-ok failed\n\nNo report was generated. See the CLI output for details.",
+    );
+    const unwritable = await run(...args, "--summary", join(scratch, "no-dir", "summary.md"));
+    expect(unwritable.status).toBe(3);
+    expect(unwritable.stderr).toBe(result.stderr);
+  });
+});
+
 const S = MCP_SESSION_SENTINEL;
 
 /** Runs `is-mcp-ok <args>` with `input` on stdin. */
