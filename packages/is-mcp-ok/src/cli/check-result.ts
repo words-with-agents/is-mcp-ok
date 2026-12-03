@@ -22,6 +22,7 @@ import {
   OUTPUT_HELP,
   logSections,
   rerunWith,
+  checkReaderFlags,
   startOut,
   usageError,
 } from "./output.ts";
@@ -59,6 +60,7 @@ function fail(message: string): never {
 export async function run(argv: string[]): Promise<number> {
   const out = startOut<McpAnswer>("check-result", argv);
   try {
+    checkReaderFlags(argv);
     return await check(out, argv);
   } catch (error) {
     return out.fail(error);

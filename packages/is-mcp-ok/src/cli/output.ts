@@ -8,6 +8,7 @@ import {
   type Out,
   type Renderer,
   readerFlags,
+  resolveProfile,
   withFlag,
 } from "readerly";
 import {
@@ -59,6 +60,14 @@ export function startOut<Result extends object>(
   });
 }
 
+/**
+ * Throws the usage failure for a bad `--format` or `--max-chars`, which readerly only reports at
+ * the end, so a command stops before it reads input or makes a request.
+ */
+export function checkReaderFlags(argv: readonly string[]) {
+  resolveProfile({ tool: TOOL, argv: redact(argv) });
+}
+
 const URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//iu;
 
 /**
@@ -71,8 +80,11 @@ function redact(argv: readonly string[]): string[] {
     return isMcpHeaderName(name) ? `${name}: <value>` : "<header>";
   };
   return argv.map((arg, index) => {
-    if (argv[index - 1] === "--header") return header(arg);
+    if (argv[index - 1] === "--header" && !arg.startsWith("--")) return header(arg);
     if (arg.startsWith("--header=")) return `--header=${header(arg.slice("--header=".length))}`;
+    const value = /^--[^=]+=(.*)$/su.exec(arg)?.[1];
+    if (value !== undefined && URL_PATTERN.test(value))
+      return `${arg.slice(0, -value.length)}<url>`;
     return URL_PATTERN.test(arg) ? "<url>" : arg;
   });
 }

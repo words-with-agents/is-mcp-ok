@@ -32,6 +32,7 @@ import {
   plural,
   logSections,
   rerunWith,
+  checkReaderFlags,
   startOut,
   usageError,
 } from "./output.ts";
@@ -105,6 +106,7 @@ type Report = ReturnType<typeof mcpReport> & {
 export async function run(argv: string[]): Promise<number> {
   const out = startOut<Report>(undefined, argv);
   try {
+    checkReaderFlags(argv);
     return await check(out, argv);
   } catch (error) {
     return out.fail(error);

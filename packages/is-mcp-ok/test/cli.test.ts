@@ -271,6 +271,23 @@ describe("is-mcp-ok", () => {
     expect(result.stdout + result.stderr).not.toContain(TOKEN);
   });
 
+  it("stops on a bad reader flag before any request, and never prints a URL it holds", async () => {
+    seen.length = 0;
+    const chars = await run(`${base}/mcp`, "--json", "--max-chars", "nope");
+    expect(chars.status).toBe(2);
+    expect(JSON.parse(chars.stdout)).toMatchObject({ status: "failed" });
+    const format = await run(`${base}/mcp`, "--json", "--format=https://example.com/p?token=fake");
+    expect(format.status).toBe(2);
+    expect(format.stdout + format.stderr).not.toMatch(/example\.com|token=fake/u);
+    expect(seen).toEqual([]);
+  });
+
+  it("keeps a reader flag that follows a --header with no value", async () => {
+    const result = await run(`${base}/mcp`, "--header", "--json");
+    expect(result.status).toBe(2);
+    expect(JSON.parse(result.stdout)).toMatchObject({ status: "failed" });
+  });
+
   it.each([TOKEN, `${TOKEN} invalid: value`])(
     "does not print a rejected header",
     async (header) => {
