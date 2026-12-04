@@ -5,17 +5,14 @@
 */
 const props = defineProps<{ parts: readonly number[]; label: string }>();
 const total = () => props.parts.reduce((a, b) => a + b, 0);
-const width = (part: number) => `${total() ? (part / total()) * 100 : 0}%`;
+const width = (part: number) => ({ width: `${total() ? (part / total()) * 100 : 0}%` });
 </script>
 
 <template>
   <span class="tcell"
     ><span class="trk split" aria-hidden="true"
-      ><i
-        v-for="(part, i) in parts"
-        :key="i"
-        :class="`p${i}`"
-        :style="{ width: width(part) }" /></span
+      ><!-- doctor-disable-next-line design-system/no-inline-styles -- each part's length is its share of the row -->
+      <i v-for="(part, i) in parts" :key="i" :class="`p${i}`" :style="width(part)" /></span
     ><span class="num">{{ label }}</span></span
   >
 </template>

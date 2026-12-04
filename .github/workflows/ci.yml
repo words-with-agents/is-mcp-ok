@@ -89,5 +89,7 @@ jobs:
           name: dist
           path: dist
       - run: pnpm install --frozen-lockfile
+      # Vite Doctor fails on any error or warning in the site. Exceptions are documented at the affected lines.
+      - run: pnpm --filter is-mcp-ok-docs check:doctor
       - name: Build the site
         run: pnpm --filter is-mcp-ok-docs build

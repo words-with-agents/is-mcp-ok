@@ -1,41 +1,51 @@
 ---
-title: What is-mcp-ok checks
-description: is-mcp-ok reads an MCP server's tools/list and reports what each MCP client does with it. It runs as a web page, a CLI and a library.
+title: is-mcp-ok
+description: is-mcp-ok checks an MCP server's tools/list against what Claude, ChatGPT, Cursor and six other clients do with it, and what its tools and answers cost in tokens.
+layout: home
+seo.title: is-mcp-ok · What each MCP client does with your tools
 ---
 
-A tool that passes the MCP specification can still break in a client. Claude Code leaves out a tool whose schema isn't valid draft 2020-12, VS Code omits one that isn't valid draft-07, and Codex drops `minimum` and `maxLength` before the model sees the schema. The server answers `tools/list` normally, so nothing tells you.
+::is-mcp-ok-hero
 
-is-mcp-ok reads a server's `tools/list` and reports, for Claude Code, Claude, Anthropic's Connectors Directory, ChatGPT, Codex, Cursor, VS Code, Gemini CLI and Copilot Studio, which tools each one leaves out, cuts, rewrites or asks the user to confirm. It also says what the list costs in Claude tokens, and, given the calls a client made, what each answer costs and what in it the model could do without.
+# See your MCP server the way each client sees it
 
-## On the web
+A server can pass the MCP specification and still lose a tool in Claude Code, a constraint in Codex, or half a description in VS Code. is-mcp-ok tells you which, with the fix.
 
-Paste a public server's URL into [ismcpok.dev](/). A server that needs OAuth can be signed in to from the tab; the token stays in the tab's memory. To check a saved `tools/list` or a recorded session, run the CLI on the file.
+#agents
 
-## CLI
+```text
+Check our MCP server with npx is-mcp-ok <its URL or a saved tools/list>, following https://ismcpok.dev/docs/guide/agents.
+Fix each error and warning it prints, one at a time, and run it again until it passes.
+```
 
-Node.js 22.12 or later:
+#humans
 
 ```sh
-npx is-mcp-ok https://mcp.example.com/mcp           # read a running server
-npx is-mcp-ok https://mcp.example.com/mcp --login   # sign in first
-npx is-mcp-ok tools.json                            # check a saved list
+npx is-mcp-ok https://mcp.example.com/mcp
 ```
 
-It exits `1` on an error diagnostic, so it can fail CI. `--max-warnings 0` fails on warnings too. `npx is-mcp-ok --help` lists every option.
+::
 
-There is no GitHub Action to install: run the CLI as a step in your own workflow, with `npx` or as a dev dependency. [Run in CI](/docs/reference/mcp#run-in-ci) has workflows for a server the job starts, a deployed one and a stdio one.
+## One check, three ways in
 
-## Library
+::card-group
 
-The CLI and the site run the checks from the `is-mcp-ok` package, which runs in Node, the browser and a Cloudflare Worker:
+:::card{title="ismcpok.dev" icon="i-lucide-globe" to="/"}
+Paste a public server's URL. Sign in from the tab if it needs OAuth.
+:::
 
-```ts
-import { checkMcpToolList, fetchMcpToolList, mcpDocsUrl } from "is-mcp-ok";
+:::card{title="CLI" icon="i-lucide-terminal" to="/docs/reference/cli"}
+Read a running server or a saved list, and fail CI on what it finds.
+:::
 
-const list = await fetchMcpToolList("https://mcp.example.com/mcp");
-for (const d of checkMcpToolList(list)) console.log(d.code, mcpDocsUrl(d.code));
-```
+:::card{title="Library" icon="i-lucide-braces" to="/docs/guide/testing"}
+Run the same checks in your end-to-end tests, in Node, the browser or a Worker.
+:::
 
-## Reference
+::
 
-[MCP servers](/docs/reference/mcp) explains each Diagnostic Code and advice rule, the CLI's options and exit codes, sign-in, recorded sessions, sample calls, the source behind each client rule, and the public fixture servers for testing a client.
+## What a report holds
+
+- **Diagnostics**: what each [client](/docs/reference/clients) leaves out, cuts, rewrites or asks the user to confirm, as [Diagnostic Codes](/docs/reference/mcp#diagnostic-codes) with a fix.
+- **Budget**: what the tools list costs in Claude tokens before any call. See [Budget](/docs/guide/budget).
+- **Answers**: from a recorded session or sample calls, what each answer costs and what in it the model could do without. See [Answers](/docs/guide/answers).

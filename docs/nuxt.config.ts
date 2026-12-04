@@ -23,10 +23,14 @@ export default defineNuxtConfig({
     // `vitehub deploy` requests these after an upload, with the health route.
     deploy: { check: ["/", "/docs"] },
   },
-  // content/docs, served at /docs: the CLI, the library and the reference of every Diagnostic Code the check links to.
+  // content/docs, served at /docs: the guide, and the reference of the CLI, the clients and every Diagnostic Code the
+  // check links to.
   docs: {
     // The Gap grid mark, filled with the text color in light and dark.
     site: { name: "is-mcp-ok", url: "https://ismcpok.dev", logo: "/logo.svg" },
+    // New readers open the guide first.
+    start: { section: "guide" },
+    github: { repo: "words-with-agents/is-mcp-ok", dir: "docs/content" },
     // The app's own page, next to every docs page.
     sitemap: ["/"],
     // At the foot of the docs sidebar, next to GitHub and the theme button.

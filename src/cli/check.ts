@@ -600,12 +600,13 @@ async function readSession(path: string, flag?: string): Promise<McpSession> {
   );
 }
 
-async function readText(path: string, named = path): Promise<string> {
+async function readText(path: string, named = path, unreadable?: string): Promise<string> {
   try {
     return await readFile(path, "utf8");
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    fail(`Cannot read ${named}: ${code === "ENOENT" ? "no such file" : (error as Error).message}`);
+    const message = code === "ENOENT" ? "no such file" : (unreadable ?? (error as Error).message);
+    fail(`Cannot read ${named}: ${message}`);
   }
 }
 
@@ -643,7 +644,7 @@ function parseJson<T>(
 /** `--call`'s samples file: `[{ name, arguments? }]`. Errors name an entry, never its values. */
 async function readSamples(path: string): Promise<McpSampleCall[]> {
   return parseJson(
-    await readText(path),
+    await readText(path, path, "not readable"),
     (message) => fail(`--call ${path}: ${message}`),
     (input) => {
       if (!Array.isArray(input)) throw new TypeError("expected an array of { name, arguments }");

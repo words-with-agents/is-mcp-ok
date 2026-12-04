@@ -251,7 +251,7 @@ describe("the MCP check page on a server", () => {
     expect(html).toContain("Fine in Codex.");
     expect(html).toContain("Run in CI");
     expect(html).toContain(`title="${check.ci}"`);
-    expect(html).toContain('href="/docs/reference/mcp#run-in-ci"');
+    expect(html).toContain('href="/docs/guide/ci"');
     expect(html).not.toContain("--copilot-studio-standard");
     // Each card carries its code as an id, and the shared-link button.
     expect(html).toContain('id="MCP0005"');

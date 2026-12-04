@@ -10,7 +10,9 @@ const width = computed(
 
 <template>
   <span class="tcell"
-    ><span class="trk" aria-hidden="true"><i :style="{ width }" /></span
+    ><span class="trk" aria-hidden="true"
+      ><!-- doctor-disable-next-line design-system/no-inline-styles -- the bar's length is the row's share of the column -->
+      <i :style="{ width }" /></span
     ><span class="num">{{ label }}</span></span
   >
 </template>

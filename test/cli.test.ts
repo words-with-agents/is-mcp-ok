@@ -769,6 +769,12 @@ describe("is-mcp-ok --call", () => {
     expect(result.stderr).toContain(message);
   });
 
+  it.skipIf(process.platform === "freebsd")("reports unreadable samples consistently", async () => {
+    const result = await run(url, "--call", scratch);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(`Cannot read ${scratch}: not readable`);
+  });
+
   it.each([
     ["not JSON", `[{"name": "search_orders", "arguments": {"query": ${S}}}]`, "not valid JSON"],
     ["no array", JSON.stringify({ name: "search_orders" }), "expected an array"],
