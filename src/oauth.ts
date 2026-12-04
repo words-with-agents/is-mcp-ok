@@ -511,7 +511,7 @@ async function sendRequest(
   }
 }
 
-/** The body as a JSON object, or undefined when it isn't one. Fails past `MAX_BODY_BYTES` or the request's timeout. */
+/** The body's parsed JSON value, or undefined for an absent or invalid body. Fails past `MAX_BODY_BYTES` or the request's timeout. */
 async function readJson(
   url: string,
   response: Response,
