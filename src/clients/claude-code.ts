@@ -1,4 +1,4 @@
-import { isSchema } from "../schema.ts";
+import { isRecord } from "../json.ts";
 import type { McpClientRule, McpToolResult } from "../types.ts";
 import { declaresDraft2020OrNothing, draft2020Errors } from "../validate.ts";
 import { assumedNote, docs, hasImage, serverName, source, textLength } from "./shared.ts";
@@ -56,7 +56,7 @@ const propertyName: McpClientRule = {
   ),
   check(tool) {
     const properties = tool.inputSchema?.properties;
-    if (!isSchema(properties)) return;
+    if (!isRecord(properties)) return;
     return Object.keys(properties)
       .filter((name) => !PROPERTY_NAME.test(name))
       .map((name) => ({
@@ -80,7 +80,7 @@ const schemaDraft2020: McpClientRule = {
   ),
   check(tool) {
     const schema = tool.inputSchema;
-    if (!isSchema(schema) || !declaresDraft2020OrNothing(schema)) return;
+    if (!isRecord(schema) || !declaresDraft2020OrNothing(schema)) return;
     const errors = draft2020Errors(schema);
     if (!errors.length) return;
     return {
@@ -111,7 +111,7 @@ const rootCombinatorWithoutType: McpClientRule = {
   ),
   check(tool) {
     const schema = tool.inputSchema;
-    if (!isSchema(schema) || schema.type === "object") return;
+    if (!isRecord(schema) || schema.type === "object") return;
     const keywords = rootCombinators(schema);
     if (!keywords.length) return;
     return {
@@ -137,7 +137,7 @@ const rootCombinator: McpClientRule = {
   ),
   check(tool) {
     const schema = tool.inputSchema;
-    if (!isSchema(schema) || schema.type !== "object") return;
+    if (!isRecord(schema) || schema.type !== "object") return;
     const keywords = rootCombinators(schema);
     if (!keywords.length) return;
     return {

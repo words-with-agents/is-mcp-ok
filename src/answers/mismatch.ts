@@ -1,6 +1,7 @@
 import { reportableKeys } from "../keys.ts";
 import type { McpAdvice, McpAnswerContext, McpCall, McpToolResult } from "../types.ts";
-import { answerText, answerTexts, isRecord } from "./answer.ts";
+import { isRecord } from "../json.ts";
+import { answerText, answerTexts } from "./answer.ts";
 
 /** Keys that tell the model there is more to fetch, or how much there is. */
 const PAGING_KEY =

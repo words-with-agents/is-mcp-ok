@@ -1,4 +1,5 @@
-import { isSchema, walkSchema, type SchemaNode } from "../schema.ts";
+import { isRecord, parseJson } from "../json.ts";
+import { walkSchema, type SchemaNode } from "../schema.ts";
 import type {
   McpContentItem,
   McpListContext,
@@ -41,7 +42,7 @@ export function* schemaNodesVia(
   keywords: ReadonlySet<string>,
 ): Generator<SchemaNode & { ancestors: SchemaNode[] }> {
   const root = tool.inputSchema;
-  if (!isSchema(root)) return;
+  if (!isRecord(root)) return;
   const byPointer = new Map<string, SchemaNode>();
   for (const node of walkSchema(root)) {
     byPointer.set(node.pointer, node);
@@ -66,11 +67,11 @@ function keywordPath(root: unknown, pointer: string): string[] | undefined {
   const keywords: string[] = [];
   let node: unknown = root;
   for (let index = 0; index < tokens.length; index++) {
-    if (!isSchema(node)) return undefined;
+    if (!isRecord(node)) return undefined;
     const keyword = tokens[index]!;
     keywords.push(keyword);
     const value = node[keyword];
-    const indexed = Array.isArray(value) || (isSchema(value) && MAP_KEYWORDS.has(keyword));
+    const indexed = Array.isArray(value) || (isRecord(value) && MAP_KEYWORDS.has(keyword));
     node = indexed ? (value as Record<string, unknown>)[tokens[++index]!] : value;
   }
   return keywords;
@@ -266,14 +267,6 @@ export function structuredContentHidesText(result: McpToolResult): boolean {
     const text = item.text!;
     return text.trim() !== "" && !jsonEqual(parseJson(text), result.structuredContent);
   });
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
 }
 
 function jsonEqual(left: unknown, right: unknown): boolean {

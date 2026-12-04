@@ -2,7 +2,7 @@ import { checkMcpClientLimits, type CheckMcpClientLimitsOptions } from "./check.
 import { declaredHintFix } from "./clients/claude-directory.ts";
 import { mcpEndpointLabel } from "./endpoint.ts";
 import { normalizeToolList } from "./input.ts";
-import { isSchema } from "./schema.ts";
+import { isRecord } from "./json.ts";
 import type {
   McpClient,
   McpCode,
@@ -37,6 +37,13 @@ export const MCP_CLIENT_LABELS: Record<McpClient, string> = {
   "gemini-cli": "Gemini CLI",
   "copilot-studio": "Copilot Studio",
 };
+
+export function isMcpClient(id: string): id is McpClient {
+  return Object.hasOwn(MCP_CLIENT_LABELS, id);
+}
+
+/** Every client the rules cover, in the order of `MCP_CLIENT_LABELS`. */
+export const MCP_CLIENTS: readonly McpClient[] = Object.keys(MCP_CLIENT_LABELS).filter(isMcpClient);
 
 export interface CheckMcpToolListOptions extends CheckMcpClientLimitsOptions {
   /** The server's endpoint. Findings name the server by its origin when it has no name. */
@@ -412,7 +419,7 @@ export interface AnnotationsProblem {
 export function annotationsProblem(tool: McpTool): AnnotationsProblem | undefined {
   if (tool.annotations === undefined) return;
   const record: unknown = tool.annotations;
-  if (!isSchema(record))
+  if (!isRecord(record))
     return {
       why: `sends \`annotations\` as ${valueKind(record)}, not an object. ${SDK_REJECTS}`,
       schema: false,

@@ -1,5 +1,6 @@
 import type { McpAdvice, McpAnswerContext, McpCall, McpToolResult } from "../types.ts";
-import { answerText, isRecord } from "./answer.ts";
+import { isRecord } from "../json.ts";
+import { answerText } from "./answer.ts";
 
 /** What an HTTP client library or a backend hands back when a request fails, with the status as group 1. */
 const HTTP_LINES: readonly RegExp[] = [

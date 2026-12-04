@@ -1,4 +1,4 @@
-import { isSchema } from "../schema.ts";
+import { isRecord } from "../json.ts";
 import type { McpClientRule } from "../types.ts";
 import { draft07Errors } from "../validate.ts";
 import {
@@ -72,7 +72,7 @@ const schemaDraft07: McpClientRule = {
   ),
   check(tool) {
     const schema = tool.inputSchema;
-    if (!isSchema(schema)) return;
+    if (!isRecord(schema)) return;
     // VS Code adds an empty `properties` before validating.
     const errors = draft07Errors(schema.properties ? schema : { ...schema, properties: {} });
     if (!errors.length) return;
@@ -97,7 +97,7 @@ const rootCombinator: McpClientRule = {
   ),
   check(tool) {
     const schema = tool.inputSchema;
-    if (!isSchema(schema)) return;
+    if (!isRecord(schema)) return;
     const keywords = ROOT_KEYWORDS.filter((keyword) => Object.hasOwn(schema, keyword));
     if (!keywords.length) return;
     return {

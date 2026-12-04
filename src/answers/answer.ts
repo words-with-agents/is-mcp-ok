@@ -19,7 +19,3 @@ export function answerChars(result: McpToolResult): number {
   if (result.structuredContent === undefined || result.structuredContent === null) return 0;
   return JSON.stringify(result.structuredContent).length;
 }
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}

@@ -1,7 +1,8 @@
 import { reportableKeys } from "../keys.ts";
 import { claudeTokens, MCP_CHARS_PER_TOKEN } from "../tokens.ts";
 import type { McpAmount, McpAnswerCause, McpAnswerContext, McpCall, McpTool } from "../types.ts";
-import { answerChars, answerTexts, isRecord } from "./answer.ts";
+import { isRecord, parseJson } from "../json.ts";
+import { answerChars, answerTexts } from "./answer.ts";
 
 /** What an answer's causes add, each on its own, and what all of them remove applied in sequence. */
 export interface McpAnswerCauses {
@@ -144,16 +145,6 @@ function answerParts(call: McpCall): Part[] {
   }
   const structured = call.result.structuredContent;
   return structured !== null && typeof structured === "object" ? [{ data: structured }] : [];
-}
-
-function parseJson(text: string): unknown {
-  const trimmed = text.trim();
-  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return undefined;
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    return undefined;
-  }
 }
 
 function remove(cause: DataCause, value: unknown, ids: boolean | undefined): Removal | undefined {
