@@ -7,6 +7,7 @@ import {
   claudeTokens,
   listAdvice,
   MCP_CHARS_PER_TOKEN,
+  MCP_CLIENTS,
   mcpBudget,
   mcpDocsUrl,
   mcpReport,
@@ -17,6 +18,11 @@ import { mcpSessionFixtures } from "../src/session-fixtures.ts";
 const list = normalizeToolList(
   JSON.parse(readFileSync(new URL("./fixtures/nuxt.json", import.meta.url), "utf8")),
 );
+
+test("the public client list used by default reports is frozen", () => {
+  expect(Object.isFrozen(MCP_CLIENTS)).toBe(true);
+  expect(mcpReport(list).clients.map(({ id }) => id)).toEqual(MCP_CLIENTS);
+});
 
 test("mcpReport holds checkMcpToolList's diagnostics and a cell per client and tool", () => {
   const report = mcpReport(list);

@@ -1,5 +1,6 @@
 import { reportableKeys } from "./keys.ts";
-import { isSchema, walkSchema } from "./schema.ts";
+import { isRecord } from "./json.ts";
+import { walkSchema } from "./schema.ts";
 import type { McpAdvice, McpJsonSchema, McpTool, McpToolList } from "./types.ts";
 
 /**
@@ -64,7 +65,7 @@ function keyStyle(key: string): KeyStyle | undefined {
 function propertyNames(schema: unknown): string[] {
   const names = new Set<string>();
   for (const node of walkSchema(schema)) {
-    if (isSchema(node.schema.properties))
+    if (isRecord(node.schema.properties))
       for (const key of Object.keys(node.schema.properties)) names.add(key);
   }
   return [...names];
@@ -115,14 +116,14 @@ function outputKeyAdvice(tool: McpTool): McpAdvice[] {
 function isOpenObject(schema: McpJsonSchema): boolean {
   const type = schema.type;
   if (type !== "object" && !(Array.isArray(type) && type.includes("object"))) return false;
-  if (isSchema(schema.properties) && Object.keys(schema.properties).length > 0) return false;
-  if (isSchema(schema.patternProperties) && Object.keys(schema.patternProperties).length > 0)
+  if (isRecord(schema.properties) && Object.keys(schema.properties).length > 0) return false;
+  if (isRecord(schema.patternProperties) && Object.keys(schema.patternProperties).length > 0)
     return false;
   for (const keyword of ["$ref", "anyOf", "oneOf", "allOf", "if"])
     if (schema[keyword] !== undefined) return false;
   const extra = schema.additionalProperties;
   return (
-    extra === undefined || extra === true || (isSchema(extra) && Object.keys(extra).length === 0)
+    extra === undefined || extra === true || (isRecord(extra) && Object.keys(extra).length === 0)
   );
 }
 

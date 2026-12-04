@@ -59,7 +59,7 @@ const named = (length: number) => tool({ name: "t".repeat(length) });
 const schema = (inputSchema: Record<string, unknown>) => tool({ inputSchema });
 const tools = (count: number) =>
   Array.from({ length: count }, (_, index) => tool({ name: `tool_${index}` }));
-const text = (length: number, fields: Partial<McpToolResult> = {}): McpToolResult => ({
+const plainResult = (length: number, fields: Partial<McpToolResult> = {}): McpToolResult => ({
   content: [{ type: "text", text: "x".repeat(length) }],
   ...fields,
 });
@@ -141,7 +141,7 @@ const hiddenText: McpToolResult = {
   structuredContent: { from: "structuredContent", sentinel: "LOADSHEET_SENTINEL_STRUCTURED" },
 };
 
-const definitions: Record<string, Definition> = {
+const definitions: Record<`${McpClient}/${string}`, Definition> = {
   "claude-code/tool-name-length": {
     fail: named(121),
     pass: named(120),
@@ -213,8 +213,8 @@ const definitions: Record<string, Definition> = {
     served: { instructions: false },
   },
   "claude-code/result-saved-to-file": {
-    fail: text(50_001),
-    pass: text(50_000),
+    fail: plainResult(50_001),
+    pass: plainResult(50_000),
     // Over 50,000 characters the token warning fires too, so the probe lowers the limit to 20,000.
     served: {
       probe: { _meta: { "anthropic/maxResultSizeChars": 20_000 } },
@@ -222,18 +222,18 @@ const definitions: Record<string, Definition> = {
     },
   },
   "claude-code/error-result-truncated": {
-    fail: text(11_025, { isError: true }),
-    pass: text(11_024, { isError: true }),
+    fail: plainResult(11_025, { isError: true }),
+    pass: plainResult(11_024, { isError: true }),
     served: { result: textResult(20_000, { isError: true }) },
   },
   "claude-code/result-token-warning": {
-    fail: text(40_002),
-    pass: text(40_001),
+    fail: plainResult(40_002),
+    pass: plainResult(40_001),
     served: { result: textResult(45_000) },
   },
   "claude/result-size": {
-    fail: text(150_001),
-    pass: text(150_000),
+    fail: plainResult(150_001),
+    pass: plainResult(150_000),
     served: { result: textResult(160_000) },
   },
   "claude-directory/tool-name-length": {
@@ -450,7 +450,7 @@ function serve(rule: string, client: string, served: Served): McpFixtureServer {
 /** One fixture per client rule, keyed by rule id, such as `vscode/tool-count`. */
 export const mcpFixtures: Readonly<Record<string, McpRuleFixture>> = Object.fromEntries(
   Object.entries(definitions).map(([rule, { served, ...cases }]) => {
-    const client = rule.slice(0, rule.indexOf("/")) as McpClient;
+    const client = rule.slice(0, rule.indexOf("/")) as McpClient; // `Object.entries` widens the `<client>/<rule>` keys to string.
     return [rule, { rule, client, ...cases, server: serve(rule, client, served) }];
   }),
 );

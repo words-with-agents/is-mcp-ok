@@ -53,7 +53,9 @@ export { claudeTokens, MCP_CHARS_PER_TOKEN } from "./tokens.ts";
 export {
   annotationsProblem,
   checkMcpToolList,
+  isMcpClient,
   MCP_CLIENT_LABELS,
+  MCP_CLIENTS,
   MCP_TOOL_LIST_CODES,
   nameProblems,
   type AnnotationsProblem,

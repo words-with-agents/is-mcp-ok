@@ -17,7 +17,7 @@ function pointersWhere(
   return pointers;
 }
 
-export const numericExclusiveMinimum: McpClientRule = {
+const numericExclusiveMinimum: McpClientRule = {
   client: "copilot-studio",
   rule: "copilot-studio/numeric-exclusive-minimum",
   scope: "tool",
@@ -41,7 +41,7 @@ export const numericExclusiveMinimum: McpClientRule = {
   },
 };
 
-export const reference: McpClientRule = {
+const reference: McpClientRule = {
   client: "copilot-studio",
   rule: "copilot-studio/reference",
   scope: "tool",
@@ -65,7 +65,7 @@ export const reference: McpClientRule = {
   },
 };
 
-export const typeArray: McpClientRule = {
+const typeArray: McpClientRule = {
   client: "copilot-studio",
   rule: "copilot-studio/type-array",
   scope: "tool",
@@ -93,7 +93,7 @@ export const typeArray: McpClientRule = {
   },
 };
 
-export const enumAsString: McpClientRule = {
+const enumAsString: McpClientRule = {
   client: "copilot-studio",
   rule: "copilot-studio/enum-as-string",
   scope: "tool",

@@ -6,7 +6,7 @@ const SUBMISSION = "https://claude.com/docs/connectors/building/submission";
 const ANNOTATIONS_QUOTE =
   "Every tool must include a `title` and the applicable hint: `readOnlyHint: true` for read-only tools, and `destructiveHint: true` for tools that modify or delete data.";
 
-export const toolNameLength: McpClientRule = {
+const toolNameLength: McpClientRule = {
   client: "claude-directory",
   rule: "claude-directory/tool-name-length",
   scope: "tool",
@@ -25,7 +25,7 @@ export const toolNameLength: McpClientRule = {
   },
 };
 
-export const missingTitle: McpClientRule = {
+const missingTitle: McpClientRule = {
   client: "claude-directory",
   rule: "claude-directory/missing-title",
   scope: "tool",
@@ -70,7 +70,7 @@ export function declaredHintFix(hints: {
   return "Add `destructiveHint: true` to the annotations if the tool can modify or delete data, which the Connectors Directory asks for. The tool declares `readOnlyHint: false`, so marking it read-only is not the fix. If it only adds data, `destructiveHint: false` is the accurate MCP hint, though the Directory review still asks for one hint to be true.";
 }
 
-export const missingHint: McpClientRule = {
+const missingHint: McpClientRule = {
   client: "claude-directory",
   rule: "claude-directory/missing-hint",
   scope: "tool",

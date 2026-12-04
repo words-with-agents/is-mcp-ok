@@ -1,13 +1,9 @@
-import { isSchema, walkSchema, type SchemaNode } from "../schema.ts";
-import type {
-  McpContentItem,
-  McpListContext,
-  McpSource,
-  McpTool,
-  McpToolResult,
-} from "../types.ts";
+import { isRecord, parseJson } from "../json.ts";
+import { answerTexts } from "../answers/answer.ts";
+import { walkSchema, type SchemaNode } from "../schema.ts";
+import type { McpListContext, McpSource, McpTool, McpToolResult } from "../types.ts";
 
-export const CHECKED = "2026-11-25";
+const CHECKED = "2026-11-25";
 
 export function docs(url: string, quote: string, checked = CHECKED): McpSource {
   return { url, checked, quote, kind: "docs" };
@@ -41,7 +37,7 @@ export function* schemaNodesVia(
   keywords: ReadonlySet<string>,
 ): Generator<SchemaNode & { ancestors: SchemaNode[] }> {
   const root = tool.inputSchema;
-  if (!isSchema(root)) return;
+  if (!isRecord(root)) return;
   const byPointer = new Map<string, SchemaNode>();
   for (const node of walkSchema(root)) {
     byPointer.set(node.pointer, node);
@@ -62,18 +58,25 @@ function keywordPath(root: unknown, pointer: string): string[] | undefined {
   const tokens = pointer
     .split("/")
     .slice(1)
-    .map((token) => token.replaceAll("~1", "/").replaceAll("~0", "~"));
+    .map((token) => token.replaceAll("~1", "/").replaceAll("~0", "~"))
+    .values();
   const keywords: string[] = [];
   let node: unknown = root;
-  for (let index = 0; index < tokens.length; index++) {
-    if (!isSchema(node)) return undefined;
-    const keyword = tokens[index]!;
+  for (const keyword of tokens) {
+    if (!isRecord(node)) return undefined;
     keywords.push(keyword);
     const value = node[keyword];
-    const indexed = Array.isArray(value) || (isSchema(value) && MAP_KEYWORDS.has(keyword));
-    node = indexed ? (value as Record<string, unknown>)[tokens[++index]!] : value;
+    const indexed = Array.isArray(value) || (isRecord(value) && MAP_KEYWORDS.has(keyword));
+    // A list or map keyword is followed by the item's index or the entry's name.
+    const entry = indexed ? tokens.next() : undefined;
+    node = entry === undefined ? value : entry.done ? undefined : memberOf(value, entry.value);
   }
   return keywords;
+}
+
+function memberOf(container: unknown, key: string): unknown {
+  if (Array.isArray(container)) return container[Number(key)];
+  return isRecord(container) ? container[key] : undefined;
 }
 
 const MAP_KEYWORDS = new Set([
@@ -199,6 +202,7 @@ function mentionsDefault(prose: string, value: unknown): boolean {
   }
   for (const match of prose.matchAll(/(?<=\()[ \t]*default[ \t]+([^\r\n)]+)\)/gi)) {
     if (isLocallyNegated(prose, match.index)) continue;
+    // The pattern's one group takes part in every match.
     const literal = match[1]!.trim().replace(/^`(.*)`$/, "$1");
     if (literal === value || jsonEqual(readDefaultLiteral(literal, true), value)) return true;
   }
@@ -240,20 +244,8 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function textItems(result: McpToolResult): McpContentItem[] {
-  return (result.content ?? []).filter(
-    (item) => item?.type === "text" && typeof item.text === "string",
-  );
-}
-
-export function resultText(result: McpToolResult): string {
-  return textItems(result)
-    .map((item) => item.text)
-    .join("\n");
-}
-
 export function textLength(result: McpToolResult): number {
-  return textItems(result).reduce((sum, item) => sum + item.text!.length, 0);
+  return answerTexts(result).reduce((sum, text) => sum + text.length, 0);
 }
 
 export function hasImage(result: McpToolResult): boolean {
@@ -262,30 +254,19 @@ export function hasImage(result: McpToolResult): boolean {
 
 /** Whether a nonblank text item differs from `structuredContent`. */
 export function structuredContentHidesText(result: McpToolResult): boolean {
-  return textItems(result).some((item) => {
-    const text = item.text!;
-    return text.trim() !== "" && !jsonEqual(parseJson(text), result.structuredContent);
-  });
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
+  return answerTexts(result).some(
+    (text) => text.trim() !== "" && !jsonEqual(parseJson(text), result.structuredContent),
+  );
 }
 
 function jsonEqual(left: unknown, right: unknown): boolean {
   if (left === right) return true;
   if (typeof left !== "object" || typeof right !== "object" || !left || !right) return false;
   if (Array.isArray(left) !== Array.isArray(right)) return false;
-  const leftKeys = Object.keys(left);
-  const rightKeys = Object.keys(right);
-  if (leftKeys.length !== rightKeys.length) return false;
-  return leftKeys.every(
-    (key) =>
-      Object.hasOwn(right, key) &&
-      jsonEqual((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]),
+  const leftEntries = Object.entries(left);
+  const rightEntries = new Map(Object.entries(right));
+  if (leftEntries.length !== rightEntries.size) return false;
+  return leftEntries.every(
+    ([key, value]) => rightEntries.has(key) && jsonEqual(value, rightEntries.get(key)),
   );
 }

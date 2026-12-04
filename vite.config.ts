@@ -70,6 +70,8 @@ export default defineConfig({
           "no-restricted-imports": ["error", mcpImports],
           "no-eval": "error",
           "no-new-func": "error",
+          "typescript/no-explicit-any": "error",
+          "typescript/no-unnecessary-type-assertion": "error",
         },
       },
       {

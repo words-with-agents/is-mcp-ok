@@ -1,7 +1,8 @@
 import { reportableKeys } from "../keys.ts";
 import { claudeTokens, MCP_CHARS_PER_TOKEN } from "../tokens.ts";
 import type { McpAmount, McpAnswerCause, McpAnswerContext, McpCall, McpTool } from "../types.ts";
-import { answerChars, answerTexts, isRecord } from "./answer.ts";
+import { isRecord, jsonSize, parseJson } from "../json.ts";
+import { answerChars, answerTexts } from "./answer.ts";
 
 /** What an answer's causes add, each on its own, and what all of them remove applied in sequence. */
 export interface McpAnswerCauses {
@@ -96,7 +97,7 @@ export function answerCauses(call: McpCall, context: McpAnswerContext): McpAnswe
     for (const part of parts) {
       const removal = remove(cause, part.data, ids);
       if (!removal) continue;
-      chars += size(part.data) - size(removal.value);
+      chars += jsonSize(part.data) - jsonSize(removal.value);
       count += removal.count;
       keys.push(...removal.keys);
     }
@@ -111,7 +112,7 @@ export function answerCauses(call: McpCall, context: McpAnswerContext): McpAnswe
       if (cause === "indent") continue;
       const removal = remove(cause, value, ids);
       if (!removal) continue;
-      const delta = size(value) - size(removal.value);
+      const delta = jsonSize(value) - jsonSize(removal.value);
       chars += delta;
       tokens += delta / RATIO[cause];
       value = removal.value;
@@ -137,23 +138,14 @@ function answerParts(call: McpCall): Part[] {
   if (texts.some((text) => text.length > 0)) {
     const parts: Part[] = [];
     for (const text of texts) {
-      const data = parseJson(text);
+      // trim() also drops a BOM or a no-break space, which JSON.parse rejects; `text` stays as sent for measuring.
+      const data = parseJson(text.trim());
       if (data !== null && typeof data === "object") parts.push({ data, text });
     }
     return parts;
   }
   const structured = call.result.structuredContent;
   return structured !== null && typeof structured === "object" ? [{ data: structured }] : [];
-}
-
-function parseJson(text: string): unknown {
-  const trimmed = text.trim();
-  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return undefined;
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    return undefined;
-  }
 }
 
 function remove(cause: DataCause, value: unknown, ids: boolean | undefined): Removal | undefined {
@@ -193,8 +185,8 @@ function removeFields(
 ): Removal {
   let count = 0;
   const keys: string[] = [];
-  const visit = (node: unknown): unknown => {
-    if (Array.isArray(node)) return node.map(visit);
+  const visitFields = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(visitFields);
     if (!isRecord(node)) return node;
     const out: JsonObject = {};
     for (const [key, field] of Object.entries(node)) {
@@ -203,11 +195,11 @@ function removeFields(
         keys.push(key);
         continue;
       }
-      out[key] = visit(field);
+      out[key] = visitFields(field);
     }
     return out;
   };
-  return { value: visit(value), count, keys };
+  return { value: visitFields(value), count, keys };
 }
 
 /** Replaces leaf values, passing each the key it sits under (an array's items get the array's key). */
@@ -217,11 +209,11 @@ function replaceLeaves(
 ): Removal {
   let count = 0;
   const keys: string[] = [];
-  const visit = (node: unknown, key: string | undefined): unknown => {
-    if (Array.isArray(node)) return node.map((item) => visit(item, key));
+  const visitLeaves = (node: unknown, key: string | undefined): unknown => {
+    if (Array.isArray(node)) return node.map((item) => visitLeaves(item, key));
     if (isRecord(node)) {
       const out: JsonObject = {};
-      for (const [k, field] of Object.entries(node)) out[k] = visit(field, k);
+      for (const [k, field] of Object.entries(node)) out[k] = visitLeaves(field, k);
       return out;
     }
     const next = replace(key, node);
@@ -231,7 +223,7 @@ function replaceLeaves(
     }
     return next;
   };
-  return { value: visit(value, undefined), count, keys };
+  return { value: visitLeaves(value, undefined), count, keys };
 }
 
 /**
@@ -241,20 +233,21 @@ function replaceLeaves(
 function removeConstantColumns(value: unknown): Removal {
   let count = 0;
   const keys: string[] = [];
-  const visit = (node: unknown): unknown => {
+  const visitColumns = (node: unknown): unknown => {
     if (isRecord(node)) {
       const out: JsonObject = {};
-      for (const [key, field] of Object.entries(node)) out[key] = visit(field);
+      for (const [key, field] of Object.entries(node)) out[key] = visitColumns(field);
       return out;
     }
     if (!Array.isArray(node)) return node;
-    if (node.length < 3 || !node.every(isRecord)) return node.map(visit);
-    const rows = node as JsonObject[];
+    const [first] = node;
+    if (node.length < 3 || !isRecord(first) || !node.every(isRecord)) return node.map(visitColumns);
+    const rows = node;
     const constant = new Set<string>();
-    for (const key of Object.keys(rows[0]!)) {
-      if (isEmpty(rows[0]![key])) continue;
-      const first = JSON.stringify(rows[0]![key]);
-      if (rows.every((row) => Object.hasOwn(row, key) && JSON.stringify(row[key]) === first))
+    for (const [key, value] of Object.entries(first)) {
+      if (isEmpty(value)) continue;
+      const encoded = JSON.stringify(value);
+      if (rows.every((row) => Object.hasOwn(row, key) && JSON.stringify(row[key]) === encoded))
         constant.add(key);
     }
     if (constant.size) {
@@ -265,12 +258,12 @@ function removeConstantColumns(value: unknown): Removal {
       const out: JsonObject = {};
       for (const [key, field] of Object.entries(row)) {
         if (index > 0 && constant.has(key)) continue;
-        out[key] = visit(field);
+        out[key] = visitColumns(field);
       }
       return out;
     });
   };
-  return { value: visit(value), count, keys };
+  return { value: visitColumns(value), count, keys };
 }
 
 /**
@@ -284,8 +277,9 @@ function repeatedPrefixes(value: unknown): Set<string> {
     for (const key of Object.keys(node)) {
       const prefix = dottedPrefix(key);
       if (prefix === undefined) continue;
-      if (!keysByPrefix.has(prefix)) keysByPrefix.set(prefix, new Set());
-      keysByPrefix.get(prefix)!.add(key);
+      const keys = keysByPrefix.get(prefix) ?? new Set<string>();
+      keysByPrefix.set(prefix, keys);
+      keys.add(key);
       uses.set(prefix, (uses.get(prefix) ?? 0) + 1);
     }
   });
@@ -311,28 +305,34 @@ function removeDottedPrefixes(value: unknown): Removal | undefined {
   if (prefixes.size === 0) return undefined;
   let count = 0;
   const used = new Set<string>();
-  const visit = (node: unknown): unknown => {
-    if (Array.isArray(node)) return node.map(visit);
+  const visitPrefixed = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(visitPrefixed);
     if (!isRecord(node)) return node;
     const plan = prefixPlan(Object.keys(node), prefixes);
     const out: JsonObject = {};
+    const groups = new Map<string, JsonObject>();
     for (const [key, field] of Object.entries(node)) {
       const prefix = dottedPrefix(key);
       const action = prefix === undefined ? undefined : plan.get(prefix);
       if (prefix === undefined || action === undefined) {
-        out[key] = visit(field);
+        out[key] = visitPrefixed(field);
         continue;
       }
       const short = key.slice(prefix.length);
       const head = prefix.slice(0, -1);
-      if (action === "strip") out[short] = visit(field);
-      else ((out[head] ??= {}) as JsonObject)[short] = visit(field);
+      if (action === "strip") out[short] = visitPrefixed(field);
+      else {
+        const group = groups.get(head) ?? {};
+        groups.set(head, group);
+        out[head] = group;
+        group[short] = visitPrefixed(field);
+      }
       count++;
       used.add(head);
     }
     return out;
   };
-  const renamed = visit(value);
+  const renamed = visitPrefixed(value);
   return count ? { value: renamed, count, keys: [...used] } : undefined;
 }
 
@@ -345,8 +345,9 @@ function prefixPlan(keys: string[], prefixes: Set<string>): Map<string, "strip" 
     const name = prefix !== undefined && prefixes.has(prefix) ? key.slice(prefix.length) : key;
     names.set(name, (names.get(name) ?? 0) + 1);
     if (prefix === undefined || !prefixes.has(prefix)) continue;
-    if (!byPrefix.has(prefix)) byPrefix.set(prefix, []);
-    byPrefix.get(prefix)!.push(name);
+    const shorts = byPrefix.get(prefix) ?? [];
+    byPrefix.set(prefix, shorts);
+    shorts.push(name);
   }
   const plan = new Map<string, "strip" | "group">();
   const taken = new Set(keys.filter((key) => !byPrefix.has(dottedPrefix(key) ?? "")));
@@ -369,9 +370,9 @@ function prefixPlan(keys: string[], prefixes: Set<string>): Map<string, "strip" 
 /** Keys whose timestamps all sit at midnight, so they could be dates. */
 function midnightKeys(value: unknown): Set<string> {
   const stats = new Map<string, { all: number; midnight: number }>();
-  const visit = (node: unknown, key: string | undefined) => {
-    if (Array.isArray(node)) for (const item of node) visit(item, key);
-    else if (isRecord(node)) for (const [k, field] of Object.entries(node)) visit(field, k);
+  const visitMidnight = (node: unknown, key: string | undefined) => {
+    if (Array.isArray(node)) for (const item of node) visitMidnight(item, key);
+    else if (isRecord(node)) for (const [k, field] of Object.entries(node)) visitMidnight(field, k);
     else if (typeof node === "string" && key !== undefined && TIMESTAMP.test(node)) {
       const stat = stats.get(key) ?? { all: 0, midnight: 0 };
       stat.all++;
@@ -379,7 +380,7 @@ function midnightKeys(value: unknown): Set<string> {
       stats.set(key, stat);
     }
   };
-  visit(value, undefined);
+  visitMidnight(value, undefined);
   const keys = new Set<string>();
   for (const [key, stat] of stats) if (stat.midnight === stat.all) keys.add(key);
   return keys;
@@ -418,7 +419,7 @@ function uuidCount(value: unknown): number {
  * Whether any listed tool takes an id: a `format: "uuid"` or UUID-shaped `pattern`, or a property
  * named like `id`, `orderId` or `order_ids`, at any depth of its input schema.
  */
-export function acceptsIds(tools: readonly McpTool[]): boolean {
+function acceptsIds(tools: readonly McpTool[]): boolean {
   for (const tool of tools) {
     const stack: unknown[] = [tool.inputSchema];
     while (stack.length) {
@@ -472,8 +473,4 @@ function walkObjects(value: unknown, visit: (node: JsonObject) => void): void {
     visit(value);
     for (const field of Object.values(value)) walkObjects(field, visit);
   }
-}
-
-function size(value: unknown): number {
-  return JSON.stringify(value)?.length ?? 0;
 }

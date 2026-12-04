@@ -1,8 +1,7 @@
 // `is-mcp-ok <url> --login`: an OAuth sign-in in the user's browser with a callback on
 // 127.0.0.1. The access token lives in this process for one read: never printed, never on disk.
 import { spawn } from "node:child_process";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import {
   beginMcpAuthorization,
   discoverMcpAuthorization,
@@ -10,9 +9,10 @@ import {
   McpFetchError,
   parseWwwAuthenticate,
 } from "../index.ts";
+import { errorCode, errorMessage } from "./error.ts";
 
 /** The fixed port cli-client.json lists, so a client metadata URL works without loopback port variance. */
-export const LOGIN_PORT = 33418;
+const LOGIN_PORT = 33418;
 const CLIENT_METADATA_URL = "https://ismcpok.dev/oauth/cli-client.json";
 const TIMEOUT_MS = 5 * 60_000;
 const CALLBACK_GRACE_MS = 1_000;
@@ -29,7 +29,7 @@ export class McpLoginError extends Error {
 }
 
 /** A 401, or a 403 with a Bearer challenge, is a server asking for a sign-in. */
-export function wantsSignIn(error: McpFetchError): boolean {
+function wantsSignIn(error: McpFetchError): boolean {
   if (error.status === 401) return true;
   return (
     error.status === 403 &&
@@ -95,7 +95,7 @@ async function signIn(
       respond("Signed in. You can close this tab and go back to the terminal.");
       return token.accessToken;
     } catch (error) {
-      respond(`Sign-in failed: ${(error as Error).message}`);
+      respond(`Sign-in failed: ${errorMessage(error)}`);
       throw error;
     }
   } finally {
@@ -110,12 +110,10 @@ interface Callback {
 }
 
 async function listenForCallback() {
-  let resolveNext: (callback: Callback) => void;
-  const arrived = new Promise<Callback>((resolve) => (resolveNext = resolve));
+  const { promise: arrived, resolve: resolveNext } = Promise.withResolvers<Callback>();
   let taken = false;
   let expectedState: string | undefined;
-  let respond!: (text: string) => void;
-  const outcome = new Promise<string>((resolve) => (respond = resolve));
+  const { promise: outcome, resolve: respond } = Promise.withResolvers<string>();
   const answer = (res: ServerResponse) => {
     void outcome.then((text) => {
       if (res.destroyed) return;
@@ -129,7 +127,7 @@ async function listenForCallback() {
     });
   };
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
-    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const origin = `http://127.0.0.1:${listeningPort(server)}`;
     const url = new URL(req.url ?? "/", origin);
     if (req.method !== "GET" || url.pathname !== "/callback") {
       res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("Not found\n");
@@ -151,7 +149,7 @@ async function listenForCallback() {
     server.close();
     server.closeAllConnections();
   };
-  const close = () => {
+  const shutdown = () => {
     if (taken) setTimeout(shut, CALLBACK_GRACE_MS);
     else shut();
   };
@@ -166,12 +164,12 @@ async function listenForCallback() {
   try {
     await listen(fixedPort());
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
+    if (errorCode(error) !== "EADDRINUSE") throw error;
     await listen(0);
   }
   return {
-    port: (server.address() as AddressInfo).port,
-    close,
+    port: listeningPort(server),
+    close: shutdown,
     next: async (state: string, timeoutMs: number): Promise<Callback> => {
       expectedState = state;
       let timer: NodeJS.Timeout | undefined;
@@ -193,6 +191,14 @@ async function listenForCallback() {
       }
     },
   };
+}
+
+/** The TCP port a listening server is bound to. */
+function listeningPort(server: Server): number {
+  const address = server.address();
+  if (address === null || typeof address === "string")
+    throw new McpLoginError("The sign-in callback server isn't listening on a TCP port.");
+  return address.port;
 }
 
 function page(text: string): string {

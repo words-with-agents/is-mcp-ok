@@ -1,3 +1,4 @@
+import { isRecord } from "./json.ts";
 import type { McpJsonSchema } from "./types.ts";
 
 const SCHEMA_MAPS = [
@@ -33,17 +34,16 @@ export interface SchemaNode {
 
 /** Every subschema of `root`, root first, without following `$ref`. */
 export function* walkSchema(root: unknown): Generator<SchemaNode> {
-  if (!isSchema(root)) return;
+  if (!isRecord(root)) return;
   const stack: SchemaNode[] = [{ schema: root, pointer: "", label: "" }];
-  while (stack.length) {
-    const node = stack.pop()!;
+  for (let node = stack.pop(); node; node = stack.pop()) {
     yield node;
     const children: SchemaNode[] = [];
     for (const keyword of SCHEMA_MAPS) {
       const map = node.schema[keyword];
-      if (!isSchema(map)) continue;
+      if (!isRecord(map)) continue;
       for (const [key, child] of Object.entries(map)) {
-        if (!isSchema(child)) continue;
+        if (!isRecord(child)) continue;
         const property = keyword === "properties";
         children.push({
           schema: child,
@@ -56,7 +56,7 @@ export function* walkSchema(root: unknown): Generator<SchemaNode> {
       const list = node.schema[keyword];
       if (!Array.isArray(list)) continue;
       list.forEach((child, index) => {
-        if (isSchema(child))
+        if (isRecord(child))
           children.push({
             schema: child,
             pointer: `${node.pointer}/${keyword}/${index}`,
@@ -68,14 +68,14 @@ export function* walkSchema(root: unknown): Generator<SchemaNode> {
       const value = node.schema[keyword];
       if (Array.isArray(value) && keyword === "items")
         value.forEach((child, index) => {
-          if (isSchema(child))
+          if (isRecord(child))
             children.push({
               schema: child,
               pointer: `${node.pointer}/items/${index}`,
               label: join(node.label, "[]"),
             });
         });
-      else if (isSchema(value))
+      else if (isRecord(value))
         children.push({
           schema: value,
           pointer: `${node.pointer}/${keyword}`,
@@ -84,10 +84,6 @@ export function* walkSchema(root: unknown): Generator<SchemaNode> {
     }
     stack.push(...children.reverse());
   }
-}
-
-export function isSchema(value: unknown): value is McpJsonSchema {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
 function escapePointer(key: string): string {

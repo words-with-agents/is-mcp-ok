@@ -3,6 +3,7 @@
 // PKCE S256, RFC 8707 `resource` and RFC 9207 `iss`. Only `fetch` and Web Crypto, so it runs in
 // browsers, Workers and Node alike.
 import { parseMcpEndpoint } from "./endpoint.ts";
+import { isRecord, parseJson } from "./json.ts";
 
 /**
  * Why sign-in stopped: `no-oauth` when the server publishes no resource metadata, `no-s256` when
@@ -143,23 +144,23 @@ const TOKEN_CHARS = /[!#$%&'*+.^_`|~0-9A-Za-z-]/;
 export function parseWwwAuthenticate(header: string): McpAuthChallenge | undefined {
   let pos = 0;
   const skip = (chars: RegExp) => {
-    while (pos < header.length && chars.test(header[pos]!)) pos++;
+    while (pos < header.length && chars.test(header.charAt(pos))) pos++;
   };
   const token = () => {
     const start = pos;
-    while (pos < header.length && TOKEN_CHARS.test(header[pos]!)) pos++;
+    while (pos < header.length && TOKEN_CHARS.test(header.charAt(pos))) pos++;
     return header.slice(start, pos);
   };
   const value = () => {
-    if (header[pos] !== '"') {
+    if (header.charAt(pos) !== '"') {
       const start = pos;
-      while (pos < header.length && !/[\s,]/.test(header[pos]!)) pos++;
+      while (pos < header.length && !/[\s,]/.test(header.charAt(pos))) pos++;
       return header.slice(start, pos);
     }
     let text = "";
-    for (pos++; pos < header.length && header[pos] !== '"'; pos++) {
-      if (header[pos] === "\\") pos++;
-      text += header[pos] ?? "";
+    for (pos++; pos < header.length && header.charAt(pos) !== '"'; pos++) {
+      if (header.charAt(pos) === "\\") pos++;
+      text += header.charAt(pos);
     }
     pos++;
     return text;
@@ -177,7 +178,7 @@ export function parseWwwAuthenticate(header: string): McpAuthChallenge | undefin
       const start = pos;
       const name = token();
       skip(/[ \t]/);
-      if (!name || header[pos] !== "=") {
+      if (!name || header.charAt(pos) !== "=") {
         pos = start;
         break;
       }
@@ -225,12 +226,8 @@ export async function discoverMcpAuthorization(
       "The server publishes no OAuth protected resource metadata.",
       "no-oauth",
     );
-  const resourceMetadata = found.json as McpProtectedResourceMetadata;
-  if (
-    typeof resourceMetadata.resource !== "string" ||
-    !Array.isArray(resourceMetadata.authorization_servers) ||
-    typeof resourceMetadata.authorization_servers[0] !== "string"
-  )
+  const resourceMetadata = found.json;
+  if (!isProtectedResourceMetadata(resourceMetadata))
     throw new McpAuthError(
       "The server's protected resource metadata names no resource or authorization server.",
       "invalid-metadata",
@@ -251,7 +248,7 @@ export async function discoverMcpAuthorization(
       `The authorization server ${issuer} publishes no OAuth or OpenID metadata.`,
       "invalid-metadata",
     );
-  const authorizationServer = server.json as McpAuthorizationServerMetadata;
+  const authorizationServer = server.json as McpAuthorizationServerMetadata; // Required fields are checked below.
   if (typeof authorizationServer.issuer !== "string")
     throw new McpAuthError(`The metadata at ${server.url} names no issuer.`, "invalid-metadata");
   if (trimSlash(authorizationServer.issuer) !== trimSlash(issuer))
@@ -434,15 +431,14 @@ async function post(
   body: string,
   endpoint: { name: string; secrets: string[] },
 ): Promise<Record<string, unknown> | undefined> {
-  const { response, signal } = await send(url, options, {
+  const { response, signal } = await sendRequest(url, options, {
     method: "POST",
     headers: { "content-type": contentType, accept: "application/json" },
     body,
     redirect: "manual",
   });
-  const json = (await readJson(url, response, signal, options)) as
-    | Record<string, unknown>
-    | undefined;
+  const read = await readJson(url, response, signal, options);
+  const json = isRecord(read) ? read : undefined;
   if (response.ok) return json;
   if (typeof json?.error === "string")
     throw oauthFailure(json.error, json.error_description, endpoint.secrets, response.status);
@@ -451,13 +447,30 @@ async function post(
   });
 }
 
-/** The first URL that answers 2xx JSON. A request the network or CORS blocks moves on to the next. */
-async function firstJson(urls: string[], options: RequestOptions) {
+function isProtectedResourceMetadata(
+  json: unknown,
+): json is McpProtectedResourceMetadata & { authorization_servers: [string, ...string[]] } {
+  return (
+    isRecord(json) &&
+    typeof json.resource === "string" &&
+    Array.isArray(json.authorization_servers) &&
+    typeof json.authorization_servers[0] === "string"
+  );
+}
+
+/**
+ * The first URL that answers 2xx with a JSON object or array; the caller checks its shape. A request
+ * the network or CORS blocks moves on to the next.
+ */
+async function firstJson(
+  urls: string[],
+  options: RequestOptions,
+): Promise<{ url: string; json: object } | undefined> {
   let blocked = false;
   for (const url of urls) {
-    let sent: Awaited<ReturnType<typeof send>>;
+    let sent: Awaited<ReturnType<typeof sendRequest>>;
     try {
-      sent = await send(url, options, { headers: { accept: "application/json" } });
+      sent = await sendRequest(url, options, { headers: { accept: "application/json" } });
     } catch (error) {
       if (!(error instanceof McpAuthError) || error.code !== "network") throw error;
       blocked = true;
@@ -465,11 +478,12 @@ async function firstJson(urls: string[], options: RequestOptions) {
     }
     const { response, signal } = sent;
     if (!response.ok) {
+      // The body is unread and being dropped; a failed cancel changes nothing.
       void response.body?.cancel().catch(() => {});
       continue;
     }
     const json = await readJson(url, response, signal, options);
-    if (json && typeof json === "object") return { url, json };
+    if (json !== null && typeof json === "object") return { url, json };
   }
   if (blocked)
     throw new McpAuthError(
@@ -479,7 +493,7 @@ async function firstJson(urls: string[], options: RequestOptions) {
 }
 
 /** Sends one request under its own `timeout`, returning the signal its body must be read under. */
-async function send(
+async function sendRequest(
   url: string,
   options: RequestOptions,
   init: RequestInit,
@@ -497,7 +511,7 @@ async function send(
   }
 }
 
-/** The body as JSON, or undefined when it isn't JSON. Fails past `MAX_BODY_BYTES` or the request's timeout. */
+/** The body's parsed JSON value, or undefined for an absent or invalid body. Fails past `MAX_BODY_BYTES` or the request's timeout. */
 async function readJson(
   url: string,
   response: Response,
@@ -526,14 +540,11 @@ async function readJson(
     if (error instanceof McpAuthError) throw error;
     throw requestFailure(url, error, signal, options, response.status);
   } finally {
+    // The stream is being dropped; a failed cancel changes nothing.
     void reader.cancel().catch(() => {});
     reader.releaseLock();
   }
-  try {
-    return JSON.parse(text + decoder.decode());
-  } catch {
-    return undefined;
-  }
+  return parseJson(text + decoder.decode());
 }
 
 /** Settles with `promise`, or rejects with the signal's reason once it aborts, whether or not `fetch` honours it. */

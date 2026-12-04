@@ -212,6 +212,33 @@ test("says no-oauth when no resource metadata exists", async () => {
   });
 });
 
+test.each([{ body: null }, { body: "metadata" }])(
+  "reads resource metadata that isn't a JSON object or array as no metadata ($body)",
+  async ({ body }) => {
+    const { fetch } = fakeFetch({ [PRM_PATH]: body, [PRM_ROOT]: body });
+    expect(await refusal(discoverMcpAuthorization(MCP, { fetch }))).toMatchObject({
+      code: "no-oauth",
+    });
+  },
+);
+
+test("refuses resource metadata that is a JSON array", async () => {
+  const { fetch } = fakeFetch({ [PRM_PATH]: [], [PRM_ROOT]: [] });
+  expect(await refusal(discoverMcpAuthorization(MCP, { fetch }))).toMatchObject({
+    code: "invalid-metadata",
+  });
+});
+
+test("stops at authorization server metadata that is a JSON array", async () => {
+  const { fetch } = world({
+    [`${ISSUER}/.well-known/oauth-authorization-server`]: [],
+    [`${ISSUER}/.well-known/openid-configuration`]: serverMetadata,
+  });
+  expect(await refusal(discoverMcpAuthorization(MCP, { fetch }))).toMatchObject({
+    code: "invalid-metadata",
+  });
+});
+
 test("maps a fetch TypeError, as a CORS block throws, to network", async () => {
   const fetch: typeof globalThis.fetch = async () => {
     throw new TypeError("Failed to fetch");

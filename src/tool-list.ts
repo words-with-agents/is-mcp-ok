@@ -2,7 +2,7 @@ import { checkMcpClientLimits, type CheckMcpClientLimitsOptions } from "./check.
 import { declaredHintFix } from "./clients/claude-directory.ts";
 import { mcpEndpointLabel } from "./endpoint.ts";
 import { normalizeToolList } from "./input.ts";
-import { isSchema } from "./schema.ts";
+import { isRecord } from "./json.ts";
 import type {
   McpClient,
   McpCode,
@@ -37,6 +37,15 @@ export const MCP_CLIENT_LABELS: Record<McpClient, string> = {
   "gemini-cli": "Gemini CLI",
   "copilot-studio": "Copilot Studio",
 };
+
+export function isMcpClient(id: string): id is McpClient {
+  return Object.hasOwn(MCP_CLIENT_LABELS, id);
+}
+
+/** Every client the rules cover, in the order of `MCP_CLIENT_LABELS`. */
+export const MCP_CLIENTS: readonly McpClient[] = Object.freeze(
+  Object.keys(MCP_CLIENT_LABELS).filter(isMcpClient),
+);
 
 export interface CheckMcpToolListOptions extends CheckMcpClientLimitsOptions {
   /** The server's endpoint. Findings name the server by its origin when it has no name. */
@@ -114,7 +123,7 @@ export function checkMcpToolList(
   const findings = checkMcpClientLimits(list, options);
   const codes = new Set(options.codes ?? MCP_TOOL_LIST_CODES);
   const defined = new Set(options.definedTools);
-  const name = serverName(list, options.serverName);
+  const name = reportedServerName(list, options.serverName);
   const label =
     name ??
     (options.url === undefined ? undefined : mcpEndpointLabel(options.url)) ??
@@ -147,7 +156,7 @@ export function checkMcpToolList(
     );
 }
 
-function serverName(list: McpToolList, alias: string | undefined): string | undefined {
+function reportedServerName(list: McpToolList, alias: string | undefined): string | undefined {
   const name = alias ?? list.initialize?.serverInfo?.name;
   return typeof name === "string" && name ? name : undefined;
 }
@@ -348,7 +357,7 @@ function briefRow(participle: string, findings: McpFinding[]): string {
     const shown = fields.length > 4 ? [...fields.slice(0, 3), `${fields.length - 3} more`] : fields;
     return `${shown.length ? `${shown.join(", ")} ` : ""}${participle} in ${clients}`;
   });
-  const value = findings.length === 1 ? findings[0]!.measured : undefined;
+  const value = findings.length === 1 ? findings[0]?.measured : undefined;
   return `${clauses.join("; ")}${value ? ` (${value.value} ${value.unit}, limit ${value.limit})` : ""}`;
 }
 
@@ -412,7 +421,7 @@ export interface AnnotationsProblem {
 export function annotationsProblem(tool: McpTool): AnnotationsProblem | undefined {
   if (tool.annotations === undefined) return;
   const record: unknown = tool.annotations;
-  if (!isSchema(record))
+  if (!isRecord(record))
     return {
       why: `sends \`annotations\` as ${valueKind(record)}, not an object. ${SDK_REJECTS}`,
       schema: false,

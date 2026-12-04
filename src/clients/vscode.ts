@@ -1,4 +1,4 @@
-import { isSchema } from "../schema.ts";
+import { isRecord } from "../json.ts";
 import type { McpClientRule } from "../types.ts";
 import { draft07Errors } from "../validate.ts";
 import {
@@ -59,7 +59,7 @@ const GPT4_DROPPED_CONSTRAINTS = new Set([
   "uniqueItems",
 ]);
 
-export const schemaDraft07: McpClientRule = {
+const schemaDraft07: McpClientRule = {
   client: "vscode",
   rule: "vscode/schema-draft-07",
   scope: "tool",
@@ -72,7 +72,7 @@ export const schemaDraft07: McpClientRule = {
   ),
   check(tool) {
     const schema = tool.inputSchema;
-    if (!isSchema(schema)) return;
+    if (!isRecord(schema)) return;
     // VS Code adds an empty `properties` before validating.
     const errors = draft07Errors(schema.properties ? schema : { ...schema, properties: {} });
     if (!errors.length) return;
@@ -84,7 +84,7 @@ export const schemaDraft07: McpClientRule = {
   },
 };
 
-export const rootCombinator: McpClientRule = {
+const rootCombinator: McpClientRule = {
   client: "vscode",
   rule: "vscode/root-combinator",
   scope: "tool",
@@ -97,7 +97,7 @@ export const rootCombinator: McpClientRule = {
   ),
   check(tool) {
     const schema = tool.inputSchema;
-    if (!isSchema(schema)) return;
+    if (!isRecord(schema)) return;
     const keywords = ROOT_KEYWORDS.filter((keyword) => Object.hasOwn(schema, keyword));
     if (!keywords.length) return;
     return {
@@ -109,7 +109,7 @@ export const rootCombinator: McpClientRule = {
   },
 };
 
-export const missingDescription: McpClientRule = {
+const missingDescription: McpClientRule = {
   client: "vscode",
   rule: "vscode/missing-description",
   scope: "tool",
@@ -130,7 +130,7 @@ export const missingDescription: McpClientRule = {
   },
 };
 
-export const toolCount: McpClientRule = {
+const toolCount: McpClientRule = {
   client: "vscode",
   rule: "vscode/tool-count",
   scope: "server",
@@ -152,7 +152,7 @@ export const toolCount: McpClientRule = {
   },
 };
 
-export const arrayWithoutItems: McpClientRule = {
+const arrayWithoutItems: McpClientRule = {
   client: "vscode",
   rule: "vscode/array-without-items",
   scope: "tool",
@@ -179,7 +179,7 @@ export const arrayWithoutItems: McpClientRule = {
   },
 };
 
-export const gpt4DescriptionLength: McpClientRule = {
+const gpt4DescriptionLength: McpClientRule = {
   client: "vscode",
   rule: "vscode/gpt-4-description-length",
   scope: "tool",
@@ -211,7 +211,7 @@ export const gpt4DescriptionLength: McpClientRule = {
   },
 };
 
-export const gpt4DroppedConstraints: McpClientRule = {
+const gpt4DroppedConstraints: McpClientRule = {
   client: "vscode",
   rule: "vscode/gpt-4-dropped-constraints",
   scope: "tool",
@@ -236,7 +236,7 @@ export const gpt4DroppedConstraints: McpClientRule = {
   },
 };
 
-export const nameCharacters: McpClientRule = {
+const nameCharacters: McpClientRule = {
   client: "vscode",
   rule: "vscode/name-characters",
   scope: "tool",
@@ -258,7 +258,7 @@ export const nameCharacters: McpClientRule = {
   },
 };
 
-export const nameLength: McpClientRule = {
+const nameLength: McpClientRule = {
   client: "vscode",
   rule: "vscode/name-length",
   scope: "tool",
@@ -290,7 +290,7 @@ export const nameLength: McpClientRule = {
   },
 };
 
-export const structuredContentOnly: McpClientRule = {
+const structuredContentOnly: McpClientRule = {
   client: "vscode",
   rule: "vscode/structured-content-replaces-text",
   scope: "result",
