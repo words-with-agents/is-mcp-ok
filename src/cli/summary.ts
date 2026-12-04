@@ -37,7 +37,7 @@ function cell(text: string): string {
     .replaceAll("|", "\\|");
 }
 
-const table = (header: string[], align: string[], rows: string[][]) => [
+const markdownTable = (header: string[], align: string[], rows: string[][]) => [
   `| ${header.join(" | ")} |`,
   `| ${align.join(" | ")} |`,
   ...rows.map((row) => `| ${row.join(" | ")} |`),
@@ -69,7 +69,7 @@ export function summaryMarkdown(input: SummaryInput): string {
         cell(record.message),
       ];
     });
-    lines.push("", ...table(["", "Code", "Finding"], ["---", "---", "---"], rows));
+    lines.push("", ...markdownTable(["", "Code", "Finding"], ["---", "---", "---"], rows));
     lines.push(...more(records.length - SUMMARY_ROWS, "finding"));
   }
 
@@ -90,12 +90,11 @@ export function summaryMarkdown(input: SummaryInput): string {
     const rows = diff.tools
       .slice(0, SUMMARY_ROWS - Number(instructionsChanged))
       .map((tool) => budgetRow(cell(tool.tool), tool));
-    if (instructionsChanged)
-      rows.unshift(budgetRow("_instructions_", diff.instructions));
+    if (instructionsChanged) rows.unshift(budgetRow("_instructions_", diff.instructions));
     if (rows.length) {
       lines.push(
         "",
-        ...table(["", "Before", "After", "Change"], ["---", "--:", "--:", "--:"], rows),
+        ...markdownTable(["", "Before", "After", "Change"], ["---", "--:", "--:", "--:"], rows),
       );
       lines.push(...more(rowCount - SUMMARY_ROWS, "change"));
     }

@@ -217,9 +217,9 @@ async function checkReport(
   positionals: string[],
   argv: string[],
 ) {
-  if (positionals.length !== 1)
+  const [target] = positionals;
+  if (positionals.length !== 1 || target === undefined)
     fail(`Expected one MCP server URL or tools/list file, got ${positionals.length}`);
-  const target = positionals[0]!;
 
   const clients = parseClients(values.client);
   const standard = values["copilot-studio-standard"];
@@ -232,9 +232,7 @@ async function checkReport(
   if (maxTokens !== undefined && !/^\d+$/u.test(maxTokens))
     fail(`--max-tokens takes a whole number, got ${maxTokens}`);
   const maxIncrease = values["max-increase"];
-  const increase =
-    maxIncrease === undefined ? undefined : /^(\d+(?:\.\d+)?)(%?)$/u.exec(maxIncrease);
-  if (maxIncrease !== undefined && !increase)
+  if (maxIncrease !== undefined && !/^\d+(?:\.\d+)?%?$/u.test(maxIncrease))
     fail(
       `--max-increase takes a number of tokens or a percentage, such as 200 or 5%, got ${maxIncrease}`,
     );
@@ -252,7 +250,9 @@ async function checkReport(
 
   // Read before the server, so a missing baseline stops the run before any request.
   const baseline =
-    values.baseline === undefined ? undefined : await readSession(values.baseline, "--baseline");
+    values.baseline === undefined
+      ? undefined
+      : { file: values.baseline, session: await readSession(values.baseline, "--baseline") };
 
   // Messages and output name the origin only: a path or query can hold a token.
   const endpoint = url ? mcpEndpointLabel(target) : undefined;
@@ -279,7 +279,10 @@ async function checkReport(
     ...(refused ? { refused } : {}),
   };
   if (baseline)
-    report.budgetDiff = mcpBudgetDiff(mcpBudget(baseline, report.budget.ratio), report.budget);
+    report.budgetDiff = mcpBudgetDiff(
+      mcpBudget(baseline.session, report.budget.ratio),
+      report.budget,
+    );
   out.set(report);
 
   const file = url ? undefined : target;
@@ -296,7 +299,7 @@ async function checkReport(
   for (const record of records) out.diagnostic(record);
   logSections(out, [
     ...sections(report),
-    report.budgetDiff ? renderBudgetDiff(report.budgetDiff, values.baseline!) : [],
+    baseline && report.budgetDiff ? renderBudgetDiff(report.budgetDiff, baseline.file) : [],
   ]);
   if (report.diagnostics.length && !out.profile.full)
     out.next(rerunWith(argv, "--full"), `adds each code's link to ${DOCS}`);
@@ -322,15 +325,18 @@ async function checkReport(
   const cost = mcpBudgetCost(report.budget);
   const overTokens = maxTokens !== undefined && cost > Number(maxTokens);
   const diff = report.budgetDiff;
+  const increaseLimit = maxIncrease?.replace(/%$/u, "");
   const overIncrease =
-    !!increase &&
-    !!diff &&
-    (increase[2] ? overPercentIncrease(diff, increase[1]!) : diff.delta > Number(increase[1]));
+    diff &&
+    increaseLimit !== undefined &&
+    (maxIncrease?.endsWith("%")
+      ? overPercentIncrease(diff, increaseLimit)
+      : diff.delta > Number(increaseLimit));
   const name = [report.server?.name, report.server?.version].filter(Boolean).join(" ");
   const over = [
     overLimit && `more warnings than --max-warnings ${maxWarnings}`,
     overTokens && `budget ${cost} Claude tokens, over --max-tokens ${maxTokens}`,
-    overIncrease && `budget ${change(diff!)}, over --max-increase ${maxIncrease}`,
+    overIncrease && `budget ${change(diff)}, over --max-increase ${maxIncrease}`,
   ].filter(Boolean);
   const status: SummaryInput["status"] =
     errors > 0 || answerFailures || over.length ? "failed" : "ok";
@@ -343,7 +349,7 @@ async function checkReport(
           verdict,
           records,
           budget: report.budget,
-          ...(diff ? { budgetDiff: diff, baseline: values.baseline! } : {}),
+          ...(diff && baseline ? { budgetDiff: diff, baseline: baseline.file } : {}),
         });
   return { status, verdict, markdown };
 }
@@ -436,9 +442,9 @@ async function checkResult(
   if (!name) fail("--tool names the tool that answered");
   const flag = LIST_FLAGS.find((flag) => values[flag] !== undefined);
   if (flag) fail(`--${flag} checks a server or a tools/list; --tool checks one tools/call result`);
-  if (positionals.length !== 1)
+  const [source] = positionals;
+  if (positionals.length !== 1 || source === undefined)
     fail(`Expected one tools/call result file, or - for stdin, got ${positionals.length}`);
-  const source = positionals[0]!;
   if (isUrl(source)) fail("--tool checks a saved tools/call result: pass its file, or - for stdin");
   const clients = parseClients(values.client);
 
@@ -538,7 +544,7 @@ function renderBudget(budget: McpBudget): string[] {
       String(tool.outputSchema),
       String(tool.total),
     ]);
-  lines.push(...table(header, rows));
+  lines.push(...textTable(header, rows));
   if (budget.outputSchemas)
     lines.push(
       `  output schemas: ${plural(budget.outputSchemas, "token")}, outside the total; whether clients send them to the model is unverified`,
@@ -547,7 +553,7 @@ function renderBudget(budget: McpBudget): string[] {
 }
 
 /** Indented rows with the first column left-aligned and the counts after it right-aligned. */
-function table(header: string[], rows: string[][]): string[] {
+function textTable(header: string[], rows: string[][]): string[] {
   const widths = header.map((cell, column) =>
     Math.max(cell.length, ...rows.map((row) => row[column]!.length)),
   );
@@ -568,9 +574,8 @@ function overPercentIncrease(diff: McpBudgetDiff, limit: string): boolean {
 function renderBudgetDiff(diff: McpBudgetDiff, baseline: string): string[] {
   const lines = [`budget vs ${baseline}: ${diff.before} → ${diff.after}, ${change(diff)}`];
   const rows = diff.tools.map((tool) => budgetRow(tool.tool, tool));
-  if (diff.instructions.delta)
-    rows.push(budgetRow("instructions", diff.instructions));
-  if (rows.length) lines.push(...table(["", "before", "after", "change"], rows));
+  if (diff.instructions.delta) rows.push(budgetRow("instructions", diff.instructions));
+  if (rows.length) lines.push(...textTable(["", "before", "after", "change"], rows));
   if (diff.unchanged) lines.push(`  ${plural(diff.unchanged, "tool")} unchanged`);
   if (
     diff.delta !==
@@ -650,4 +655,3 @@ async function readSamples(path: string): Promise<McpSampleCall[]> {
     },
   );
 }
-

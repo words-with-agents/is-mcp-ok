@@ -121,7 +121,7 @@ export function checkMcpToolList(
   const findings = checkMcpClientLimits(list, options);
   const codes = new Set(options.codes ?? MCP_TOOL_LIST_CODES);
   const defined = new Set(options.definedTools);
-  const name = serverName(list, options.serverName);
+  const name = reportedServerName(list, options.serverName);
   const label =
     name ??
     (options.url === undefined ? undefined : mcpEndpointLabel(options.url)) ??
@@ -154,7 +154,7 @@ export function checkMcpToolList(
     );
 }
 
-function serverName(list: McpToolList, alias: string | undefined): string | undefined {
+function reportedServerName(list: McpToolList, alias: string | undefined): string | undefined {
   const name = alias ?? list.initialize?.serverInfo?.name;
   return typeof name === "string" && name ? name : undefined;
 }
@@ -355,7 +355,7 @@ function briefRow(participle: string, findings: McpFinding[]): string {
     const shown = fields.length > 4 ? [...fields.slice(0, 3), `${fields.length - 3} more`] : fields;
     return `${shown.length ? `${shown.join(", ")} ` : ""}${participle} in ${clients}`;
   });
-  const value = findings.length === 1 ? findings[0]!.measured : undefined;
+  const value = findings.length === 1 ? findings[0]?.measured : undefined;
   return `${clauses.join("; ")}${value ? ` (${value.value} ${value.unit}, limit ${value.limit})` : ""}`;
 }
 

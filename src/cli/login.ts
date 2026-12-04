@@ -110,12 +110,10 @@ interface Callback {
 }
 
 async function listenForCallback() {
-  let resolveNext: (callback: Callback) => void;
-  const arrived = new Promise<Callback>((resolve) => (resolveNext = resolve));
+  const { promise: arrived, resolve: resolveNext } = Promise.withResolvers<Callback>();
   let taken = false;
   let expectedState: string | undefined;
-  let respond!: (text: string) => void;
-  const outcome = new Promise<string>((resolve) => (respond = resolve));
+  const { promise: outcome, resolve: respond } = Promise.withResolvers<string>();
   const answer = (res: ServerResponse) => {
     void outcome.then((text) => {
       if (res.destroyed) return;
