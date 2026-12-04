@@ -1,4 +1,4 @@
-# is-mcp-ok
+<h1><img src="docs/public/favicon.svg" alt="" height="28"> is-mcp-ok</h1>
 
 <!-- automd:comark-badges packages=is-mcp-ok -->
 
