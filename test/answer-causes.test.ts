@@ -1,9 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
-import {
-  ANSWER_CAUSE_IDS,
-  answerCauseFixtures,
-  answerCauseTools,
-} from "./support/answers/causes.fixtures.ts";
+import { answerCauseFixtures, answerCauseTools } from "./support/answers/causes.fixtures.ts";
+import { ANSWER_CAUSE_IDS } from "../src/answers/cause-ids.ts";
 import { answerCauses } from "../src/answers/causes.ts";
 import { MCP_SESSION_SENTINEL } from "./support/session-fixtures.ts";
 import type { McpAnswerContext, McpCall, McpTool } from "../src/types.ts";

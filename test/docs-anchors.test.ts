@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vite-plus/test";
-import { ANSWER_CAUSE_IDS } from "./support/answers/causes.fixtures.ts";
+import { ANSWER_CAUSE_IDS } from "../src/answers/cause-ids.ts";
 import { MCP_TOOL_LIST_CODES, mcpDocsUrl } from "../src/index.ts";
 
 // The reference page every docs link of the library, the CLI and the site points into.

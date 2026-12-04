@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterAll, beforeAll, expect, test } from "vite-plus/test";
 import { checkMcpToolList, mcpReport, normalizeSession } from "../dist/index.mjs";
-import { ANSWER_CAUSE_IDS } from "./support/answers/causes.fixtures.ts";
+import { ANSWER_CAUSE_IDS } from "../src/answers/cause-ids.ts";
 import { mcpSessionFixtures } from "./support/session-fixtures.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
