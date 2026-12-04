@@ -100,9 +100,7 @@ const prompt = computed(() =>
 const serverLine = computed(() => {
   const s = r.value?.server;
   const name = `${s?.name ?? "Server"}${s?.version ? ` ${s.version}` : ""}`;
-  return [name, plural(r.value?.toolCount ?? 0, "tool"), props.url && shortUrl(props.url)]
-    .filter(Boolean)
-    .join(" · ");
+  return `${name} · ${plural(r.value?.toolCount ?? 0, "tool")}`;
 });
 
 // The problem the URL fragment points at: marked, unfolded and scrolled to whenever a result lands or the fragment changes.
@@ -166,9 +164,13 @@ const ask = computed(() =>
     <SiteTop />
     <main class="w mc" :class="{ 'mc-home': !url }">
       <div v-if="url" class="mc-bar">
-        <h1 class="mc-host mono">{{ shortUrl(url) }}</h1>
+        <McpServerMark v-if="r" :host="host" />
+        <div class="mc-id">
+          <h1 class="mc-host mono">{{ shortUrl(url) }}</h1>
+          <p v-if="r" class="mc-srv">{{ serverLine }}</p>
+        </div>
         <button type="button" data-slot="button" data-variant="ghost" @click="emit('restart')">
-          <span aria-hidden="true">←</span>Check another server
+          <span aria-hidden="true">←</span><span class="mc-again">Check another server</span>
         </button>
       </div>
       <h1 v-else class="px">Is your MCP OK?</h1>
@@ -217,8 +219,7 @@ const ask = computed(() =>
         </div>
 
         <div v-else-if="r && verdict" class="mc-res">
-          <aside class="mc-side">
-            <p class="mc-srv mono">{{ serverLine }}</p>
+          <div class="mc-verdict">
             <h2 class="px" :class="{ 's-error': verdict.breaks }">{{ verdict.title }}</h2>
             <button
               v-if="real.length"
@@ -230,10 +231,10 @@ const ask = computed(() =>
             >
               <CopyIcon :done="copied.key === prompt" />Copy fix prompt
             </button>
-            <p v-if="r.signedIn" class="mc-small">
+            <p v-if="r.signedIn" class="mc-small mc-wide">
               Read in this tab with your sign-in. Nothing was sent to ismcpok.dev.
             </p>
-            <details v-if="r.ci" class="mc-fold">
+            <details v-if="r.ci" class="mc-fold mc-wide">
               <summary>Run in CI</summary>
               <p v-if="r.copilotStudioStandardBreaks">Default check</p>
               <Cmd :fix="{ type: 'cmd', text: r.ci }" />
@@ -248,18 +249,19 @@ const ask = computed(() =>
                 <a href="/docs/guide/ci">How to set it up</a>
               </p>
             </details>
-          </aside>
+          </div>
           <div ref="reportMain" class="mc-main">
             <McpGrid v-if="grid" :grid="grid" @go="go" />
             <ol v-if="real.length" class="mc-probs">
               <McpProblem
-                v-for="p in real"
+                v-for="(p, i) in real"
                 :id="cardIds.get(p)"
                 :key="p.code"
                 :problem="p"
+                :first="i === 0"
                 :labels="labels"
                 :tools="r.toolCount"
-                :target="target?.problem === p ? target.anchor : undefined"
+                :target="target?.problem === p ? target : undefined"
                 @link="link"
               />
             </ol>
@@ -274,7 +276,7 @@ const ask = computed(() =>
                   :problem="p"
                   :labels="labels"
                   :tools="r.toolCount"
-                  :target="target?.problem === p ? target.anchor : undefined"
+                  :target="target?.problem === p ? target : undefined"
                   @link="link"
                 />
               </ol>

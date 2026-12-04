@@ -21,7 +21,13 @@ function render(fixes: string[], target?: string, toolNames?: string[]) {
   };
   return renderToString(
     createSSRApp({
-      render: () => h(McpProblem, { problem, labels: {}, tools: fixes.length, target }),
+      render: () =>
+        h(McpProblem, {
+          problem,
+          labels: {},
+          tools: fixes.length,
+          target: target ? { anchor: target } : undefined,
+        }),
     }),
   );
 }
