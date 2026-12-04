@@ -386,7 +386,7 @@
   line-height: 1.12;
   letter-spacing: -0.01em;
 }
-/* With no server yet, the form is all there is, so it sits in the middle of the window. */
+/* Before a check, center the form in the first screen above the examples. */
 :where(.ismcpok) .mc-home {
   min-height: calc(100dvh - 200px);
   align-content: center;
@@ -395,6 +395,31 @@
 }
 :where(.ismcpok) .mc-home > :is(.mc-check, .mc-try) {
   width: min(640px, 100%);
+}
+:where(.ismcpok) .mc-lede {
+  max-width: 52ch;
+  margin-top: -8px;
+  color: var(--muted-foreground);
+  font-size: 16px;
+}
+:where(.ismcpok) .mc-lede code {
+  color: var(--foreground);
+}
+/* The clients as the kit's avatar group, beside the one line on what ismcpok.dev keeps. */
+:where(.ismcpok) .mc-under {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 12px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+:where(.ismcpok) .mc-under ul {
+  margin: 0;
+}
+:where(.ismcpok) .mc-under [data-slot="avatar"] {
+  color: var(--foreground);
 }
 :where(.ismcpok) .mc-check {
   display: flex;
@@ -1157,6 +1182,209 @@
   color: var(--ui-text-dimmed);
   font-size: 12.5px;
 }
+/*
+  The home under the form, before any check: two report parts as small examples, the questions, and the CI step.
+  Each section is a heading over its content, left-aligned, as the docs read.
+*/
+:where(.ismcpok) .hm-sec {
+  display: grid;
+  gap: 16px;
+  padding-top: 96px;
+}
+:where(.ismcpok) .hm-sec h2 {
+  font-size: 30px;
+  line-height: 1.15;
+}
+:where(.ismcpok) .hm-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 8px;
+}
+:where(.ismcpok) .hm-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: var(--muted);
+}
+:where(.ismcpok) .hm-stage {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  gap: 12px;
+  min-height: 236px;
+  margin: 6px 6px 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+}
+:where(.ismcpok) .hm-txt {
+  display: grid;
+  gap: 4px;
+  padding: 16px 20px 20px;
+}
+:where(.ismcpok) .hm-txt h3 {
+  font-size: 15px;
+  font-weight: 500;
+}
+:where(.ismcpok) .hm-txt p {
+  color: var(--muted-foreground);
+}
+:where(.ismcpok) .hm-prob {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+:where(.ismcpok) .hm-code {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in oklch, var(--s-error) 12%, transparent);
+  color: var(--s-error);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+:where(.ismcpok) .hm-fix {
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+:where(.ismcpok) .hm-stage a {
+  color: var(--acc);
+}
+:where(.ismcpok) .hm-bud {
+  display: grid;
+  gap: 10px;
+}
+:where(.ismcpok) .hm-row,
+:where(.ismcpok) .hm-tot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  font-size: 12.5px;
+}
+:where(.ismcpok) .hm-row .num {
+  color: var(--muted-foreground);
+}
+:where(.ismcpok) .hm-seg {
+  display: flex;
+  width: var(--w);
+  gap: 2px;
+  height: 8px;
+  margin-top: 4px;
+}
+:where(.ismcpok) .hm-seg i {
+  flex: var(--f);
+}
+:where(.ismcpok) .hm-seg i,
+:where(.ismcpok) .hm-key span::before {
+  border-radius: 2px;
+  background: color-mix(in oklch, var(--acc) 10%, var(--muted));
+}
+:where(.ismcpok) .hm-seg [data-part="description"],
+:where(.ismcpok) .hm-key [data-part="description"]::before {
+  background: var(--acc);
+}
+:where(.ismcpok) .hm-seg [data-part="input"],
+:where(.ismcpok) .hm-key [data-part="input"]::before {
+  background: color-mix(in oklch, var(--acc) 50%, var(--muted));
+}
+:where(.ismcpok) .hm-key {
+  display: flex;
+  gap: 14px;
+  color: var(--muted-foreground);
+  font-size: 11.5px;
+}
+:where(.ismcpok) .hm-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+:where(.ismcpok) .hm-key span::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+}
+:where(.ismcpok) .hm-tot {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 500;
+}
+:where(.ismcpok) .hm-faq {
+  display: grid;
+  max-width: 680px;
+}
+:where(.ismcpok) .hm-faq details {
+  border-bottom: 1px solid var(--border);
+}
+:where(.ismcpok) .hm-faq summary {
+  padding: 14px 0;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+:where(.ismcpok) .hm-faq p {
+  max-width: 60ch;
+  padding-bottom: 16px;
+  color: var(--muted-foreground);
+}
+:where(.ismcpok) .hm-sub {
+  max-width: 52ch;
+  color: var(--muted-foreground);
+  font-size: 15px;
+}
+:where(.ismcpok) .hm-step,
+:where(.ismcpok) .hm-term {
+  max-width: 680px;
+}
+:where(.ismcpok) .hm-step {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  overflow: hidden;
+}
+:where(.ismcpok) .hm-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 6px 6px 16px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+:where(.ismcpok) .hm-sec pre {
+  margin: 0;
+  padding: 14px 16px 16px;
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 1.7;
+}
+/* A terminal is dark in both themes. */
+:where(.ismcpok) .hm-sec pre.hm-term {
+  padding: 18px 22px;
+  border-radius: 12px;
+  background: #121211;
+  color: #ececea;
+  font-size: 12.5px;
+}
+:where(.ismcpok) .hm-more {
+  color: var(--acc);
+}
+:where(.ismcpok) .hm-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 96px;
+  padding-top: 24px;
+  padding-bottom: 32px;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
 @media (hover: hover) and (pointer: fine) {
   :where(.ismcpok) .mc-gt td button:hover {
     box-shadow: inset 0 0 0 1.5px currentColor;
@@ -1193,6 +1421,15 @@
   }
   :where(.ismcpok) .mc-home h1 {
     font-size: 28px;
+  }
+  :where(.ismcpok) .hm-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :where(.ismcpok) .hm-sec {
+    padding-top: 64px;
+  }
+  :where(.ismcpok) .hm-sec h2 {
+    font-size: 24px;
   }
   :where(.ismcpok) .mc-verdict {
     grid-template-columns: minmax(0, 1fr);

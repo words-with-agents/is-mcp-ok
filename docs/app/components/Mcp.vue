@@ -8,6 +8,7 @@ import McpAnswers from "./McpAnswers.vue";
 import McpBudget from "./McpBudget.vue";
 import McpClientMark from "./McpClientMark.vue";
 import McpGrid from "./McpGrid.vue";
+import McpHome from "./McpHome.vue";
 import McpProblem from "./McpProblem.vue";
 import McpSamples from "./McpSamples.vue";
 import McpServerMark from "./McpServerMark.vue";
@@ -19,6 +20,7 @@ import {
   type McpRefusedCall,
   type McpSamplePreview,
   type McpSignIn,
+  HOME_CLIENTS,
   anchorOf,
   hostOf,
   localCommand,
@@ -162,163 +164,232 @@ const ask = computed(() =>
 <template>
   <div class="land">
     <SiteTop />
-    <main class="w mc" :class="{ 'mc-home': !url }">
-      <div v-if="url" class="mc-bar">
-        <McpServerMark v-if="r" :host="host" />
-        <div class="mc-id">
-          <h1 class="mc-host mono">{{ shortUrl(url) }}</h1>
-          <p v-if="r" class="mc-srv">{{ serverLine }}</p>
+    <main>
+      <div class="w mc" :class="{ 'mc-home': !url }">
+        <div v-if="url" class="mc-bar">
+          <McpServerMark v-if="r" :host="host" />
+          <div class="mc-id">
+            <h1 class="mc-host mono">{{ shortUrl(url) }}</h1>
+            <p v-if="r" class="mc-srv">{{ serverLine }}</p>
+          </div>
+          <button type="button" data-slot="button" data-variant="ghost" @click="emit('restart')">
+            <span aria-hidden="true">←</span><span class="mc-again">Check another server</span>
+          </button>
         </div>
-        <button type="button" data-slot="button" data-variant="ghost" @click="emit('restart')">
-          <span aria-hidden="true">←</span><span class="mc-again">Check another server</span>
-        </button>
-      </div>
-      <h1 v-else class="px">Is your MCP OK?</h1>
-      <form v-if="!url || failed" class="mc-check" @submit.prevent="check()">
-        <label for="mcp-url" class="sr">MCP server URL</label>
-        <input
-          id="mcp-url"
-          v-model="draft"
-          class="inp"
-          inputmode="url"
-          placeholder="https://mcp.example.com/mcp"
-          spellcheck="false"
-          autocomplete="off"
-          autocapitalize="off"
-        />
-        <button type="submit" data-slot="button" data-variant="solid" data-size="lg">Check</button>
-      </form>
-      <p v-if="!url" class="mc-try">
-        Try
-        <button v-for="u in TRY" :key="u" type="button" class="mc-chip" @click="check(u)">
-          {{ shortUrl(u) }}
-        </button>
-      </p>
-
-      <div aria-live="polite">
-        <div v-if="pending" class="mc-loading">
-          <span class="mc-orbit"><McpServerMark :host="host" /></span>
-          <h2 class="px">{{ host }}</h2>
-          <p class="mc-status"><span class="mc-sp" aria-hidden="true" />Reading the tools list…</p>
-          <ul class="mc-wait" aria-hidden="true">
-            <li
-              v-for="(c, i) in MCP_CLIENTS"
-              :key="c"
-              :style="{ '--i': i }"
-              :title="MCP_CLIENT_LABELS[c]"
-            >
-              <McpClientMark :id="c" :label="MCP_CLIENT_LABELS[c]" />
+        <template v-else>
+          <h1 class="px">See if your MCP server meets client standards</h1>
+          <p class="mc-lede">
+            Reads <code>tools/list</code> once and shows what 9 clients do with each tool.
+          </p>
+          <p class="mc-try">
+            Try a server
+            <button v-for="u in TRY" :key="u" type="button" class="mc-chip" @click="check(u)">
+              {{ shortUrl(u) }}
+            </button>
+          </p>
+        </template>
+        <form v-if="!url || failed" class="mc-check" @submit.prevent="check()">
+          <label for="mcp-url" class="sr">MCP server URL</label>
+          <input
+            id="mcp-url"
+            v-model="draft"
+            class="inp"
+            inputmode="url"
+            placeholder="https://mcp.example.com/mcp"
+            spellcheck="false"
+            autocomplete="off"
+            autocapitalize="off"
+          />
+          <button type="submit" data-slot="button" data-variant="solid" data-size="lg">
+            Check
+          </button>
+        </form>
+        <div v-if="!url" class="mc-under">
+          <ul data-slot="vh-avatar-group" aria-label="9 clients checked">
+            <li v-for="[id, label] in HOME_CLIENTS" :key="id" data-slot="avatar" :title="label">
+              <McpClientMark :id="id" :label="label" />
             </li>
           </ul>
-          <p v-if="finishingSignIn" class="mc-priv">
-            This tab reads the tools list and builds the report.
-          </p>
-          <p v-else class="mc-priv">
-            ismcpok.dev reads the list once and logs no URL, host or tool name.
-          </p>
+          <span>Free, no sign-up.</span>
         </div>
 
-        <div v-else-if="r && verdict" class="mc-res">
-          <div class="mc-verdict">
-            <h2 class="px" :class="{ 's-error': verdict.breaks }">{{ verdict.title }}</h2>
-            <button
-              v-if="real.length"
-              type="button"
-              data-slot="button"
-              data-variant="solid"
-              :data-done="copied.key === prompt || undefined"
-              @click="copy(prompt, 'Prompt copied, paste it into your agent')"
-            >
-              <CopyIcon :done="copied.key === prompt" />Copy fix prompt
-            </button>
-            <p v-if="r.signedIn" class="mc-small mc-wide">
-              Read in this tab with your sign-in. Nothing was sent to ismcpok.dev.
+        <div aria-live="polite">
+          <div v-if="pending" class="mc-loading">
+            <span class="mc-orbit"><McpServerMark :host="host" /></span>
+            <h2 class="px">{{ host }}</h2>
+            <p class="mc-status">
+              <span class="mc-sp" aria-hidden="true" />Reading the tools list…
             </p>
-            <details v-if="r.ci" class="mc-fold mc-wide">
-              <summary>Run in CI</summary>
-              <p v-if="r.copilotStudioStandardBreaks">Default check</p>
-              <Cmd :fix="{ type: 'cmd', text: r.ci }" />
-              <p v-if="r.copilotStudioStandardBreaks">
-                To fail CI on breaks in Copilot Studio’s standard harness, add
-                <code>--copilot-studio-standard</code> when using an is-mcp-ok version that supports
-                it. Check with <code>npx is-mcp-ok --help</code>.
-              </p>
-              <p>
-                Run it as a step in your own workflow.
-                <!-- doctor-disable-next-line nuxt/routing/prefer-nuxtlink -- Mcp.vue renders without Nuxt in test/ui, so it has no NuxtLink -->
-                <a href="/docs/guide/ci">How to set it up</a>
-              </p>
-            </details>
+            <ul class="mc-wait" aria-hidden="true">
+              <li
+                v-for="(c, i) in MCP_CLIENTS"
+                :key="c"
+                :style="{ '--i': i }"
+                :title="MCP_CLIENT_LABELS[c]"
+              >
+                <McpClientMark :id="c" :label="MCP_CLIENT_LABELS[c]" />
+              </li>
+            </ul>
+            <p v-if="finishingSignIn" class="mc-priv">
+              This tab reads the tools list and builds the report.
+            </p>
+            <p v-else class="mc-priv">
+              ismcpok.dev reads the list once and logs no URL, host or tool name.
+            </p>
           </div>
-          <div ref="reportMain" class="mc-main">
-            <McpGrid v-if="grid" :grid="grid" @go="go" />
-            <ol v-if="real.length" class="mc-probs">
-              <McpProblem
-                v-for="(p, i) in real"
-                :id="cardIds.get(p)"
-                :key="p.code"
-                :problem="p"
-                :first="i === 0"
-                :labels="labels"
-                :tools="r.toolCount"
-                :target="target?.problem === p ? target : undefined"
-                @link="link"
-              />
-            </ol>
-            <p v-else class="mc-none">Nothing to fix.</p>
-            <template v-if="notes.length">
-              <h3 class="mc-notes">Notes on client behavior</h3>
-              <ol class="mc-probs">
+
+          <div v-else-if="r && verdict" class="mc-res">
+            <div class="mc-verdict">
+              <h2 class="px" :class="{ 's-error': verdict.breaks }">{{ verdict.title }}</h2>
+              <button
+                v-if="real.length"
+                type="button"
+                data-slot="button"
+                data-variant="solid"
+                :data-done="copied.key === prompt || undefined"
+                @click="copy(prompt, 'Prompt copied, paste it into your agent')"
+              >
+                <CopyIcon :done="copied.key === prompt" />Copy fix prompt
+              </button>
+              <p v-if="r.signedIn" class="mc-small mc-wide">
+                Read in this tab with your sign-in. Nothing was sent to ismcpok.dev.
+              </p>
+              <details v-if="r.ci" class="mc-fold mc-wide">
+                <summary>Run in CI</summary>
+                <p v-if="r.copilotStudioStandardBreaks">Default check</p>
+                <Cmd :fix="{ type: 'cmd', text: r.ci }" />
+                <p v-if="r.copilotStudioStandardBreaks">
+                  To fail CI on breaks in Copilot Studio’s standard harness, add
+                  <code>--copilot-studio-standard</code> when using an is-mcp-ok version that
+                  supports it. Check with <code>npx is-mcp-ok --help</code>.
+                </p>
+                <p>
+                  Run it as a step in your own workflow.
+                  <!-- doctor-disable-next-line nuxt/routing/prefer-nuxtlink -- Mcp.vue renders without Nuxt in test/ui, so it has no NuxtLink -->
+                  <a href="/docs/guide/ci">How to set it up</a>
+                </p>
+              </details>
+            </div>
+            <div ref="reportMain" class="mc-main">
+              <McpGrid v-if="grid" :grid="grid" @go="go" />
+              <ol v-if="real.length" class="mc-probs">
                 <McpProblem
-                  v-for="p in notes"
+                  v-for="(p, i) in real"
                   :id="cardIds.get(p)"
                   :key="p.code"
                   :problem="p"
+                  :first="i === 0"
                   :labels="labels"
                   :tools="r.toolCount"
                   :target="target?.problem === p ? target : undefined"
                   @link="link"
                 />
               </ol>
-            </template>
-            <section v-if="r.advice?.length" class="mc-sec" aria-labelledby="mc-advice">
-              <h3 id="mc-advice" class="mc-sh">Advice on the tools list</h3>
-              <McpAdvice :advice="r.advice" />
-            </section>
-            <McpBudget v-if="r.budget?.tools.length" :budget="r.budget" />
-            <McpAnswers v-if="r.answers?.length" :answers="r.answers" :labels="labels" />
-            <McpSamples
-              v-if="canSample || refused"
-              :sampled="sampled"
-              :refused="refused"
-              :can-sample="canSample"
-              :sampling="sampling"
-              :preview="samplePreview"
-              :preview-refused="previewRefused"
-              :failed="sampleFailed"
-              :signed-in="r.signedIn"
-              @sample="emit('sample', $event)"
-              @cancel="emit('cancelSample')"
-            />
+              <p v-else class="mc-none">Nothing to fix.</p>
+              <template v-if="notes.length">
+                <h3 class="mc-notes">Notes on client behavior</h3>
+                <ol class="mc-probs">
+                  <McpProblem
+                    v-for="p in notes"
+                    :id="cardIds.get(p)"
+                    :key="p.code"
+                    :problem="p"
+                    :labels="labels"
+                    :tools="r.toolCount"
+                    :target="target?.problem === p ? target : undefined"
+                    @link="link"
+                  />
+                </ol>
+              </template>
+              <section v-if="r.advice?.length" class="mc-sec" aria-labelledby="mc-advice">
+                <h3 id="mc-advice" class="mc-sh">Advice on the tools list</h3>
+                <McpAdvice :advice="r.advice" />
+              </section>
+              <McpBudget v-if="r.budget?.tools.length" :budget="r.budget" />
+              <McpAnswers v-if="r.answers?.length" :answers="r.answers" :labels="labels" />
+              <McpSamples
+                v-if="canSample || refused"
+                :sampled="sampled"
+                :refused="refused"
+                :can-sample="canSample"
+                :sampling="sampling"
+                :preview="samplePreview"
+                :preview-refused="previewRefused"
+                :failed="sampleFailed"
+                :signed-in="r.signedIn"
+                @sample="emit('sample', $event)"
+                @cancel="emit('cancelSample')"
+              />
+            </div>
           </div>
-        </div>
 
-        <div
-          v-else-if="failed?.code === 'auth-required' && failed.command && oauth"
-          class="mc-state mc-signin"
-        >
-          <McpServerMark :host="host" />
-          <h2 class="px">{{ host }} needs you to sign in</h2>
-          <p v-if="oauth === 'checking'" class="mc-small">
-            Checking whether this browser can sign in…
-          </p>
-          <template v-else-if="oauth === 'blocked'">
+          <div
+            v-else-if="failed?.code === 'auth-required' && failed.command && oauth"
+            class="mc-state mc-signin"
+          >
+            <McpServerMark :host="host" />
+            <h2 class="px">{{ host }} needs you to sign in</h2>
+            <p v-if="oauth === 'checking'" class="mc-small">
+              Checking whether this browser can sign in…
+            </p>
+            <template v-else-if="oauth === 'blocked'">
+              <p v-if="failed.message">{{ failed.message }}</p>
+              <p v-else>
+                {{ host }} doesn't let a web page sign in, so run the check on your machine, which
+                opens the sign-in in your browser:
+              </p>
+              <Cmd :fix="{ type: 'cmd', text: failed.command }" />
+              <div>
+                <button
+                  type="button"
+                  data-slot="button"
+                  :data-done="copied.key === ask || undefined"
+                  @click="copy(ask, 'Prompt copied, paste it into your agent')"
+                >
+                  <CopyIcon :done="copied.key === ask" />Copy prompt for your agent
+                </button>
+              </div>
+              <template v-if="failed.tokenCommand">
+                <p>Or run the check with a token you already have:</p>
+                <Cmd :fix="{ type: 'cmd', text: failed.tokenCommand }" />
+              </template>
+            </template>
+            <template v-else>
+              <p>Sign in and this tab reads the tools list itself.</p>
+              <p v-if="failed.message" class="mc-small">{{ failed.message }}</p>
+              <div>
+                <button
+                  type="button"
+                  data-slot="button"
+                  data-variant="solid"
+                  :disabled="oauth === 'signing-in'"
+                  @click="emit('signIn')"
+                >
+                  {{ oauth === "signing-in" ? "Signing in…" : `Sign in to ${host}` }}
+                </button>
+              </div>
+              <p class="mc-priv">
+                The sign-in stays in this tab. ismcpok.dev never sees the token or the report.
+              </p>
+              <details class="mc-fold">
+                <summary>Or run it on your machine</summary>
+                <Cmd :fix="{ type: 'cmd', text: failed.command }" />
+              </details>
+            </template>
+          </div>
+
+          <div v-else-if="failed?.code === 'auth-required' && failed.command" class="mc-state">
+            <h2 class="px">This server needs a token</h2>
             <p v-if="failed.message">{{ failed.message }}</p>
-            <p v-else>
-              {{ host }} doesn't let a web page sign in, so run the check on your machine, which
-              opens the sign-in in your browser:
+            <p>
+              {{ answered }} ismcpok.dev never asks for your token, so run the same check on your
+              machine:
             </p>
             <Cmd :fix="{ type: 'cmd', text: failed.command }" />
+            <p class="mc-small">
+              Set <code>TOKEN</code> to an API key for this server first. You get the same report in
+              your terminal.
+            </p>
             <div>
               <button
                 type="button"
@@ -329,66 +400,25 @@ const ask = computed(() =>
                 <CopyIcon :done="copied.key === ask" />Copy prompt for your agent
               </button>
             </div>
-            <template v-if="failed.tokenCommand">
-              <p>Or run the check with a token you already have:</p>
-              <Cmd :fix="{ type: 'cmd', text: failed.tokenCommand }" />
-            </template>
-          </template>
-          <template v-else>
-            <p>Sign in and this tab reads the tools list itself.</p>
-            <p v-if="failed.message" class="mc-small">{{ failed.message }}</p>
-            <div>
-              <button
-                type="button"
-                data-slot="button"
-                data-variant="solid"
-                :disabled="oauth === 'signing-in'"
-                @click="emit('signIn')"
-              >
-                {{ oauth === "signing-in" ? "Signing in…" : `Sign in to ${host}` }}
-              </button>
-            </div>
-            <p class="mc-priv">
-              The sign-in stays in this tab. ismcpok.dev never sees the token or the report.
-            </p>
-            <details class="mc-fold">
-              <summary>Or run it on your machine</summary>
-              <Cmd :fix="{ type: 'cmd', text: failed.command }" />
-            </details>
-          </template>
-        </div>
+          </div>
 
-        <div v-else-if="failed?.code === 'auth-required' && failed.command" class="mc-state">
-          <h2 class="px">This server needs a token</h2>
-          <p v-if="failed.message">{{ failed.message }}</p>
-          <p>
-            {{ answered }} ismcpok.dev never asks for your token, so run the same check on your
-            machine:
-          </p>
-          <Cmd :fix="{ type: 'cmd', text: failed.command }" />
-          <p class="mc-small">
-            Set <code>TOKEN</code> to an API key for this server first. You get the same report in
-            your terminal.
-          </p>
-          <div>
-            <button
-              type="button"
-              data-slot="button"
-              :data-done="copied.key === ask || undefined"
-              @click="copy(ask, 'Prompt copied, paste it into your agent')"
-            >
-              <CopyIcon :done="copied.key === ask" />Copy prompt for your agent
-            </button>
+          <div v-else-if="failure" class="mc-state err">
+            <h2 class="px">{{ failure.title }}</h2>
+            <p>{{ failure.text }}</p>
+            <p v-if="failure.said" class="mc-said mono">The server said: {{ failure.said }}</p>
+            <Cmd v-if="failure.local && url" :fix="{ type: 'cmd', text: localCommand(url) }" />
           </div>
         </div>
-
-        <div v-else-if="failure" class="mc-state err">
-          <h2 class="px">{{ failure.title }}</h2>
-          <p>{{ failure.text }}</p>
-          <p v-if="failure.said" class="mc-said mono">The server said: {{ failure.said }}</p>
-          <Cmd v-if="failure.local && url" :fix="{ type: 'cmd', text: localCommand(url) }" />
-        </div>
       </div>
+      <McpHome v-if="!url" />
     </main>
+    <footer v-if="!url" class="w hm-foot">
+      <!-- doctor-disable-next-line nuxt/routing/prefer-nuxtlink -- Mcp.vue renders without Nuxt in test/ui, so it has no NuxtLink -->
+      <a href="/docs">Docs</a>
+      <a href="https://github.com/words-with-agents/is-mcp-ok">GitHub</a>
+      <span>MIT</span>
+      <span class="grow" />
+      <a href="https://github.com/words-with-agents">By Words With Agents</a>
+    </footer>
   </div>
 </template>

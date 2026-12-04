@@ -1,10 +1,13 @@
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
+import { MCP_CLIENT_LABELS, mcpBudget } from "is-mcp-ok";
 import { describe, expect, it } from "vite-plus/test";
+import deepWiki from "../../../test/fixtures/deepwiki.json";
 import Mcp from "../../app/components/Mcp.vue";
 import Overlays from "../../app/components/Overlays.vue";
 import {
   type McpCheck,
+  HOME_CLIENTS,
   mcpAuthPrompt,
   mcpFailure,
   mcpFixPrompt,
@@ -222,11 +225,49 @@ async function render(props: Record<string, unknown> = {}) {
 }
 
 describe("the MCP check page on a server", () => {
-  it("renders the form and three servers to try", async () => {
+  it("renders the form, three servers to try and every client", async () => {
     const html = await render();
-    expect(html).toContain("Is your MCP OK?");
+    expect(html).toContain("See if your MCP server meets client standards");
+    expect(html).toContain("Free, no sign-up.");
+    expect(html).not.toContain("We never keep URLs.");
     for (const s of ["mcp.deepwiki.com/mcp", "nuxt.com/mcp", "mcp.linear.app/mcp"])
       expect(html).toContain(s);
+    for (const [, label] of HOME_CLIENTS)
+      expect(html).toContain(`title="${label.replaceAll("'", "&#39;")}"`);
+  });
+
+  it("names the same clients as the library, which the home doesn't import", () => {
+    expect(Object.fromEntries(HOME_CLIENTS)).toEqual(MCP_CLIENT_LABELS);
+  });
+
+  it("shows the examples, the questions and the CI step under the form until a server is checked", async () => {
+    const home = await render();
+    const main = home.match(/<main\b[^>]*>(.*?)<\/main>/s)?.[1];
+    expect(main).toContain("Why tools fail, plus Claude token cost");
+    expect(main).toContain("Does it call my tools?");
+    expect(main).toContain("Fail CI before clients drop a tool");
+    expect(main).toContain("npx is-mcp-ok@0.1.1 https://mcp.example.com/mcp");
+    expect(main).not.toContain("<footer");
+    expect(home.slice(home.indexOf("</main>"))).toContain("<footer");
+    const checked = await render({ url: URL, pending: true });
+    expect(checked).not.toContain("Why tools fail");
+    expect(checked).not.toContain("Fail CI before clients drop a tool");
+  });
+
+  it("shows DeepWiki's tool-list estimate without including output schemas", async () => {
+    const budget = mcpBudget(deepWiki);
+    const home = await render();
+    expect(home).toContain(`${budget.total} estimated Claude tokens`);
+    for (const { tool, total, description, inputSchema } of budget.tools) {
+      expect(home).toContain(`${tool} ${total}`);
+      const row = home.match(
+        new RegExp(`<li><div class="hm-row mono"><span>${tool}</span>(.*?)</li>`, "s"),
+      )?.[1];
+      expect(row).toContain(`data-part="description" style="--f:${description};"`);
+      expect(row).toContain(`data-part="input" style="--f:${inputSchema};"`);
+      expect(row).toContain(`data-part="other" style="--f:${total - description - inputSchema};"`);
+    }
+    expect(home).not.toContain('data-part="output"');
   });
 
   it("swaps the form for the server's URL and a way back once a server is checked", async () => {
