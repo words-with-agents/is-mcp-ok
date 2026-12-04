@@ -29,6 +29,7 @@ const queried = () => {
 const {
   url,
   pending,
+  finishingSignIn,
   result,
   error,
   signIn,
@@ -117,6 +118,7 @@ function restart() {
   <Mcp
     :url="url"
     :pending="pending"
+    :finishing-sign-in="finishingSignIn"
     :result="result"
     :error="error"
     :sign-in="signIn"

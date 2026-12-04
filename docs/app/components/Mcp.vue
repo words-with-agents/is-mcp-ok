@@ -52,6 +52,7 @@ import { MCP_CLIENTS, MCP_CLIENT_LABELS } from "is-mcp-ok";
 const props = defineProps<{
   url?: string;
   pending?: boolean;
+  finishingSignIn?: boolean;
   result?: McpCheck;
   error?: McpCheckError;
   signIn?: McpSignIn;
@@ -207,7 +208,12 @@ const ask = computed(() =>
               <McpClientMark :id="c" :label="MCP_CLIENT_LABELS[c]" />
             </li>
           </ul>
-          <p class="mc-priv">ismcpok.dev reads the list once and logs no URL, host or tool name.</p>
+          <p v-if="finishingSignIn" class="mc-priv">
+            This tab reads the tools list and builds the report.
+          </p>
+          <p v-else class="mc-priv">
+            ismcpok.dev reads the list once and logs no URL, host or tool name.
+          </p>
         </div>
 
         <div v-else-if="r && verdict" class="mc-res">

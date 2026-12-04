@@ -464,6 +464,7 @@
 }
 :where(.ismcpok) .mc-loading h2 {
   font-size: 22px;
+  overflow-wrap: anywhere;
 }
 :where(.ismcpok) .mc-status {
   display: flex;
@@ -506,6 +507,8 @@
 }
 :where(.ismcpok) .mc-wait {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 10px;
   margin: 8px 0 4px;
   padding: 0;
@@ -531,7 +534,6 @@
   color: var(--ui-text-dimmed);
   font-size: 12.5px;
 }
-/* A server's favicon, or its letter on a tile when the favicon doesn't load. */
 :where(.ismcpok) .mc-mk {
   display: grid;
   place-items: center;
@@ -545,14 +547,10 @@
   font: 500 18px var(--font-mono);
   user-select: none;
 }
-:where(.ismcpok) .mc-mk img {
-  width: 60%;
-  height: 60%;
-  object-fit: contain;
-}
 @media (prefers-reduced-motion: reduce) {
   :where(.ismcpok) .mc-orbit::after,
-  :where(.ismcpok) .mc-wait li {
+  :where(.ismcpok) .mc-wait li,
+  :where(.ismcpok) .mc-loading .mc-sp {
     animation: none;
   }
   :where(.ismcpok) .mc-wait li {
@@ -1084,8 +1082,14 @@
 }
 :where(.ismcpok) .mc-signin {
   justify-items: center;
+  overflow-wrap: anywhere;
   padding-block: 56px;
   text-align: center;
+}
+:where(.ismcpok) .mc-signin [data-variant="solid"] {
+  height: auto;
+  min-height: 36px;
+  white-space: normal;
 }
 :where(.ismcpok) .mc-state h2 {
   font-size: 26px;

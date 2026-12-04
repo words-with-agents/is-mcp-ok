@@ -241,9 +241,15 @@ describe("the MCP check page on a server", () => {
     const loading = html.slice(html.indexOf('class="mc-loading"'));
     expect(loading).toContain('<h2 class="px">mcp.example.com</h2>');
     expect(loading).toContain("Reading the tools list…");
-    expect(loading).toContain('class="mc-mk"');
+    expect(loading).toContain('<span class="mc-mk" aria-hidden="true">E</span>');
     expect(loading.match(/<li [^>]*title="/g)).toHaveLength(9);
     expect(loading).toContain("logs no URL, host or tool name");
+  });
+
+  it("credits the tab, not the Worker, for the check after sign-in", async () => {
+    const html = await render({ url: URL, pending: true, finishingSignIn: true });
+    expect(html).toContain("This tab reads the tools list and builds the report.");
+    expect(html).not.toContain("ismcpok.dev reads the list");
   });
 
   it("renders a result: verdict aside, the grid, problems with doc links, notes open, CI folded", async () => {
