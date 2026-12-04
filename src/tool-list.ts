@@ -430,7 +430,14 @@ export function annotationsProblem(tool: McpTool): AnnotationsProblem | undefine
   }
   const markers = ["_def", "~standard", "_zod"].filter((key) => key in record);
   // Zod 4 schemas serialize to their `def`, whose `type` repeats at the top level.
-  if (typeof record.type === "string" && isSchema(record.def) && record.def.type === record.type)
+  const def = record.def;
+  if (
+    typeof record.type === "string" &&
+    typeof def === "object" &&
+    def !== null &&
+    "type" in def &&
+    def.type === record.type
+  )
     markers.push("def");
   if (!markers.length) return;
   return {
