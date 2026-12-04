@@ -1,12 +1,14 @@
 ---
 title: Reference
-description: The options, exit codes, Diagnostic Codes and advice rules of is-mcp-ok.
+description: The CLI's options and exit codes, each client rule and its source, and every Diagnostic Code and rule an is-mcp-ok report holds.
 ---
 
-The CLI's options and exit codes, each Diagnostic Code, cause and advice rule a report holds, and the source behind each client rule are on one page, so a link from a report lands on its code.
+A link from a report lands on its code in [Codes and rules](/docs/reference/mcp).
 
 ::page-list
 
-- [MCP servers](/docs/reference/mcp)
+- [CLI](/docs/reference/cli)
+- [Clients](/docs/reference/clients)
+- [Codes and rules](/docs/reference/mcp)
 
 ::

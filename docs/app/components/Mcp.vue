@@ -227,7 +227,8 @@ const ask = computed(() =>
               </p>
               <p>
                 Run it as a step in your own workflow.
-                <a href="/docs/reference/mcp#run-in-ci">How to set it up</a>
+                <!-- doctor-disable-next-line nuxt/routing/prefer-nuxtlink -- Mcp.vue renders without Nuxt in test/ui, so it has no NuxtLink -->
+                <a href="/docs/guide/ci">How to set it up</a>
               </p>
             </details>
           </aside>

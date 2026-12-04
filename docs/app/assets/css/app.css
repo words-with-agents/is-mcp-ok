@@ -106,11 +106,17 @@
 
 /* ─── The wordmark ─── */
 :where(.ismcpok) .lock {
+  --mk: 22px;
   display: inline-flex;
   align-items: center;
   gap: calc(var(--mk) * 0.45);
   color: var(--foreground);
   font: 400 calc(var(--mk) * 0.98) / 1 var(--font-pixel);
+}
+:where(.ismcpok) .lock > svg {
+  flex: none;
+  width: calc(var(--mk) * 0.95);
+  height: calc(var(--mk) * 0.95);
 }
 :where(.ismcpok) .home-link {
   display: inline-flex;
