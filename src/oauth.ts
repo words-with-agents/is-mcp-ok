@@ -227,7 +227,7 @@ export async function discoverMcpAuthorization(
     );
   const resourceMetadata = found.json as McpProtectedResourceMetadata;
   if (
-    typeof resourceMetadata?.resource !== "string" ||
+    typeof resourceMetadata.resource !== "string" ||
     !Array.isArray(resourceMetadata.authorization_servers) ||
     typeof resourceMetadata.authorization_servers[0] !== "string"
   )
@@ -252,7 +252,7 @@ export async function discoverMcpAuthorization(
       "invalid-metadata",
     );
   const authorizationServer = server.json as McpAuthorizationServerMetadata;
-  if (typeof authorizationServer?.issuer !== "string")
+  if (typeof authorizationServer.issuer !== "string")
     throw new McpAuthError(`The metadata at ${server.url} names no issuer.`, "invalid-metadata");
   if (trimSlash(authorizationServer.issuer) !== trimSlash(issuer))
     throw new McpAuthError(
@@ -376,10 +376,11 @@ export async function finishMcpAuthorization(
   const code = params.get("code");
   if (!code) throw new McpAuthError("The callback carries no authorization code.", "failed");
 
-  const { response, signal } = await send(pending.tokenEndpoint, options, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-    body: new URLSearchParams({
+  const body = await post(
+    pending.tokenEndpoint,
+    options,
+    "application/x-www-form-urlencoded",
+    new URLSearchParams({
       grant_type: "authorization_code",
       code,
       redirect_uri: pending.redirectUri,
@@ -387,18 +388,8 @@ export async function finishMcpAuthorization(
       code_verifier: pending.verifier,
       resource: pending.resource,
     }).toString(),
-    redirect: "manual",
-  });
-  const body = (await readJson(pending.tokenEndpoint, response, signal, options)) as
-    | Record<string, unknown>
-    | undefined;
-  if (!response.ok) {
-    if (typeof body?.error === "string")
-      throw oauthFailure(body.error, body.error_description, secrets, response.status);
-    throw new McpAuthError(`The token endpoint answered HTTP ${response.status}.`, "failed", {
-      status: response.status,
-    });
-  }
+    { name: "The token endpoint", secrets },
+  );
   if (typeof body?.access_token !== "string" || !body.access_token)
     throw new McpAuthError("The token endpoint sent no access token.", "failed");
   if (typeof body.token_type !== "string" || body.token_type.toLowerCase() !== "bearer")
@@ -416,10 +407,11 @@ async function register(endpoint: string, options: BeginMcpAuthorizationOptions)
   // OIDC registration treats a client as "web" unless told otherwise, and servers such as better-auth
   // then refuse an http redirect even on loopback. A loopback redirect is a native app (RFC 8252).
   const native = redirect.protocol === "http:" && isLoopback(redirect);
-  const { response, signal } = await send(endpoint, options, {
-    method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify({
+  const body = await post(
+    endpoint,
+    options,
+    "application/json",
+    JSON.stringify({
       ...(native ? { application_type: "native" } : {}),
       client_name: options.clientName,
       redirect_uris: [options.redirectUri],
@@ -427,23 +419,36 @@ async function register(endpoint: string, options: BeginMcpAuthorizationOptions)
       response_types: ["code"],
       token_endpoint_auth_method: "none",
     }),
-    redirect: "manual",
-  });
-  const body = (await readJson(endpoint, response, signal, options)) as
-    | Record<string, unknown>
-    | undefined;
-  if (!response.ok) {
-    if (typeof body?.error === "string")
-      throw oauthFailure(body.error, body.error_description, [], response.status);
-    throw new McpAuthError(
-      `Dynamic client registration answered HTTP ${response.status}.`,
-      "failed",
-      { status: response.status },
-    );
-  }
+    { name: "Dynamic client registration", secrets: [] },
+  );
   if (typeof body?.client_id !== "string" || !body.client_id)
     throw new McpAuthError("Dynamic client registration returned no client_id.", "failed");
   return body.client_id;
+}
+
+/** POSTs to the token or registration endpoint. A refusal throws, with the server's OAuth error. */
+async function post(
+  url: string,
+  options: RequestOptions,
+  contentType: string,
+  body: string,
+  endpoint: { name: string; secrets: string[] },
+): Promise<Record<string, unknown> | undefined> {
+  const { response, signal } = await send(url, options, {
+    method: "POST",
+    headers: { "content-type": contentType, accept: "application/json" },
+    body,
+    redirect: "manual",
+  });
+  const json = (await readJson(url, response, signal, options)) as
+    | Record<string, unknown>
+    | undefined;
+  if (response.ok) return json;
+  if (typeof json?.error === "string")
+    throw oauthFailure(json.error, json.error_description, endpoint.secrets, response.status);
+  throw new McpAuthError(`${endpoint.name} answered HTTP ${response.status}.`, "failed", {
+    status: response.status,
+  });
 }
 
 /** The first URL that answers 2xx JSON. A request the network or CORS blocks moves on to the next. */
@@ -593,13 +598,12 @@ function oauthFailure(
 
 /** `/.well-known/<name>` inserted before the URL's path, as RFC 8414 and RFC 9728 place it. */
 function wellKnown(url: URL, name: string): string {
-  const path = url.pathname === "/" ? "" : url.pathname.replace(/\/$/, "");
-  return `${url.origin}/.well-known/${name}${path}`;
+  return `${url.origin}/.well-known/${name}${trimSlash(url.pathname)}`;
 }
 
 /** The order the MCP 2025-11-25 authorization spec lists for an issuer with and without a path. */
 function authorizationServerMetadataUrls(issuer: URL): string[] {
-  const path = issuer.pathname === "/" ? "" : issuer.pathname.replace(/\/$/, "");
+  const path = trimSlash(issuer.pathname);
   if (!path)
     return [
       `${issuer.origin}/.well-known/oauth-authorization-server`,

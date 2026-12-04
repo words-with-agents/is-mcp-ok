@@ -45,7 +45,7 @@ import {
   signed,
   checkReaderFlags,
   startOut,
-  usageError,
+  usageError as fail,
 } from "./output.ts";
 
 const CLIENTS = Object.keys(MCP_CLIENT_LABELS) as McpClient[];
@@ -122,15 +122,13 @@ and each answer's causes are info and never fail a run, and the budget fails one
 Each code is explained at ${DOCS}.
 `;
 
-function fail(message: string): never {
-  return usageError(message);
-}
-
 /** The server can't be read: exit 3. */
 const unreadable = (message: string, fix?: string) =>
   new FailureError(failure("runtime", message, { exitCode: 3, ...(fix ? { fix } : {}) }));
 
 const TOKEN_HINT = '--header "Authorization: Bearer $TOKEN"';
+
+type Values = ReturnType<typeof parseCheckArgs>["values"];
 
 type Report = ReturnType<typeof mcpReport> & {
   source: "url" | "json";
@@ -177,13 +175,15 @@ function parseCheckArgs(argv: string[]) {
   }
 }
 
-async function appendSummary(path: string, markdown: string): Promise<void> {
+async function writeText(path: string, text: string, append = false): Promise<void> {
   try {
-    await appendFile(path, `\n\n${markdown}`);
+    await (append ? appendFile : writeFile)(path, text);
   } catch (error) {
     fail(`Cannot write ${path}: ${(error as NodeJS.ErrnoException).code ?? "not writable"}`);
   }
 }
+
+const appendSummary = (path: string, markdown: string) => writeText(path, `\n\n${markdown}`, true);
 
 async function check(out: Out<Report | McpAnswer>, argv: string[]): Promise<number> {
   const { values, positionals } = parseCheckArgs(argv);
@@ -212,7 +212,7 @@ async function check(out: Out<Report | McpAnswer>, argv: string[]): Promise<numb
 
 async function checkReport(
   out: Out<Report | McpAnswer>,
-  values: ReturnType<typeof parseCheckArgs>["values"],
+  values: Values,
   positionals: string[],
   argv: string[],
 ) {
@@ -247,15 +247,7 @@ async function checkReport(
     fail("--call calls a server's tools; a file records its calls in `calls`");
   if (!url && values.save !== undefined)
     fail("--save writes what it reads from a server; a file is saved already");
-  const headers: Record<string, string> = {};
-  for (const header of values.header ?? []) {
-    const colon = header.indexOf(":");
-    const name = colon === -1 ? "" : header.slice(0, colon).trim();
-    if (!isMcpHeaderName(name)) fail('--header takes "Name: value" with a valid header name');
-    headers[name] = header.slice(colon + 1).trim();
-  }
-  if (values.login && Object.keys(headers).some((name) => name.toLowerCase() === "authorization"))
-    fail("--login gets its own token; drop the Authorization --header or --login");
+  const headers = parseHeaders(values);
 
   // Read before the server, so a missing baseline stops the run before any request.
   const baseline =
@@ -263,65 +255,16 @@ async function checkReport(
 
   // Messages and output name the origin only: a path or query can hold a token.
   const endpoint = url ? mcpEndpointLabel(target) : undefined;
-  let list: McpSession;
-  let refused: McpRefusedCall[] | undefined;
-  if (url) {
-    if (!parseMcpEndpoint(target)) fail(`${endpoint} is not an http or https URL`);
-    const samples = values.call === undefined ? undefined : await readSamples(values.call);
-    const options = (extra: Record<string, string>) => ({
-      headers: { ...headers, ...extra },
-      clientInfo: { name: "is-mcp-ok", version: pkg.version },
-      // No Worker's subrequest budget here, so read more pages than ismcpok.dev does.
-      maxPages: 100,
-    });
-    const read = async (
-      extra: Record<string, string> = {},
-    ): Promise<{ session: McpSession; refused?: McpRefusedCall[] }> => {
-      if (!samples) return { session: await fetchMcpToolList(target, options(extra)) };
-      // Tools do real work, so give each call and the whole read more time than a list needs.
-      return fetchMcpSession(target, {
-        ...options(extra),
-        calls: samples,
-        timeout: 30_000,
-        deadline: 120_000,
-      });
-    };
-    try {
-      ({ session: list, refused } = values.login
-        ? await readWithLogin(target, read)
-        : await read());
-    } catch (error) {
-      if (error instanceof McpLoginError) throw unreadable(error.message);
-      if (error instanceof McpAuthError)
-        throw unreadable(
-          `Cannot sign in to ${endpoint}: ${error.message}`,
-          ["no-oauth", "no-s256", "no-registration", "issuer-mismatch"].includes(error.code)
-            ? `Pass a token instead with ${TOKEN_HINT}.`
-            : undefined,
-        );
-      if (!(error instanceof McpFetchError)) throw error;
-      throw unreadable(
-        `Cannot read the MCP server at ${endpoint}: ${error.message}`,
-        (error.status === 401 || error.status === 403) && !values.login
-          ? `The server wants a token: sign in with --login, or pass one with ${TOKEN_HINT}.`
-          : undefined,
-      );
-    }
-  } else {
-    list = await readSession(target);
-  }
+  const { session: list, refused } =
+    endpoint === undefined
+      ? { session: await readSession(target), refused: undefined }
+      : await readServer(target, endpoint, headers, values);
   if (values.save !== undefined) {
     const saved = {
       ...(list.initialize ? { initialize: list.initialize } : {}),
       tools: list.tools,
     };
-    try {
-      await writeFile(values.save, `${JSON.stringify(saved, null, 2)}\n`);
-    } catch (error) {
-      fail(
-        `Cannot write ${values.save}: ${(error as NodeJS.ErrnoException).code ?? "not writable"}`,
-      );
-    }
+    await writeText(values.save, `${JSON.stringify(saved, null, 2)}\n`);
   }
 
   const report: Report = {
@@ -373,10 +316,7 @@ async function checkReport(
 
   const errors = report.diagnostics.filter((d) => d.severity === "error").length;
   const warnings = report.diagnostics.filter((d) => d.severity === "warn").length;
-  // An answer's client checks top out at warn, and a warning there means the client loses part of it.
-  const answerFailures = report.answers.some((answer) =>
-    answer.clientFindings.some((finding) => finding.severity !== "info"),
-  );
+  const answerFailures = report.answers.some(answerFails);
   const overLimit = maxWarnings !== undefined && warnings > Number(maxWarnings);
   const cost = mcpBudgetCost(report.budget);
   const overTokens = maxTokens !== undefined && cost > Number(maxTokens);
@@ -407,6 +347,69 @@ async function checkReport(
   return { status, verdict, markdown };
 }
 
+/** The `--header "Name: value"` pairs, by name. */
+function parseHeaders(values: Values): Record<string, string> {
+  const headers: Record<string, string> = {};
+  for (const header of values.header ?? []) {
+    const colon = header.indexOf(":");
+    const name = colon === -1 ? "" : header.slice(0, colon).trim();
+    if (!isMcpHeaderName(name)) fail('--header takes "Name: value" with a valid header name');
+    headers[name] = header.slice(colon + 1).trim();
+  }
+  if (values.login && Object.keys(headers).some((name) => name.toLowerCase() === "authorization"))
+    fail("--login gets its own token; drop the Authorization --header or --login");
+  return headers;
+}
+
+/**
+ * Reads the server at `target`, signing in first with `--login` and calling the `--call` samples.
+ * A failure is exit 3, its message naming the server by `endpoint`, its origin.
+ */
+async function readServer(
+  target: string,
+  endpoint: string,
+  headers: Record<string, string>,
+  values: Values,
+): Promise<{ session: McpSession; refused?: McpRefusedCall[] }> {
+  if (!parseMcpEndpoint(target)) fail(`${endpoint} is not an http or https URL`);
+  const samples = values.call === undefined ? undefined : await readSamples(values.call);
+  const options = (extra: Record<string, string>) => ({
+    headers: { ...headers, ...extra },
+    clientInfo: { name: "is-mcp-ok", version: pkg.version },
+    // No Worker's subrequest budget here, so read more pages than ismcpok.dev does.
+    maxPages: 100,
+  });
+  const read = async (extra: Record<string, string> = {}) => {
+    if (!samples) return { session: await fetchMcpToolList(target, options(extra)) };
+    // Tools do real work, so give each call and the whole read more time than a list needs.
+    return fetchMcpSession(target, {
+      ...options(extra),
+      calls: samples,
+      timeout: 30_000,
+      deadline: 120_000,
+    });
+  };
+  try {
+    return values.login ? await readWithLogin(target, read) : await read();
+  } catch (error) {
+    if (error instanceof McpLoginError) throw unreadable(error.message);
+    if (error instanceof McpAuthError)
+      throw unreadable(
+        `Cannot sign in to ${endpoint}: ${error.message}`,
+        ["no-oauth", "no-s256", "no-registration", "issuer-mismatch"].includes(error.code)
+          ? `Pass a token instead with ${TOKEN_HINT}.`
+          : undefined,
+      );
+    if (!(error instanceof McpFetchError)) throw error;
+    throw unreadable(
+      `Cannot read the MCP server at ${endpoint}: ${error.message}`,
+      (error.status === 401 || error.status === 403) && !values.login
+        ? `The server wants a token: sign in with --login, or pass one with ${TOKEN_HINT}.`
+        : undefined,
+    );
+  }
+}
+
 /** What `--tool` leaves no meaning for: each reads a server or a tools/list. */
 const LIST_FLAGS = [
   "header",
@@ -424,7 +427,7 @@ const LIST_FLAGS = [
 /** `is-mcp-ok <file | -> --tool <name>`: one tools/call result, checked as one of a report's answers. */
 async function checkResult(
   out: Out<Report | McpAnswer>,
-  values: ReturnType<typeof parseCheckArgs>["values"],
+  values: Values,
   positionals: string[],
   argv: string[],
   name: string,
@@ -473,13 +476,14 @@ async function checkResult(
   if (!tools)
     out.next(rerunWith(argv, "--tools <tools.json>"), "adds the checks that need the tools list");
   return {
-    // A client check tops out at warn, and a warning means the client loses part of the answer.
-    status: answer.clientFindings.some((finding) => finding.severity !== "info")
-      ? ("failed" as const)
-      : ("ok" as const),
+    status: answerFails(answer) ? ("failed" as const) : ("ok" as const),
     summary: `for the answer of ${name}${tools ? "" : ", checked without the tools list"}`,
   };
 }
+
+/** An answer's client checks top out at warn, and a warning means the client loses part of it. */
+const answerFails = (answer: McpAnswer) =>
+  answer.clientFindings.some((finding) => finding.severity !== "info");
 
 /** What a report holds besides findings: Copilot Studio's target, the budget, the answers, the calls not made. */
 function sections(report: Report): string[][] {
@@ -533,18 +537,22 @@ function renderBudget(budget: McpBudget): string[] {
       String(tool.outputSchema),
       String(tool.total),
     ]);
-  const widths = header.map((cell, column) =>
-    Math.max(cell.length, ...rows.map((row) => row[column]!.length)),
-  );
-  for (const row of [header, ...rows])
-    lines.push(
-      `  ${row.map((cell, column) => (column ? cell.padStart(widths[column]!) : cell.padEnd(widths[column]!))).join("  ")}`.trimEnd(),
-    );
+  lines.push(...table(header, rows));
   if (budget.outputSchemas)
     lines.push(
       `  output schemas: ${plural(budget.outputSchemas, "token")}, outside the total; whether clients send them to the model is unverified`,
     );
   return lines;
+}
+
+/** Indented rows with the first column left-aligned and the counts after it right-aligned. */
+function table(header: string[], rows: string[][]): string[] {
+  const widths = header.map((cell, column) =>
+    Math.max(cell.length, ...rows.map((row) => row[column]!.length)),
+  );
+  return [header, ...rows].map((row) =>
+    `  ${row.map((cell, column) => (column ? cell.padStart(widths[column]!) : cell.padEnd(widths[column]!))).join("  ")}`.trimEnd(),
+  );
 }
 
 /** Compare the exact decimal limit against the token counts, not the floating-point share. */
@@ -572,16 +580,7 @@ function renderBudgetDiff(diff: McpBudgetDiff, baseline: string): string[] {
       String(diff.instructions.after),
       signed(diff.instructions.delta),
     ]);
-  if (rows.length) {
-    const header = ["", "before", "after", "change"];
-    const widths = header.map((cell, column) =>
-      Math.max(cell.length, ...rows.map((row) => row[column]!.length)),
-    );
-    for (const row of [header, ...rows])
-      lines.push(
-        `  ${row.map((cell, column) => (column ? cell.padStart(widths[column]!) : cell.padEnd(widths[column]!))).join("  ")}`.trimEnd(),
-      );
-  }
+  if (rows.length) lines.push(...table(["", "before", "after", "change"], rows));
   if (diff.unchanged) lines.push(`  ${plural(diff.unchanged, "tool")} unchanged`);
   if (
     diff.delta !==
@@ -643,15 +642,8 @@ function parseJson<T>(
 
 /** `--call`'s samples file: `[{ name, arguments? }]`. Errors name an entry, never its values. */
 async function readSamples(path: string): Promise<McpSampleCall[]> {
-  let text: string;
-  try {
-    text = await readFile(path, "utf8");
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    fail(`Cannot read ${path}: ${code === "ENOENT" ? "no such file" : "not readable"}`);
-  }
   return parseJson(
-    text,
+    await readText(path),
     (message) => fail(`--call ${path}: ${message}`),
     (input) => {
       if (!Array.isArray(input)) throw new TypeError("expected an array of { name, arguments }");

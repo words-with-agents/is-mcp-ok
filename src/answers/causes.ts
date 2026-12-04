@@ -1,7 +1,7 @@
 import { reportableKeys } from "../keys.ts";
 import { claudeTokens, MCP_CHARS_PER_TOKEN } from "../tokens.ts";
 import type { McpAmount, McpAnswerCause, McpAnswerContext, McpCall, McpTool } from "../types.ts";
-import { answerChars, isRecord } from "./answer.ts";
+import { answerChars, answerTexts, isRecord } from "./answer.ts";
 
 /** What an answer's causes add, each on its own, and what all of them remove applied in sequence. */
 export interface McpAnswerCauses {
@@ -53,11 +53,6 @@ interface Removal {
   keys: string[];
 }
 
-interface Analysis {
-  /** Whether a listed tool takes an id, so UUIDs in answers can be sent back. Absent: no list. */
-  acceptsIds: boolean | undefined;
-}
-
 /**
  * Measures what each cause (indentation, nulls, constant columns, dotted prefixes, …) adds to one
  * answer. Each cause is measured on its own against the compact answer, so causes overlap;
@@ -70,7 +65,8 @@ export function answerCauses(call: McpCall, context: McpAnswerContext): McpAnswe
   const parts = answerParts(call);
   if (parts.length === 0) return none;
   const total = claudeTokens(answerChars(call.result), MCP_CHARS_PER_TOKEN.answer);
-  const analysis: Analysis = { acceptsIds: context.tools ? acceptsIds(context.tools) : undefined };
+  // Whether a listed tool takes an id, so UUIDs in answers can be sent back. Undefined: no list.
+  const ids = context.tools ? acceptsIds(context.tools) : undefined;
 
   const causes: McpAnswerCause[] = [];
   const indent = indentation(parts);
@@ -98,7 +94,7 @@ export function answerCauses(call: McpCall, context: McpAnswerContext): McpAnswe
     let count = 0;
     const keys: string[] = [];
     for (const part of parts) {
-      const removal = remove(cause, part.data, analysis);
+      const removal = remove(cause, part.data, ids);
       if (!removal) continue;
       chars += size(part.data) - size(removal.value);
       count += removal.count;
@@ -113,7 +109,7 @@ export function answerCauses(call: McpCall, context: McpAnswerContext): McpAnswe
     let value = part.data;
     for (const cause of MCP_ANSWER_CAUSES) {
       if (cause === "indent") continue;
-      const removal = remove(cause, value, analysis);
+      const removal = remove(cause, value, ids);
       if (!removal) continue;
       const delta = size(value) - size(removal.value);
       chars += delta;
@@ -137,9 +133,7 @@ interface Part {
  * object or array, or the structured content when the answer has no text.
  */
 function answerParts(call: McpCall): Part[] {
-  const texts = (call.result.content ?? [])
-    .filter((item) => item?.type === "text" && typeof item.text === "string")
-    .map((item) => item.text as string);
+  const texts = answerTexts(call.result);
   if (texts.some((text) => text.length > 0)) {
     const parts: Part[] = [];
     for (const text of texts) {
@@ -162,14 +156,14 @@ function parseJson(text: string): unknown {
   }
 }
 
-function remove(cause: DataCause, value: unknown, analysis: Analysis): Removal | undefined {
+function remove(cause: DataCause, value: unknown, ids: boolean | undefined): Removal | undefined {
   switch (cause) {
     case "constant-column":
       return removeConstantColumns(value);
     case "null":
       return removeFields(value, (_key, field) => isEmpty(field));
     case "uuid":
-      if (analysis.acceptsIds !== false) return undefined;
+      if (ids !== false) return undefined;
       return removeFields(value, (_key, field) => isUuidValue(field), uuidCount);
     case "color":
       return removeFields(
