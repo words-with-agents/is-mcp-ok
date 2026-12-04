@@ -36,8 +36,7 @@ export interface SchemaNode {
 export function* walkSchema(root: unknown): Generator<SchemaNode> {
   if (!isRecord(root)) return;
   const stack: SchemaNode[] = [{ schema: root, pointer: "", label: "" }];
-  while (stack.length) {
-    const node = stack.pop()!;
+  for (let node = stack.pop(); node; node = stack.pop()) {
     yield node;
     const children: SchemaNode[] = [];
     for (const keyword of SCHEMA_MAPS) {
