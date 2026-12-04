@@ -2,7 +2,7 @@
 // `::is-mcp-ok-hero` on /docs: the headline and the pitch, a prompt for agents and a command for people, and the ways
 // in, beside one tool as four clients receive it.
 
-import { nth } from "../../lib/nth";
+import { nth } from "~/lib/nth";
 
 const slots = useSlots();
 

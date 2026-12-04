@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, useId } from "vue";
 import CopyIcon from "./CopyIcon.vue";
-import { nth } from "../lib/nth";
+import { nth } from "~/lib/nth";
 import { copied, esc, hideTip, tipUnder } from "../lib/ui";
 import {
   andList,
