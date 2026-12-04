@@ -48,7 +48,7 @@ export function reduceCodexInputSchema(
   inputSchema: unknown,
   maxBytes = CODEX_SCHEMA_MAX_BYTES,
 ): CodexSchemaReduction | undefined {
-  if (!isObject(inputSchema)) return undefined;
+  if (!isJsonObject(inputSchema)) return undefined;
   const value = structuredClone(inputSchema) as JsonObject;
   if (value.properties === undefined || value.properties === null) value.properties = {};
   let working: Json = value;
@@ -88,9 +88,9 @@ function sanitize(value: Json, replace: (next: Json) => void): void {
     value.forEach((item, index) => sanitize(item, (next) => (value[index] = next)));
     return;
   }
-  if (!isObject(value)) return;
+  if (!isJsonObject(value)) return;
   const map = value;
-  if (isObject(map.properties))
+  if (isJsonObject(map.properties))
     for (const key of Object.keys(map.properties)) {
       const properties = map.properties;
       sanitize(properties[key]!, (next) => (properties[key] = next));
@@ -104,7 +104,7 @@ function sanitize(value: Json, replace: (next: Json) => void): void {
   for (const table of DEFINITION_TABLES) {
     if (!(table in map)) continue;
     const definitions = map[table];
-    if (!isObject(definitions)) {
+    if (!isJsonObject(definitions)) {
       delete map[table];
       continue;
     }
@@ -157,7 +157,7 @@ function schemaChildren(
   includeDefinitions: boolean,
 ): [JsonObject | Json[], string][] {
   const children: [JsonObject | Json[], string][] = [];
-  if (isObject(map.properties))
+  if (isJsonObject(map.properties))
     for (const key of Object.keys(map.properties)) children.push([map.properties, key]);
   for (const key of CHILD_KEYS) if (key in map) children.push([map, key]);
   if ("additionalProperties" in map && typeof map.additionalProperties !== "boolean")
@@ -165,7 +165,7 @@ function schemaChildren(
   if (includeDefinitions)
     for (const table of DEFINITION_TABLES) {
       const definitions = map[table];
-      if (isObject(definitions))
+      if (isJsonObject(definitions))
         for (const key of Object.keys(definitions)) children.push([definitions, key]);
     }
   return children;
@@ -183,7 +183,7 @@ function visit(
     );
     return;
   }
-  if (!isObject(value)) return;
+  if (!isJsonObject(value)) return;
   if (!onObject(value, replace)) return;
   for (const [parent, key] of schemaChildren(value, includeDefinitions)) {
     const container = parent as Record<string, Json>;
@@ -192,7 +192,7 @@ function visit(
 }
 
 function pruneUnreachableDefinitions(value: Json): void {
-  if (!isObject(value)) return;
+  if (!isJsonObject(value)) return;
   const reachable = new Set<string>();
   const pending: [string, string][] = [];
   const collectOutside = (node: Json): void => {
@@ -214,12 +214,12 @@ function pruneUnreachableDefinitions(value: Json): void {
     if (reachable.has(id)) continue;
     reachable.add(id);
     const definitions = value[table];
-    const definition = isObject(definitions) ? definitions[name] : undefined;
+    const definition = isJsonObject(definitions) ? definitions[name] : undefined;
     if (definition !== undefined) collectAllRefs(definition, pending);
   }
   for (const table of DEFINITION_TABLES) {
     const definitions = value[table];
-    if (!isObject(definitions)) continue;
+    if (!isJsonObject(definitions)) continue;
     for (const name of Object.keys(definitions))
       if (!reachable.has(`${table}\0${name}`)) delete definitions[name];
     if (Object.keys(definitions).length === 0) delete value[table];
@@ -228,7 +228,7 @@ function pruneUnreachableDefinitions(value: Json): void {
 
 function collectAllRefs(value: Json, refs: [string, string][]): void {
   if (Array.isArray(value)) for (const item of value) collectAllRefs(item, refs);
-  else if (isObject(value)) {
+  else if (isJsonObject(value)) {
     const ref = definitionRef(value.$ref);
     if (ref) refs.push(ref);
     for (const child of Object.values(value)) collectAllRefs(child, refs);
@@ -286,7 +286,7 @@ const COMPACTION_PASSES: [CodexCompactionPass, (value: Json) => Json][] = [
         },
         false,
       );
-      if (isObject(root)) for (const table of DEFINITION_TABLES) delete root[table];
+      if (isJsonObject(root)) for (const table of DEFINITION_TABLES) delete root[table];
       return root;
     },
   ],
@@ -324,7 +324,7 @@ function collapseDeep(value: Json, depth: number, replace: (next: Json) => void)
     value.forEach((item, index) => collapseDeep(item, depth, (next) => (value[index] = next)));
     return;
   }
-  if (!isObject(value)) return;
+  if (!isJsonObject(value)) return;
   if (depth >= MAX_COMPACT_DEPTH && isComplex(value)) {
     replace({});
     return;
@@ -348,7 +348,7 @@ class UnsupportedSchema extends Error {}
 
 /** Deserializes into Codex's `JsonSchema` struct and back: unknown keywords vanish, wrong shapes throw. */
 function toSubset(value: Json): JsonObject {
-  if (!isObject(value)) throw new UnsupportedSchema("schema is not an object");
+  if (!isJsonObject(value)) throw new UnsupportedSchema("schema is not an object");
   const out: JsonObject = {};
   const string = (key: string) => {
     const field = value[key];
@@ -401,12 +401,12 @@ function toSubset(value: Json): JsonObject {
 }
 
 function subsetMap(value: Json): JsonObject {
-  if (!isObject(value)) throw new UnsupportedSchema("map");
+  if (!isJsonObject(value)) throw new UnsupportedSchema("map");
   const out: JsonObject = {};
   for (const [key, child] of Object.entries(value)) out[key] = toSubset(child);
   return out;
 }
 
-function isObject(value: unknown): value is JsonObject {
+function isJsonObject(value: unknown): value is JsonObject {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }

@@ -212,6 +212,16 @@ test("says no-oauth when no resource metadata exists", async () => {
   });
 });
 
+test.each([[[]], [null], ["metadata"]])(
+  "reads metadata that isn't a JSON object as no metadata (%j)",
+  async (body) => {
+    const { fetch } = fakeFetch({ [PRM_PATH]: body, [PRM_ROOT]: body });
+    expect(await refusal(discoverMcpAuthorization(MCP, { fetch }))).toMatchObject({
+      code: "no-oauth",
+    });
+  },
+);
+
 test("maps a fetch TypeError, as a CORS block throws, to network", async () => {
   const fetch: typeof globalThis.fetch = async () => {
     throw new TypeError("Failed to fetch");
