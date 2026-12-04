@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed } from "vue";
+defineProps<{ host: string }>();
 
-const props = defineProps<{ host: string }>();
-const letter = computed(() => props.host.replace(/^(mcp|api)\./, "")[0]?.toUpperCase() ?? "?");
+function letterOf(host: string) {
+  return host.replace(/^(mcp|api)\./, "")[0]?.toUpperCase() ?? "?";
+}
 </script>
 
 <template>
-  <span class="mc-mk" aria-hidden="true">{{ letter }}</span>
+  <span class="mc-mk" aria-hidden="true">{{ letterOf(host) }}</span>
 </template>

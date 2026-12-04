@@ -33,7 +33,8 @@
     "typecheck": "tsrs --noEmit && pnpm --filter is-mcp-ok-docs typecheck",
     "test": "vp test",
     "check": "vp check && pnpm typecheck && pnpm lint:words",
-    "ready": "vp fmt && pnpm build && pnpm check && pnpm test",
+    "check:doctor": "pnpm --filter is-mcp-ok-docs exec nuxt prepare && vite-doctor . --strict --max-warnings 0 --config doctor.config.json --baseline doctor-baseline.json --new-only",
+    "ready": "vp fmt && pnpm build && pnpm check && pnpm --filter is-mcp-ok-docs build && pnpm check:doctor && pnpm test",
     "prepare": "vp config",
     "lint:words": "glosslint check README.md docs/content"
   },
@@ -46,6 +47,7 @@
     "readerly": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
+    "vite-doctor": "catalog:",
     "vite-plus": "catalog:"
   },
   "engines": {

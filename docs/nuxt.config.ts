@@ -4,6 +4,7 @@ import viteHubNuxt from "vite-hub/nuxt";
 export default defineNuxtConfig({
   compatibilityDate: "2026-11-01",
   modules: [
+    "vite-doctor/nuxt",
     "@nuxt/ui",
     "@ui-sdk/vue/nuxt",
     "@vite-hub/kit/nuxt",
