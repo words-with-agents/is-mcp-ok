@@ -24,6 +24,11 @@ test.each(['{"total":1.00}', '{"value":1e-6}', String.raw`{"text":"space \" here
   },
 );
 
+test("reads JSON wrapped in a BOM or a no-break space", () => {
+  const text = '\uFEFF{\n  "note": "x"\n}\u00A0';
+  expect(ids(textCall("search", text))).toEqual(["indent"]);
+});
+
 test("counts only whitespace outside JSON strings", () => {
   const text = '{\r\n\t"note": "with spaces", "amount": 1e-6\r\n}';
   expect(answerCauses(textCall("search", text), context).causes).toMatchObject([

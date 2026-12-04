@@ -202,6 +202,7 @@ async function check(out: Out<Report | McpAnswer>, argv: string[]): Promise<numb
   const { status, verdict, markdown } = await checkReport(out, values, positionals, argv).catch(
     async (error: unknown) => {
       if (values.summary !== undefined)
+        // The run already failed; a summary that can't be written must not hide that error.
         await appendSummary(values.summary, failedSummaryMarkdown).catch(() => undefined);
       throw error;
     },

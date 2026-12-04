@@ -1,5 +1,5 @@
 import type { McpAdvice, McpAnswerContext, McpCall, McpToolResult } from "../types.ts";
-import { isRecord } from "../json.ts";
+import { isRecord, parseJson } from "../json.ts";
 import { answerText } from "./answer.ts";
 
 /** What an HTTP client library or a backend hands back when a request fails, with the status as group 1. */
@@ -181,12 +181,7 @@ const ERROR_BODY_KEYS = new Set([
  */
 function jsonErrorStatus(text: string): number | undefined {
   if (!text.startsWith("{")) return undefined;
-  let body: unknown;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    return undefined;
-  }
+  const body = parseJson(text);
   if (!isRecord(body) || !Object.keys(body).every((key) => ERROR_BODY_KEYS.has(key)))
     return undefined;
   const error = isRecord(body.error) ? body.error : {};

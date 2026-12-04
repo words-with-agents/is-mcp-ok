@@ -138,7 +138,8 @@ function answerParts(call: McpCall): Part[] {
   if (texts.some((text) => text.length > 0)) {
     const parts: Part[] = [];
     for (const text of texts) {
-      const data = parseJson(text);
+      // trim() also drops a BOM or a no-break space, which JSON.parse rejects; `text` stays as sent for measuring.
+      const data = parseJson(text.trim());
       if (data !== null && typeof data === "object") parts.push({ data, text });
     }
     return parts;
