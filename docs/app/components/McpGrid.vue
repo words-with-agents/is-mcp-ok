@@ -5,9 +5,9 @@ import { type McpGridRow, andList, effectLabel, mcpGrid, mcpHash, mcpMd, plural 
 import { esc, hideTip, tipUnder } from "../lib/ui";
 
 /**
-  What each client with a problem does to each tool, as `mcpGrid()` lays it out: a row per tool, a column per client,
-  each cell the worst effect. Picking a cell says why under the grid, with a link that asks the view (`go`) to show
-  the problem's fix. The worst cell starts picked. The clients without a problem follow as marks.
+  What each client does to each tool, as `mcpGrid()` lays it out: a row per tool, a column per client, each cell the
+  worst effect or a check. Picking a cell says why under the grid, with a link that asks the view (`go`) to show the
+  problem's fix. The worst cell starts picked. With no row to show, the clients follow as marks.
 */
 const props = defineProps<{ grid: ReturnType<typeof mcpGrid> }>();
 const emit = defineEmits<{ go: [anchor: string] }>();
@@ -30,8 +30,19 @@ async function showAll() {
 }
 const label = (id: string) => props.grid.clients.find((c) => c.id === id)?.label ?? id;
 const name = (row: McpGridRow) => row.tool ?? "server";
+// An error in one row can drop the whole list ("none of them load"), so a client with one gets no check anywhere.
+const listed = computed(() => {
+  const broken = new Set(
+    props.grid.rows.flatMap((row) =>
+      Object.entries(row.cells).flatMap(([id, cell]) =>
+        cell[0]?.severity === "error" ? [id] : [],
+      ),
+    ),
+  );
+  return new Set(props.grid.clients.filter((c) => !broken.has(c.id)).map((c) => c.id));
+});
 const cellsOf = (row: McpGridRow) =>
-  props.grid.clients.map((c) => ({ c, finding: row.cells[c.id]?.[0] }));
+  props.grid.clients.map((c) => ({ c, finding: row.cells[c.id]?.[0], ok: listed.value.has(c.id) }));
 
 type Pick = { row: McpGridRow; client: string };
 // Shallow, so a picked row stays the very object `grid.rows` holds.
@@ -81,9 +92,9 @@ const unlistedText = computed(() => {
             <tr v-for="row in shown" :key="name(row)">
               <th scope="row" class="mono" :title="name(row)">{{ name(row) }}</th>
               <td
-                v-for="{ c, finding } in cellsOf(row)"
+                v-for="{ c, finding, ok } in cellsOf(row)"
                 :key="c.id"
-                :class="finding && `s-${finding.severity}`"
+                :class="finding ? `s-${finding.severity}` : ok && 'ok'"
               >
                 <button
                   v-if="finding"
@@ -94,6 +105,10 @@ const unlistedText = computed(() => {
                 >
                   {{ effectLabel(finding.effect) }}
                 </button>
+                <template v-else-if="ok"
+                  ><span aria-hidden="true">✓</span
+                  ><span class="sr">No problem with this row</span></template
+                >
                 <template v-else
                   ><span aria-hidden="true">·</span
                   ><span class="sr">No finding for this row</span></template
@@ -121,7 +136,7 @@ const unlistedText = computed(() => {
       </div>
       <p v-if="grid.unlisted" class="mc-small">{{ unlistedText }}</p>
     </template>
-    <div v-if="grid.fine.length" class="mc-fine">
+    <div v-if="!grid.rows.length && grid.fine.length" class="mc-fine">
       <ul data-slot="vh-avatar-group" :aria-label="fineText">
         <li
           v-for="c in grid.fine"
@@ -137,7 +152,7 @@ const unlistedText = computed(() => {
           <McpClientMark :id="c.id" :label="c.label" />
         </li>
       </ul>
-      <span v-if="grid.clients.length">{{ fineText }}</span>
+      <span v-if="grid.fine.length < grid.clients.length">{{ fineText }}</span>
     </div>
   </section>
 </template>

@@ -246,10 +246,12 @@ describe("the MCP check page on a server", () => {
     expect(loading).toContain("logs no URL, host or tool name");
   });
 
-  it("renders a result: verdict aside, the grid, problems with doc links, notes open, CI folded", async () => {
+  it("renders a result: the server in the bar, the verdict, the grid, folded problems with doc links, CI folded", async () => {
     const html = await render({ url: URL, result: check });
     expect(html).toContain("Breaks in 1 of 3 clients");
-    expect(html).toContain("Example 1.2.0 · 2 tools · mcp.example.com/mcp");
+    expect(html).toMatch(
+      /<h1 class="mc-host mono">mcp\.example\.com\/mcp<\/h1><p class="mc-srv">Example 1\.2\.0 · 2 tools<\/p>/,
+    );
     expect(html).toContain("Copy fix prompt");
     expect(html.indexOf("Clients leave tools out")).toBeLessThan(
       html.indexOf("Tools have no display title"),
@@ -263,9 +265,13 @@ describe("the MCP check page on a server", () => {
     expect(html).toContain('aria-pressed="false" aria-label="flagged: search in Anthropic');
     expect(html).toContain("<b>Cursor · fetch_everything</b>");
     expect(html).toContain('href="#MCP0005-fetch_everything"');
-    // The rest are marks, named beside them.
-    expect(html).toContain('data-slot="avatar" tabindex="0" aria-label="Codex"');
-    expect(html).toContain("Fine in Codex.");
+    // Every client has a column, so a client without a problem shows a check down it.
+    expect(html).toContain("Codex</th>");
+    expect(html).not.toContain("Fine in Codex.");
+    // Problems fold to one line; the first starts open.
+    expect(html).toContain('<details class="mc-pd" open><summary class="mc-pt">');
+    expect(html).toContain('<span class="mc-reach">Cursor · 1 of 2 tools</span>');
+    expect(html.match(/<details class="mc-pd" open>/g)).toHaveLength(1);
     expect(html).toContain("Run in CI");
     expect(html).toContain(`title="${check.ci}"`);
     expect(html).toContain('href="/docs/guide/ci"');

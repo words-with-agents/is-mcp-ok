@@ -209,8 +209,9 @@ export interface McpGridRow {
 
 /**
   The report as a grid: a row per tool that some client with a problem (warn or error) does something to, worst first,
-  the server's own row on top; a column per such client. `fine` are the other clients, `unlisted` counts tools without
-  a finding attached to their own row in these columns, not tools known to work.
+  the server's own row on top; a column per client, so a client without a problem shows down its column that it keeps
+  every row. `fine` are the clients without a problem, `unlisted` counts tools without a finding from a client with a
+  problem attached to their own row, not tools known to work.
 */
 export function mcpGrid(r: McpCheck) {
   const st = clientStatus(r);
@@ -233,7 +234,7 @@ export function mcpGrid(r: McpCheck) {
       Number(a.tool !== undefined) - Number(b.tool !== undefined) || RANK[b.worst] - RANK[a.worst],
   );
   const unlisted = r.toolCount - sorted.filter((row) => row.tool !== undefined).length;
-  return { clients: hit, fine, rows: sorted, unlisted };
+  return { clients: r.clients, fine, rows: sorted, unlisted };
 }
 
 export interface McpProblem {

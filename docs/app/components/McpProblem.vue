@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, useId } from "vue";
+import { computed, nextTick, reactive, ref, useId, watch } from "vue";
 import CopyIcon from "./CopyIcon.vue";
 import { nth } from "~/lib/nth";
 import { copied, esc, hideTip, tipUnder } from "../lib/ui";
 import {
   andList,
+  plural,
   type McpCheckDiagnostic,
   mcpAnchor,
   mcpDocs,
@@ -21,13 +22,15 @@ import {
   show the fix with "…" and their own fix on hover or through a disclosure; a sentence every fix starts with (`sharedHead()`) shows once above
   all the tools, and what some add shows above those. `target` is the anchor a shared link points at inside it, and
   `link` asks the view to copy the link to an anchor. A fix every one of the server's `tools` takes says so instead of
-  naming them, unless each tool has its own value.
+  naming them, unless each tool has its own value. Folded, it is one line: the title, the clients and how many tools;
+  the `first` problem starts unfolded, and so does one a shared link points at.
 */
 const props = defineProps<{
   problem: McpProblem;
   labels: Record<string, string>;
   tools?: number;
   target?: string;
+  first?: boolean;
 }>();
 const emit = defineEmits<{ link: [anchor: string] }>();
 
@@ -38,6 +41,19 @@ const FIRST = 30;
 const md = (s: string) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
 const hits = computed(() => [...props.problem.clients.entries()]);
 const label = (id: string) => props.labels[id] ?? id;
+
+const open = ref(props.first || !!props.target);
+watch(
+  () => props.target,
+  (t) => t && (open.value = true),
+);
+const reach = computed(() => {
+  const named = new Set(props.problem.items.flatMap((d) => (d.tool === undefined ? [] : [d.tool])));
+  if (!named.size) return "server";
+  return props.tools && props.tools > 1
+    ? `${named.size} of ${props.tools} tools`
+    : plural(named.size, "tool");
+});
 
 type Section = { fix?: string; rows: McpCheckDiagnostic[]; tip?: boolean };
 const items = computed(() => props.problem.items);
@@ -134,78 +150,87 @@ async function showAll(index: number, event: MouseEvent) {
     :data-on="target ? '' : undefined"
     :tabindex="target ? -1 : undefined"
   >
-    <div class="mc-pt">
-      <i class="mc-dot" :class="`s-${problem.severity}`" />
-      <b>{{ problemTitle(problem.code) }}</b>
-      <a class="mc-code" :href="mcpDocs(problem.code)" target="_blank" rel="noopener">{{
-        problem.code
-      }}</a>
-      <button
-        type="button"
-        data-slot="button"
-        data-size="sm"
-        class="cp"
-        :data-done="copied.key === `link:${own}` || undefined"
-        :aria-label="`Copy a link to ${problem.code}`"
-        @click="emit('link', own)"
-      >
-        <CopyIcon link :done="copied.key === `link:${own}`" />
-      </button>
-    </div>
-    <details v-if="hits.length" class="mc-why">
-      <summary>{{ andList(hits.map(([id]) => label(id))) }}</summary>
-      <ul>
-        <li v-for="[id, f] in hits" :key="id">
-          <b>{{ label(id) }}</b>: <span v-html="md(f.message)" />
-          <template v-if="f.source?.url">
-            <a :href="f.source.url" target="_blank" rel="noopener">Source</a>
-          </template>
-        </li>
-      </ul>
-    </details>
-    <p v-else class="mc-who">The MCP spec, before any client</p>
-    <template v-for="(sec, n) in lists" :key="n">
-      <p v-if="sec.fix" class="mc-fix" v-html="md(sec.fix)" />
-      <p v-if="listed && sec.summary" class="mc-tools">All {{ tools }} tools</p>
-      <ul v-if="listed && sec.rows.length" :class="sec.fix ? 'mc-tools' : 'mc-per'">
-        <li
-          v-for="d in shown(sec, n)"
-          :id="rowId(d, n)"
-          :key="rowIndexes.get(d)"
-          :data-on="on(d, n)"
-          :tabindex="d.tool === undefined || on(d, n) !== undefined ? -1 : undefined"
+    <details class="mc-pd" :open="open" @toggle="open = ($event.target as HTMLDetailsElement).open">
+      <summary class="mc-pt">
+        <i class="mc-dot" :class="`s-${problem.severity}`" />
+        <b>{{ problemTitle(problem.code) }}</b>
+        <span class="mc-reach"
+          >{{ hits.length ? andList(hits.map(([id]) => label(id))) : "The MCP spec" }} ·
+          {{ reach }}</span
         >
-          <a
-            v-if="d.tool !== undefined"
-            class="mc-tn"
-            :href="mcpHash(mcpAnchor(d))"
-            :aria-describedby="sec.tip ? exactId(d) : undefined"
-            @click.prevent="emit('link', mcpAnchor(d))"
-            @mouseenter="sec.tip && tipUnder($event, md(d.fix))"
-            @mouseleave="hideTip"
-            >{{ d.tool }}</a
-          ><span v-else class="mc-tn">server</span>
-          <template v-if="sec.tip">
-            <button
-              type="button"
-              class="mc-link mc-exact-toggle"
-              :aria-label="`Fix for ${d.tool ?? 'the server'}`"
-              :aria-expanded="exact.has(d)"
-              :aria-controls="exactId(d)"
-              @click="toggleFix(d)"
-            >
-              Fix
+      </summary>
+      <div class="mc-pl">
+        <a class="mc-code" :href="mcpDocs(problem.code)" target="_blank" rel="noopener">{{
+          problem.code
+        }}</a>
+        <button
+          type="button"
+          data-slot="button"
+          data-size="sm"
+          class="cp"
+          :data-done="copied.key === `link:${own}` || undefined"
+          :aria-label="`Copy a link to ${problem.code}`"
+          @click="emit('link', own)"
+        >
+          <CopyIcon link :done="copied.key === `link:${own}`" />
+        </button>
+      </div>
+      <details v-if="hits.length" class="mc-why">
+        <summary>What each client does</summary>
+        <ul>
+          <li v-for="[id, f] in hits" :key="id">
+            <b>{{ label(id) }}</b
+            >: <span v-html="md(f.message)" />
+            <template v-if="f.source?.url">
+              <a :href="f.source.url" target="_blank" rel="noopener">Source</a>
+            </template>
+          </li>
+        </ul>
+      </details>
+      <p v-else class="mc-who">The MCP spec, before any client</p>
+      <template v-for="(sec, n) in lists" :key="n">
+        <p v-if="sec.fix" class="mc-fix" v-html="md(sec.fix)" />
+        <p v-if="listed && sec.summary" class="mc-tools">All {{ tools }} tools</p>
+        <ul v-if="listed && sec.rows.length" :class="sec.fix ? 'mc-tools' : 'mc-per'">
+          <li
+            v-for="d in shown(sec, n)"
+            :id="rowId(d, n)"
+            :key="rowIndexes.get(d)"
+            :data-on="on(d, n)"
+            :tabindex="d.tool === undefined || on(d, n) !== undefined ? -1 : undefined"
+          >
+            <a
+              v-if="d.tool !== undefined"
+              class="mc-tn"
+              :href="mcpHash(mcpAnchor(d))"
+              :aria-describedby="sec.tip ? exactId(d) : undefined"
+              @click.prevent="emit('link', mcpAnchor(d))"
+              @mouseenter="sec.tip && tipUnder($event, md(d.fix))"
+              @mouseleave="hideTip"
+              >{{ d.tool }}</a
+            ><span v-else class="mc-tn">server</span>
+            <template v-if="sec.tip">
+              <button
+                type="button"
+                class="mc-link mc-exact-toggle"
+                :aria-label="`Fix for ${d.tool ?? 'the server'}`"
+                :aria-expanded="exact.has(d)"
+                :aria-controls="exactId(d)"
+                @click="toggleFix(d)"
+              >
+                Fix
+              </button>
+              <p v-show="exact.has(d)" :id="exactId(d)" class="mc-exact" v-html="md(d.fix)" />
+            </template>
+            <span v-if="!sec.fix" v-html="md(d.fix)" />
+          </li>
+          <li v-if="shown(sec, n).length < sec.rows.length">
+            <button type="button" class="mc-link" @click="showAll(n, $event)">
+              {{ sec.rows.length - FIRST }} more
             </button>
-            <p v-show="exact.has(d)" :id="exactId(d)" class="mc-exact" v-html="md(d.fix)" />
-          </template>
-          <span v-if="!sec.fix" v-html="md(d.fix)" />
-        </li>
-        <li v-if="shown(sec, n).length < sec.rows.length">
-          <button type="button" class="mc-link" @click="showAll(n, $event)">
-            {{ sec.rows.length - FIRST }} more
-          </button>
-        </li>
-      </ul>
-    </template>
+          </li>
+        </ul>
+      </template>
+    </details>
   </li>
 </template>

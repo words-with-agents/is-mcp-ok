@@ -573,37 +573,43 @@
   }
 }
 
-/* The verdict and the clients hold a side column; the problems take the rest of the width. */
+/* The verdict and its actions lead, then the grid and the problems take the full width. */
 :where(.ismcpok) .mc-res {
   display: grid;
-  grid-template-columns: 264px minmax(0, 1fr);
-  align-items: start;
-  gap: 32px 40px;
-  padding-top: 28px;
-  border-top: 1px solid var(--border);
+  gap: 28px;
+  padding-top: 24px;
 }
-:where(.ismcpok) .mc-side {
-  position: sticky;
-  top: 24px;
+:where(.ismcpok) .mc-verdict {
   display: grid;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 24px;
+}
+:where(.ismcpok) .mc-verdict > .mc-wide {
+  grid-column: 1 / -1;
 }
 :where(.ismcpok) .mc-main {
   display: grid;
   gap: 20px;
   min-width: 0;
 }
+:where(.ismcpok) .mc-id {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
 :where(.ismcpok) .mc-srv {
+  overflow: hidden;
   color: var(--muted-foreground);
   font-size: 12.5px;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-:where(.ismcpok) .mc-side h2 {
-  margin-top: -8px;
+:where(.ismcpok) .mc-verdict h2 {
   font-size: 30px;
   line-height: 1.1;
 }
-:where(.ismcpok) .mc-side h2.s-error {
+:where(.ismcpok) .mc-verdict h2.s-error {
   color: var(--s-error);
 }
 :where(.ismcpok) .mc-none {
@@ -695,7 +701,7 @@
   text-align: left;
 }
 :where(.ismcpok) .mc-gt thead th {
-  width: 112px;
+  width: 96px;
   padding-bottom: 6px;
   vertical-align: top;
   font-size: 12px;
@@ -721,6 +727,7 @@
 :where(.ismcpok) .mc-gt tbody th {
   position: sticky;
   left: 0;
+  min-width: min(160px, 36vw);
   max-width: min(220px, 40vw);
   padding-left: 0;
   overflow-wrap: break-word;
@@ -744,6 +751,10 @@
 :where(.ismcpok) .mc-gt td.s-warn {
   background: color-mix(in oklch, var(--s-warn) 12%, var(--background));
   color: var(--s-warn);
+}
+/* A client keeps the row: the check recedes so the cells with an effect stand out. */
+:where(.ismcpok) .mc-gt td.ok {
+  color: color-mix(in oklch, var(--s-ok) 70%, transparent);
 }
 :where(.ismcpok) .mc-gt td.s-info {
   color: var(--muted-foreground);
@@ -793,7 +804,7 @@
 
 :where(.ismcpok) .mc-probs {
   display: grid;
-  gap: 28px;
+  gap: 16px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -804,7 +815,7 @@
   gap: 8px;
 }
 :where(.ismcpok) .mc-prob + .mc-prob {
-  padding-top: 24px;
+  padding-top: 16px;
   border-top: 1px solid var(--border);
 }
 :where(.ismcpok) .mc-pt {
@@ -812,8 +823,12 @@
   align-items: baseline;
   gap: 10px;
 }
-:where(.ismcpok) .mc-pt b {
+:where(.ismcpok) .mc-pt .mc-reach {
   flex: 1;
+  min-width: 0;
+}
+:where(.ismcpok) .mc-pt b {
+  flex: none;
   font-size: 14.5px;
   font-weight: 600;
 }
@@ -896,9 +911,41 @@
   margin: 2px 0 4px;
   color: var(--foreground);
 }
-/* The copy-link square sits on the title line, centred on it rather than on its baseline. */
-:where(.ismcpok) .mc-pt .cp {
-  align-self: center;
+/* Folded, a problem is its summary line; unfolded, its code and link lead what it says. */
+:where(.ismcpok) .mc-pd {
+  display: grid;
+  gap: 8px;
+}
+:where(.ismcpok) .mc-pd > summary {
+  list-style: none;
+  cursor: pointer;
+}
+:where(.ismcpok) .mc-pd > summary::-webkit-details-marker {
+  display: none;
+}
+:where(.ismcpok) .mc-pd > summary::after {
+  content: "+";
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+}
+:where(.ismcpok) .mc-pd[open] > summary::after {
+  content: "−";
+}
+:where(.ismcpok) .mc-reach {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:where(.ismcpok) .mc-pl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* The body lines up under the title, past the dot. */
+:where(.ismcpok) .mc-pd > :not(summary) {
+  margin-left: 18px;
 }
 /* What a shared link points at: the problem's title turns accent, and the tool takes a tint. */
 :where(.ismcpok) .mc-prob,
@@ -1125,15 +1172,16 @@
     text-underline-offset: 3px;
   }
 }
-@media (max-width: 960px) {
-  :where(.ismcpok) .mc-res {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  :where(.ismcpok) .mc-side {
-    position: static;
-  }
-}
 @media (max-width: 760px) {
+  /* The arrow alone, so the server's URL keeps the bar. */
+  :where(.ismcpok) .mc-again {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   :where(.ismcpok) .mc {
     gap: 18px;
     padding-top: 24px;
@@ -1141,7 +1189,11 @@
   :where(.ismcpok) .mc-home h1 {
     font-size: 28px;
   }
-  :where(.ismcpok) .mc-side h2 {
+  :where(.ismcpok) .mc-verdict {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+  :where(.ismcpok) .mc-verdict h2 {
     font-size: 24px;
   }
   :where(.ismcpok) .mc-per li {

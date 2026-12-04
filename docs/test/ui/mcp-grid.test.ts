@@ -83,9 +83,9 @@ function mount(onGo: (anchor: string) => void = () => {}, result = check) {
 }
 
 describe("the MCP check's grid", () => {
-  it("gives each client with a problem a column and each tool it touches a row, server first, then worst first", () => {
+  it("gives each client a column and each tool a client with a problem touches a row, server first, then worst first", () => {
     const grid = mcpGrid(check);
-    expect(grid.clients.map((c) => c.id)).toEqual(["claude-code", "vscode"]);
+    expect(grid.clients.map((c) => c.id)).toEqual(["claude-code", "vscode", "codex"]);
     expect(grid.fine.map((c) => c.id)).toEqual(["codex"]);
     expect(grid.rows.map((r) => r.tool)).toEqual([undefined, "run_query", "summarize"]);
     // get-page has a finding only in Codex, which has no column, so it counts as unlisted with search.
@@ -112,12 +112,27 @@ describe("the MCP check's grid", () => {
     expect(went).toEqual(["MCP0006-summarize"]);
   });
 
-  it("marks a cell with no finding, and names the fine clients", () => {
+  it("checks a cell with no problem, down the whole column of a client without one", () => {
     const root = mount();
-    expect(root.querySelectorAll("tbody td:not([class]) button")).toHaveLength(0);
+    expect(root.querySelectorAll("tbody td.ok button")).toHaveLength(0);
+    expect(root.querySelector("tbody")!.textContent).toContain("No problem with this row");
+    // Claude Code leaves run_query out, which can take the whole list with it, so its other rows get a dot.
+    const claude = [...root.querySelectorAll("tbody tr")].map((tr) => tr.children[1]!.className);
+    expect(claude).toEqual(["", "s-error", "s-warn"]);
     expect(root.querySelector("tbody")!.textContent).toContain("No finding for this row");
+    // Codex's column: the server, run_query and summarize, all kept.
+    expect(
+      [...root.querySelectorAll("tbody tr")].map((tr) => tr.lastElementChild!.className),
+    ).toEqual(["ok", "ok", "ok"]);
     expect(root.textContent).toContain("2 other tools have no tool-specific findings");
-    expect(root.textContent).toContain("Fine in Codex.");
+    expect(root.querySelector(".mc-fine")).toBeNull();
+  });
+
+  it("names the clients as marks when no row has a problem", () => {
+    const root = mount(undefined, { ...check, diagnostics: [], matrix: { server: {}, tools: [] } });
+    expect(root.querySelector("table")).toBeNull();
+    expect(root.querySelectorAll(".mc-fine li")).toHaveLength(3);
+    expect(root.querySelector(".mc-fine")!.textContent).not.toContain("Fine in");
   });
 
   it("does not claim the other tool works when Claude Code rejects the whole list", () => {
