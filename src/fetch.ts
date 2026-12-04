@@ -189,11 +189,7 @@ async function readToolList(
   const tools: McpTool[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < maxPages; page++) {
-    const result = await requester.request(
-      "tools/list",
-      cursor ? { cursor } : {},
-      parseToolsPage,
-    );
+    const result = await requester.request("tools/list", cursor ? { cursor } : {}, parseToolsPage);
     tools.push(...result.tools);
     cursor = result.nextCursor;
     if (!cursor) return { initialize, tools };
@@ -247,7 +243,7 @@ function createRequester(url: URL, options: FetchMcpToolListOptions) {
     }
   }
   /** POSTs a JSON-RPC message and returns the response once its status is 2xx. */
-  async function post(method: string, body: unknown): Promise<Response> {
+  async function postMessage(method: string, body: unknown): Promise<Response> {
     const response = await send("POST", body);
     if (!response.ok) {
       cancelBody(response);
@@ -295,8 +291,13 @@ function createRequester(url: URL, options: FetchMcpToolListOptions) {
   function request<T>(method: string, params: unknown, parse: (result: unknown) => T): Promise<T> {
     return exchange(method, async () => {
       const requestId = ++id;
-      const body = { jsonrpc: "2.0", id: requestId, method, ...(params === undefined ? {} : { params }) };
-      const message = await readMessage(await post(method, body), requestId, budget);
+      const body = {
+        jsonrpc: "2.0",
+        id: requestId,
+        method,
+        ...(params === undefined ? {} : { params }),
+      };
+      const message = await readMessage(await postMessage(method, body), requestId, budget);
       if (message.error) {
         const code =
           isRecord(message.error) && typeof message.error.code === "number"
@@ -314,7 +315,7 @@ function createRequester(url: URL, options: FetchMcpToolListOptions) {
   }
   function notify(method: string): Promise<void> {
     return exchange(method, async () => {
-      cancelBody(await post(method, { jsonrpc: "2.0", method }));
+      cancelBody(await postMessage(method, { jsonrpc: "2.0", method }));
     });
   }
   async function initialize(clientInfo: object): Promise<McpInitializeResult> {

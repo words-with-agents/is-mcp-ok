@@ -248,8 +248,7 @@ export async function discoverMcpAuthorization(
       `The authorization server ${issuer} publishes no OAuth or OpenID metadata.`,
       "invalid-metadata",
     );
-  // The fields the type requires are checked below, before any is used.
-  const authorizationServer = server.json as McpAuthorizationServerMetadata;
+  const authorizationServer = server.json as McpAuthorizationServerMetadata; // Required fields are checked below.
   if (typeof authorizationServer.issuer !== "string")
     throw new McpAuthError(`The metadata at ${server.url} names no issuer.`, "invalid-metadata");
   if (trimSlash(authorizationServer.issuer) !== trimSlash(issuer))

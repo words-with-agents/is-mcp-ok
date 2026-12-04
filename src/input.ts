@@ -74,8 +74,7 @@ export function validateInitialize(value: unknown): McpInitializeResult {
         throw new TypeError(`\`initialize.serverInfo.${field}\` must be a string.`);
     }
   }
-  // Each field the type names was checked above; the rest is open (`[field: string]: unknown`).
-  return value as McpInitializeResult;
+  return value; // Every named field is checked above; the rest is open.
 }
 
 function isToolResult(value: unknown): value is McpToolResult {
