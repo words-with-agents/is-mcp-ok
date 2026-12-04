@@ -15,5 +15,7 @@ export function parseJson(text: string): unknown {
 
 /** The characters in a value's JSON, or 0 when it has none (`undefined`). */
 export function jsonSize(value: unknown): number {
-  return JSON.stringify(value)?.length ?? 0;
+  // `JSON.stringify` returns `undefined` for `undefined`, a function or a symbol, though its type says a string.
+  const stringify: (value: unknown) => string | undefined = JSON.stringify;
+  return stringify(value)?.length ?? 0;
 }
