@@ -182,7 +182,8 @@ async function probe(deps: McpCheckDeps, state: CheckState, id: number, server: 
   }
   state.discovery = found.state === "ready" ? found.discovery : undefined;
   state.signIn.value = found.state === "ready" ? "ready" : "blocked";
-  if (module) count(state, module, found.state === "ready" ? "oauth-ready" : "oauth-blocked", server);
+  if (module)
+    count(state, module, found.state === "ready" ? "oauth-ready" : "oauth-blocked", server);
 }
 
 async function startSignIn(deps: McpCheckDeps, state: CheckState) {

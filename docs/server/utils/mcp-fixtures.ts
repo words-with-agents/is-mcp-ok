@@ -210,7 +210,8 @@ function answer(server: ServedMcpFixture, input: unknown): object | undefined {
       const name = params.name;
       if (typeof name !== "string" || !server.tools.some((tool) => tool.name === name))
         return rpcError(id, -32602, `Unknown tool: ${JSON.stringify(name)}.`);
-      const canned = server.answers && Object.hasOwn(server.answers, name) ? server.answers[name] : undefined;
+      const canned =
+        server.answers && Object.hasOwn(server.answers, name) ? server.answers[name] : undefined;
       if (canned) return result(id, canned);
       if (name === server.probe && server.result) return result(id, server.result);
       const echo = { tool: name, arguments: params.arguments ?? {} };
