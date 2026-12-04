@@ -82,7 +82,7 @@ Each entry of `answers` has `causes`: what in the answer the model could do with
 | [`midnight`]{#midnight}               | Timestamps at `T00:00:00` under a key where every timestamp is at midnight, so the key could hold dates.                                                                            | 2.2       |
 | [`indent`]{#indent}                   | Indentation and line breaks in pretty-printed JSON text: what each item loses when sent compact. MCP0004 on the wire.                                                               | 3.4       |
 
-Each cause has its `chars`, `tokens`, `count` (how many places), `share` of the answer's tokens and, when every one is identifier-like, the `keys` it appears under. Each cause is measured on its own against the whole answer, so causes overlap and their shares don't add up. `removable` applies every cause in sequence, in the order above with `indent` last, and measures what that removes together. It is never the sum of the causes, and never more than the answer.
+Each cause has its `chars`, `tokens`, `count` (how many places), `share` of the answer's tokens and, when each place is identifier-like, the `keys` it appears under. Each cause is measured on its own against the whole answer, so causes overlap and their shares don't add up. `removable` applies every cause in sequence, in the order above with `indent` last, and measures what that removes together. It is never the sum of the causes, and never more than the answer.
 
 ## Answer advice
 
