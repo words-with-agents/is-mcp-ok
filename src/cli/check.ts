@@ -11,7 +11,8 @@ import {
   mcpBudget,
   mcpBudgetCost,
   mcpBudgetDiff,
-  MCP_CLIENT_LABELS,
+  isMcpClient,
+  MCP_CLIENTS,
   McpFetchError,
   mcpDocsUrl,
   mcpEndpointLabel,
@@ -28,11 +29,14 @@ import {
   type McpSession,
 } from "../index.ts";
 import pkg from "../../package.json" with { type: "json" };
+import { isRecord } from "../json.ts";
+import { errorCode, errorMessage } from "./error.ts";
 import { McpLoginError, readWithLogin } from "./login.ts";
 import { failedSummaryMarkdown, summaryMarkdown, type SummaryInput } from "./summary.ts";
 import {
   adviceRecords,
   answerLines,
+  budgetRow,
   change,
   diagnosticRecord,
   findingRecord,
@@ -42,13 +46,10 @@ import {
   plural,
   logSections,
   rerunWith,
-  signed,
   checkReaderFlags,
   startOut,
   usageError as fail,
 } from "./output.ts";
-
-const CLIENTS = Object.keys(MCP_CLIENT_LABELS) as McpClient[];
 
 // The reference page, without a code's anchor.
 const DOCS = mcpDocsUrl("").replace(/#.*$/u, "");
@@ -81,7 +82,7 @@ Options:
   --header "Name: value"  Send this header with every request, repeatable, such as
                           --header "Authorization: Bearer $TOKEN". Never printed
   --client <id>           Check only this client, repeatable:
-                          ${CLIENTS.join(", ")}
+                          ${MCP_CLIENTS.join(", ")}
   --copilot-studio-standard
                           Fail on Copilot Studio's standard-harness errors when checking that client
   --max-warnings <n>      Also exit 1 when there are more than <n> warnings
@@ -171,7 +172,7 @@ function parseCheckArgs(argv: string[]) {
       },
     });
   } catch (error) {
-    fail((error as Error).message);
+    fail(errorMessage(error));
   }
 }
 
@@ -179,7 +180,7 @@ async function writeText(path: string, text: string, append = false): Promise<vo
   try {
     await (append ? appendFile : writeFile)(path, text);
   } catch (error) {
-    fail(`Cannot write ${path}: ${(error as NodeJS.ErrnoException).code ?? "not writable"}`);
+    fail(`Cannot write ${path}: ${errorCode(error) ?? "not writable"}`);
   }
 }
 
@@ -449,9 +450,9 @@ async function checkResult(
     if (process.stdin.isTTY) fail("Pipe one tools/call result as JSON on stdin");
     text = await readStream(process.stdin);
   } else {
-    text = await readText(source);
+    text = await readInputFile(source);
   }
-  const result = parseJson(
+  const result = parseInput(
     text,
     (message) =>
       fail(`${source === "-" ? "stdin" : source} is not a tools/call result: ${message}`),
@@ -566,20 +567,9 @@ function overPercentIncrease(diff: McpBudgetDiff, limit: string): boolean {
 
 function renderBudgetDiff(diff: McpBudgetDiff, baseline: string): string[] {
   const lines = [`budget vs ${baseline}: ${diff.before} → ${diff.after}, ${change(diff)}`];
-  const count = (n: number | null) => (n === null ? "–" : String(n));
-  const rows = diff.tools.map((tool) => [
-    `${tool.tool}${tool.before === null ? " (new)" : tool.after === null ? " (removed)" : ""}`,
-    count(tool.before),
-    count(tool.after),
-    signed(tool.delta),
-  ]);
+  const rows = diff.tools.map((tool) => budgetRow(tool.tool, tool));
   if (diff.instructions.delta)
-    rows.push([
-      "instructions",
-      String(diff.instructions.before),
-      String(diff.instructions.after),
-      signed(diff.instructions.delta),
-    ]);
+    rows.push(budgetRow("instructions", diff.instructions));
   if (rows.length) lines.push(...table(["", "before", "after", "change"], rows));
   if (diff.unchanged) lines.push(`  ${plural(diff.unchanged, "tool")} unchanged`);
   if (
@@ -593,28 +583,27 @@ function renderBudgetDiff(diff: McpBudgetDiff, baseline: string): string[] {
 /** A tools/list or session file, as `is-mcp-ok <file>` reads it. */
 async function readSession(path: string, flag?: string): Promise<McpSession> {
   const named = flag ? `${flag} ${path}` : path;
-  return parseJson(
-    await readText(path, named),
+  return parseInput(
+    await readInputFile(path, named),
     (message) => fail(`${named} is not a tools/list or session: ${message}`),
     normalizeSession,
   );
 }
 
-async function readText(path: string, named = path, unreadable?: string): Promise<string> {
+async function readInputFile(path: string, named = path, unreadable?: string): Promise<string> {
   try {
     return await readFile(path, "utf8");
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    const message = code === "ENOENT" ? "no such file" : (unreadable ?? (error as Error).message);
+    const message =
+      errorCode(error) === "ENOENT" ? "no such file" : (unreadable ?? errorMessage(error));
     fail(`Cannot read ${named}: ${message}`);
   }
 }
 
 function parseClients(ids: string[] | undefined): McpClient[] | undefined {
   return ids?.map((id) => {
-    if (!CLIENTS.includes(id as McpClient))
-      fail(`Unknown client ${id}; expected one of ${CLIENTS.join(", ")}`);
-    return id as McpClient;
+    if (!isMcpClient(id)) fail(`Unknown client ${id}; expected one of ${MCP_CLIENTS.join(", ")}`);
+    return id;
   });
 }
 
@@ -622,7 +611,7 @@ function parseClients(ids: string[] | undefined): McpClient[] | undefined {
  * Parses JSON input and normalizes it, reporting a failure through `onError` without quoting the
  * input: JSON.parse's own message holds a slice of it, and a server's error text can be private.
  */
-function parseJson<T>(
+function parseInput<T>(
   text: string,
   onError: (message: string) => never,
   normalize: (input: unknown) => T,
@@ -643,15 +632,15 @@ function parseJson<T>(
 
 /** `--call`'s samples file: `[{ name, arguments? }]`. Errors name an entry, never its values. */
 async function readSamples(path: string): Promise<McpSampleCall[]> {
-  return parseJson(
-    await readText(path, path, "not readable"),
+  return parseInput(
+    await readInputFile(path, path, "not readable"),
     (message) => fail(`--call ${path}: ${message}`),
     (input) => {
       if (!Array.isArray(input)) throw new TypeError("expected an array of { name, arguments }");
       return input.map((call: unknown, index) => {
-        if (!isObject(call) || typeof call.name !== "string")
+        if (!isRecord(call) || typeof call.name !== "string")
           throw new TypeError(`entry ${index} needs a string \`name\``);
-        if (call.arguments !== undefined && !isObject(call.arguments))
+        if (call.arguments !== undefined && !isRecord(call.arguments))
           throw new TypeError(`entry ${index}'s \`arguments\` must be an object`);
         return {
           name: call.name,
@@ -662,5 +651,3 @@ async function readSamples(path: string): Promise<McpSampleCall[]> {
   );
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);

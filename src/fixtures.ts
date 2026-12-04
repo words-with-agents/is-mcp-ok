@@ -141,7 +141,7 @@ const hiddenText: McpToolResult = {
   structuredContent: { from: "structuredContent", sentinel: "LOADSHEET_SENTINEL_STRUCTURED" },
 };
 
-const definitions: Record<string, Definition> = {
+const definitions: Record<`${McpClient}/${string}`, Definition> = {
   "claude-code/tool-name-length": {
     fail: named(121),
     pass: named(120),
@@ -450,6 +450,7 @@ function serve(rule: string, client: string, served: Served): McpFixtureServer {
 /** One fixture per client rule, keyed by rule id, such as `vscode/tool-count`. */
 export const mcpFixtures: Readonly<Record<string, McpRuleFixture>> = Object.fromEntries(
   Object.entries(definitions).map(([rule, { served, ...cases }]) => {
+    // `Object.entries` widens the keys of `definitions`, each `<client>/<rule>`, to string.
     const client = rule.slice(0, rule.indexOf("/")) as McpClient;
     return [rule, { rule, client, ...cases, server: serve(rule, client, served) }];
   }),

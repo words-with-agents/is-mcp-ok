@@ -17,6 +17,7 @@ import {
   type McpAdvice,
   type McpAnswer,
   type McpBudgetDiff,
+  type McpBudgetDiffTool,
   type McpDiagnostic,
   type McpFinding,
 } from "../index.ts";
@@ -27,6 +28,17 @@ const TOOL = "is-mcp-ok";
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const percent = (share: number) => `${Math.round(share * 100)}%`;
 export const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
+
+/** One row of a budget comparison: its name, tokens before and after (a dash when absent), and the change. */
+export const budgetRow = (
+  name: string,
+  row: Pick<McpBudgetDiffTool, "before" | "after" | "delta">,
+): [string, string, string, string] => [
+  `${name}${row.before === null ? " (new)" : row.after === null ? " (removed)" : ""}`,
+  row.before === null ? "–" : String(row.before),
+  row.after === null ? "–" : String(row.after),
+  signed(row.delta),
+];
 
 /** A budget's change in tokens and, when the baseline costs anything, in percent. */
 export const change = (diff: McpBudgetDiff) =>

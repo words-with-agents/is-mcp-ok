@@ -2,7 +2,7 @@
 // sticky pull request comment posts. It holds what the text output does, never more.
 import { countsText, type DiagnosticRecord } from "readerly";
 import { mcpBudgetCost, type McpBudget, type McpBudgetDiff } from "../index.ts";
-import { change, plural, signed } from "./output.ts";
+import { budgetRow, change, plural } from "./output.ts";
 
 export const SUMMARY_ROWS = 50;
 const SUMMARY_FIELD_LENGTH = 512;
@@ -85,24 +85,13 @@ export function summaryMarkdown(input: SummaryInput): string {
       "",
       `**Budget vs \`${cell(input.baseline ?? "baseline")}\`:** ${diff.before} → ${diff.after}, ${change(diff)}`,
     );
-    const count = (n: number | null) => (n === null ? "–" : String(n));
     const instructionsChanged = diff.instructions.delta !== 0;
     const rowCount = diff.tools.length + Number(instructionsChanged);
     const rows = diff.tools
       .slice(0, SUMMARY_ROWS - Number(instructionsChanged))
-      .map((tool) => [
-        `${cell(tool.tool)}${tool.before === null ? " (new)" : tool.after === null ? " (removed)" : ""}`,
-        count(tool.before),
-        count(tool.after),
-        signed(tool.delta),
-      ]);
+      .map((tool) => budgetRow(cell(tool.tool), tool));
     if (instructionsChanged)
-      rows.unshift([
-        "_instructions_",
-        String(diff.instructions.before),
-        String(diff.instructions.after),
-        signed(diff.instructions.delta),
-      ]);
+      rows.unshift(budgetRow("_instructions_", diff.instructions));
     if (rows.length) {
       lines.push(
         "",

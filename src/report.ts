@@ -6,7 +6,7 @@ import { mcpBudget } from "./budget.ts";
 import { listAdvice } from "./list-rules.ts";
 import { checkMcpToolResult } from "./result.ts";
 import { claudeTokens, MCP_CHARS_PER_TOKEN } from "./tokens.ts";
-import { checkMcpToolList, MCP_CLIENT_LABELS } from "./tool-list.ts";
+import { checkMcpToolList, MCP_CLIENT_LABELS, MCP_CLIENTS } from "./tool-list.ts";
 import type {
   McpAdvice,
   McpAnswer,
@@ -64,7 +64,6 @@ export interface McpReportOptions {
   url?: string;
 }
 
-const CLIENTS = Object.keys(MCP_CLIENT_LABELS) as McpClient[];
 const RANK: Record<McpCellStatus, number> = { ok: 0, info: 1, warn: 2, error: 3 };
 
 /**
@@ -77,18 +76,18 @@ export function mcpReport(list: McpSession, options: McpReportOptions = {}): Mcp
     ...(options.copilotStudioStandard ? { copilotStudioStandard: true } : {}),
     ...(options.url ? { url: options.url } : {}),
   });
-  const ids = options.clients ?? CLIENTS;
+  const ids = options.clients ?? MCP_CLIENTS;
   const standard = options.copilotStudioStandard && ids.includes("copilot-studio");
   const standardBreaks =
     !standard &&
     diagnostics.some((diagnostic) =>
       diagnostic.findings.some((finding) => finding.standardHarnessSeverity === "error"),
     );
-  const row = () =>
-    Object.fromEntries(ids.map((id) => [id, { status: "ok", codes: [] }])) as Record<
-      string,
-      McpMatrixCell
-    >;
+  const row = () => {
+    const cells: Record<string, McpMatrixCell> = {};
+    for (const id of ids) cells[id] = { status: "ok", codes: [] };
+    return cells;
+  };
   const server = row();
   const tools = new Map(list.tools.map((tool) => [tool.name, row()]));
   const byName = new Map(list.tools.map((tool) => [tool.name, tool]));
