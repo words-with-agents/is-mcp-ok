@@ -21,7 +21,7 @@ export const answerCauseTools: McpTool[] = [
   },
 ];
 
-const text = (value: unknown, indent?: number): McpCall["result"] => ({
+const jsonText = (value: unknown, indent?: number): McpCall["result"] => ({
   content: [{ type: "text", text: JSON.stringify(value, null, indent) }],
 });
 
@@ -33,7 +33,7 @@ export function answerCauseFixtures(
   sentinel: string,
 ): Record<McpAnswerCauseId, AnswerCauseFixture> {
   const S = sentinel;
-  const call = (name: string, result: McpCall["result"]): McpCall => ({
+  const causeCall = (name: string, result: McpCall["result"]): McpCall => ({
     name,
     arguments: { query: S },
     result,
@@ -41,22 +41,26 @@ export function answerCauseFixtures(
   return {
     "dotted-prefix": {
       // One dotted key, used once, is not a repeated prefix.
-      pass: call("dotted_prefix_pass", text({ "customer.name": S, note: `${S} note` })),
-      fail: call(
+      pass: causeCall("dotted_prefix_pass", jsonText({ "customer.name": S, note: `${S} note` })),
+      fail: causeCall(
         "dotted_prefix_fail",
-        text({ "customer.name": S, "customer.city": `${S} city`, "customer.code": `${S} code` }),
+        jsonText({
+          "customer.name": S,
+          "customer.city": `${S} city`,
+          "customer.code": `${S} code`,
+        }),
       ),
     },
     uuid: {
       // Ids that aren't UUIDs.
-      pass: call("uuid_pass", text({ name: S, ref: `${S}-ord-1` })),
-      fail: call("uuid_fail", text({ name: S, ref: UUIDS[0], related: [...UUIDS] })),
+      pass: causeCall("uuid_pass", jsonText({ name: S, ref: `${S}-ord-1` })),
+      fail: causeCall("uuid_fail", jsonText({ name: S, ref: UUIDS[0], related: [...UUIDS] })),
     },
     "constant-column": {
       // Every column varies across three rows; two rows sharing a value is too few.
-      pass: call(
+      pass: causeCall(
         "constant_column_pass",
-        text({
+        jsonText({
           rows: [1, 2, 3].map((n) => ({
             name: `${S}-${n}`,
             status: ["open", "held", "done"][n - 1],
@@ -64,36 +68,45 @@ export function answerCauseFixtures(
           pair: [1, 2].map((n) => ({ name: `${S}-${n}`, status: "open" })),
         }),
       ),
-      fail: call(
+      fail: causeCall(
         "constant_column_fail",
-        text({ rows: [1, 2, 3].map((n) => ({ name: `${S}-${n}`, status: "open" })) }),
+        jsonText({ rows: [1, 2, 3].map((n) => ({ name: `${S}-${n}`, status: "open" })) }),
       ),
     },
     null: {
       // A null inside an array is an item, not a field.
-      pass: call("null_pass", text({ name: S, scores: [1, null, 2] })),
-      fail: call("null_fail", text({ name: S, note: null, alias: "", tags: [], extra: {} })),
+      pass: causeCall("null_pass", jsonText({ name: S, scores: [1, null, 2] })),
+      fail: causeCall(
+        "null_fail",
+        jsonText({ name: S, note: null, alias: "", tags: [], extra: {} }),
+      ),
     },
     decimals: {
       // Four decimals are kept.
-      pass: call("decimals_pass", text({ name: S, score: 0.1234, total: 1250.5 })),
-      fail: call("decimals_fail", text({ name: S, score: 0.123456789, total: 1250.123456 })),
+      pass: causeCall("decimals_pass", jsonText({ name: S, score: 0.1234, total: 1250.5 })),
+      fail: causeCall(
+        "decimals_fail",
+        jsonText({ name: S, score: 0.123456789, total: 1250.123456 }),
+      ),
     },
     midnight: {
       // A key with one timestamp past midnight holds times, not dates.
-      pass: call(
+      pass: causeCall(
         "midnight_pass",
-        text({ name: S, due: ["2026-10-01T00:00:00Z", "2026-10-02T13:30:00Z"] }),
+        jsonText({ name: S, due: ["2026-10-01T00:00:00Z", "2026-10-02T13:30:00Z"] }),
       ),
-      fail: call(
+      fail: causeCall(
         "midnight_fail",
-        text({ name: S, due: ["2026-10-01T00:00:00Z", "2026-10-08T00:00:00.000Z"] }),
+        jsonText({ name: S, due: ["2026-10-01T00:00:00Z", "2026-10-08T00:00:00.000Z"] }),
       ),
     },
     color: {
       // A hash that isn't hex, and a color named in prose.
-      pass: call("color_pass", text({ name: S, tag: "#bug", label: `${S} in red` })),
-      fail: call("color_fail", text({ name: S, color: "#ff8800", fill: "rgba(0, 0, 0, 0.4)" })),
+      pass: causeCall("color_pass", jsonText({ name: S, tag: "#bug", label: `${S} in red` })),
+      fail: causeCall(
+        "color_fail",
+        jsonText({ name: S, color: "#ff8800", fill: "rgba(0, 0, 0, 0.4)" }),
+      ),
     },
     indent: {
       pass: {
@@ -104,7 +117,7 @@ export function answerCauseFixtures(
           structuredContent: { name: S, city: `${S} city` },
         },
       },
-      fail: call("indent_fail", text({ name: S, city: `${S} city` }, 2)),
+      fail: causeCall("indent_fail", jsonText({ name: S, city: `${S} city` }, 2)),
     },
   };
 }

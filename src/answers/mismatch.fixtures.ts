@@ -36,7 +36,7 @@ export const answerMismatchTools: McpTool[] = [
  */
 export function answerMismatchCases(S: string) {
   const products = [1, 2].map((n) => ({ sku: `${S}-${n}`, name: `${S} product ${n}` }));
-  const call = (text: string, structuredContent: unknown, name = "list_products"): McpCall => ({
+  const listCall = (text: string, structuredContent: unknown, name = "list_products"): McpCall => ({
     name,
     arguments: { query: S },
     result: {
@@ -48,7 +48,7 @@ export function answerMismatchCases(S: string) {
   return {
     // Dropped keys.
     "paging keys only in structuredContent": {
-      call: call(JSON.stringify({ products }, null, 2), {
+      call: listCall(JSON.stringify({ products }, null, 2), {
         products,
         hasMore: true,
         page: 1,
@@ -62,7 +62,7 @@ export function answerMismatchCases(S: string) {
       },
     },
     "text is the list, cursor left out": {
-      call: call(JSON.stringify(products), { items: products, nextCursor: `${S}-next` }),
+      call: listCall(JSON.stringify(products), { items: products, nextCursor: `${S}-next` }),
       expect: {
         pointer: "/structuredContent/nextCursor",
         keys: ["nextCursor"],
@@ -71,7 +71,7 @@ export function answerMismatchCases(S: string) {
       },
     },
     "nested cursor left out": {
-      call: call(JSON.stringify({ data: products, pagination: { page: 1 } }), {
+      call: listCall(JSON.stringify({ data: products, pagination: { page: 1 } }), {
         data: products,
         pagination: { page: 1, nextCursor: `${S}-next` },
       }),
@@ -83,15 +83,18 @@ export function answerMismatchCases(S: string) {
       },
     },
     "prose summary without the cursor": {
-      call: call(`Found 2 products for ${S}.`, { products, total: 2, cursor: `${S}-next` }),
+      call: listCall(`Found 2 products for ${S}.`, { products, total: 2, cursor: `${S}-next` }),
       expect: { pointer: "/structuredContent/cursor", keys: ["cursor"], count: 1, paging: true },
     },
     "a plain key left out": {
-      call: call(JSON.stringify({ name: `${S} store` }), { name: `${S} store`, region: `${S}-eu` }),
+      call: listCall(JSON.stringify({ name: `${S} store` }), {
+        name: `${S} store`,
+        region: `${S}-eu`,
+      }),
       expect: { pointer: "/structuredContent/region", keys: ["region"], count: 1, paging: false },
     },
     "a key name that could carry data": {
-      call: call(JSON.stringify({ name: `${S} store` }), {
+      call: listCall(JSON.stringify({ name: `${S} store` }), {
         name: `${S} store`,
         [`${S} note`]: `${S}-note`,
       }),
@@ -99,16 +102,16 @@ export function answerMismatchCases(S: string) {
     },
     // The text carries everything.
     "DeepWiki: text is structuredContent.result": {
-      call: call(wiki, { result: wiki }, "ask_wiki"),
+      call: listCall(wiki, { result: wiki }, "ask_wiki"),
     },
     "text only": {
-      call: call(`${S} has no products.`, undefined),
+      call: listCall(`${S} has no products.`, undefined),
     },
     "text is the JSON of structuredContent": {
-      call: call(JSON.stringify({ products, hasMore: false }), { products, hasMore: false }),
+      call: listCall(JSON.stringify({ products, hasMore: false }), { products, hasMore: false }),
     },
     "prose that says there is more": {
-      call: call(`Showing 2 of 9 products for ${S}. More results: pass cursor ${S}-next.`, {
+      call: listCall(`Showing 2 of 9 products for ${S}. More results: pass cursor ${S}-next.`, {
         products,
         hasMore: true,
         cursor: `${S}-next`,
@@ -116,7 +119,7 @@ export function answerMismatchCases(S: string) {
       }),
     },
     "a null cursor": {
-      call: call(JSON.stringify({ products }), { products, nextCursor: null }),
+      call: listCall(JSON.stringify({ products }), { products, nextCursor: null }),
     },
     "error answer": {
       call: {
