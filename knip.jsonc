@@ -18,9 +18,8 @@
       // Loaded by Nuxt and ViteHub by folder convention, which knip does not follow: the content
       // components, the content store, and the database ViteHub deploys to D1.
       "entry": ["app/components/content/*.vue", "server/content.ts", "server/databases/*.ts"],
-      // Nuxt generates the tsconfig with these aliases (`nuxt prepare`), and `#app` is a virtual module.
+      // Nuxt generates the tsconfig with these aliases (`nuxt prepare`).
       "paths": { "~/*": ["./app/*"], "#server/*": ["./server/*"] },
-      "ignoreUnresolved": ["#app"],
     },
   },
 }
