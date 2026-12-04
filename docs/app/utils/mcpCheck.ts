@@ -354,6 +354,13 @@ export function useMcpCheck(deps: McpCheckDeps, initialUrl: string) {
     sampleFailed: state.sampleFailed,
     canSample: state.canSample,
     scan: (next: string) => scan(deps, state, next),
+    /** Back to the empty form: a check still under way finds a newer run and touches nothing. */
+    clear: () => {
+      state.run++;
+      state.url.value = "";
+      state.pending.value = false;
+      reset(state);
+    },
     sample: (selected?: string[]) => sample(deps, state, selected),
     cancelSample: () => cancelSample(state),
     startSignIn: () => startSignIn(deps, state),

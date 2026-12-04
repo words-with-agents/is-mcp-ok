@@ -381,19 +381,20 @@
 :where(.ismcpok) .mc > * {
   min-width: 0;
 }
-:where(.ismcpok) .mc > :is(.mc-check, .mc-try) {
-  max-width: 820px;
-}
 :where(.ismcpok) .mc h1 {
   font-size: 40px;
   line-height: 1.12;
   letter-spacing: -0.01em;
 }
-:where(.ismcpok) .mc-lede {
-  max-width: 58ch;
-  margin-top: 12px;
-  color: var(--muted-foreground);
-  font-size: 15px;
+/* With no server yet, the form is all there is, so it sits in the middle of the window. */
+:where(.ismcpok) .mc-home {
+  min-height: calc(100dvh - 200px);
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+}
+:where(.ismcpok) .mc-home > :is(.mc-check, .mc-try) {
+  width: min(640px, 100%);
 }
 :where(.ismcpok) .mc-check {
   display: flex;
@@ -407,11 +408,45 @@
 :where(.ismcpok) .mc-try {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 4px 12px;
-  margin-top: -8px;
+  gap: 8px;
   color: var(--muted-foreground);
   font-size: 13px;
+}
+:where(.ismcpok) .mc-chip {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--secondary);
+  color: var(--foreground);
+  font: 400 12.5px var(--font-mono);
+  transition: border-color 150ms ease-out;
+}
+:where(.ismcpok) .mc-chip:active {
+  transform: scale(0.96);
+}
+/* Keep the checked URL separate from the report or recovery form. */
+:where(.ismcpok) .mc-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+:where(.ismcpok) .mc .mc-host {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:where(.ismcpok) .mc-bar [data-slot="button"] {
+  gap: 6px;
+  flex: none;
 }
 :where(.ismcpok) .mc-link {
   color: var(--muted-foreground);
@@ -982,6 +1017,9 @@
   :where(.ismcpok) .mc-link:hover {
     color: var(--foreground);
   }
+  :where(.ismcpok) .mc-chip:hover {
+    border-color: var(--input);
+  }
   :where(.ismcpok) a.mc-tn:hover {
     color: var(--acc);
     text-decoration: underline;
@@ -1001,11 +1039,8 @@
     gap: 18px;
     padding-top: 24px;
   }
-  :where(.ismcpok) .mc h1 {
+  :where(.ismcpok) .mc-home h1 {
     font-size: 28px;
-  }
-  :where(.ismcpok) .mc-lede {
-    font-size: 14px;
   }
   :where(.ismcpok) .mc-side h2 {
     font-size: 24px;

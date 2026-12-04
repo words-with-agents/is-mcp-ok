@@ -26,6 +26,19 @@ function deferred<T>() {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+test("clears the report, and a check still under way stays cleared when it answers", async () => {
+  const answer = deferred<McpCheck>();
+  const env = page({ scan: () => answer.promise });
+  const check = useMcpCheck(env.deps, "");
+  const first = check.scan(MCP);
+  check.clear();
+  answer.resolve({ toolCount: 0 } as McpCheck);
+  await first;
+  expect(check.url.value).toBe("");
+  expect(check.pending.value).toBe(false);
+  expect(check.result.value).toBeUndefined();
+});
+
 test("restores the manual token command when well-known OAuth metadata is absent", async () => {
   const env = page(
     {

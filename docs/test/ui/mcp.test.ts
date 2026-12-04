@@ -224,9 +224,16 @@ async function render(props: Record<string, unknown> = {}) {
 describe("the MCP check page on a server", () => {
   it("renders the form and three servers to try", async () => {
     const html = await render();
-    expect(html).toContain("Does your MCP server work in every client?");
+    expect(html).toContain("Is your MCP OK?");
     for (const s of ["mcp.deepwiki.com/mcp", "nuxt.com/mcp", "mcp.linear.app/mcp"])
       expect(html).toContain(s);
+  });
+
+  it("swaps the form for the server's URL and a way back once a server is checked", async () => {
+    const html = await render({ url: URL, pending: true });
+    expect(html).not.toContain('id="mcp-url"');
+    expect(html).toMatch(/<h1 class="mc-host mono">mcp.example.com\/mcp<\/h1>/);
+    expect(html).toContain("Check another server");
   });
 
   it("renders a result: verdict aside, the grid, problems with doc links, notes open, CI folded", async () => {
