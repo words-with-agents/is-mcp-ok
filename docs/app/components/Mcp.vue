@@ -240,7 +240,9 @@ const ask = computed(() =>
 
           <div v-else-if="r && verdict" class="mc-res">
             <div class="mc-verdict">
-              <h2 class="px" :class="{ 's-error': verdict.breaks }">{{ verdict.title }}</h2>
+              <h2 class="px" :class="verdict.status !== 'ok' && `s-${verdict.status}`">
+                {{ verdict.title }}
+              </h2>
               <button
                 v-if="real.length"
                 type="button"

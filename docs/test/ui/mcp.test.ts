@@ -1,6 +1,6 @@
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
-import { MCP_CLIENT_LABELS, mcpBudget } from "is-mcp-ok";
+import { MCP_CLIENT_LABELS, mcpBudget, mcpReport } from "is-mcp-ok";
 import { describe, expect, it } from "vite-plus/test";
 import deepWiki from "../../../test/fixtures/deepwiki.json";
 import Mcp from "../../app/components/Mcp.vue";
@@ -108,9 +108,18 @@ describe("the MCP check's reading of an answer", () => {
   });
 
   it("says which clients break", () => {
-    expect(mcpVerdict(check)).toEqual({ breaks: true, title: "Breaks in 1 of 3 clients" });
+    expect(mcpVerdict(check)).toEqual({ status: "error", title: "Breaks in 1 of 3 clients" });
     const clean = { ...check, diagnostics: [], matrix: { server: {}, tools: [] } };
-    expect(mcpVerdict(clean)).toMatchObject({ breaks: false, title: "Works in all 3 clients" });
+    expect(mcpVerdict(clean)).toEqual({ status: "ok", title: "Works in all 3 clients" });
+  });
+
+  it("does not call a warnings-only report a break or a clean pass", () => {
+    const report = mcpReport(deepWiki) as McpCheck;
+    expect(report.diagnostics.some((d) => d.severity === "error")).toBe(false);
+    expect(report.diagnostics.some((d) => d.severity === "warn")).toBe(true);
+    const { status, title } = mcpVerdict(report);
+    expect(status).toBe("warn");
+    expect(title).toMatch(/^No errors; warnings in \d+ of 9 clients$/);
   });
 
   it("names a standard-harness break without counting it against all of Copilot Studio", () => {
@@ -119,8 +128,8 @@ describe("the MCP check's reading of an answer", () => {
       "Breaks in 1 of 3 clients; Copilot Studio's standard harness can break",
     );
     expect(mcpVerdict({ ...scoped, matrix: { server: {}, tools: [] } })).toEqual({
-      breaks: true,
-      title: "Copilot Studio's standard harness can break",
+      status: "warn",
+      title: "No errors; Copilot Studio's standard harness can break",
     });
   });
 
