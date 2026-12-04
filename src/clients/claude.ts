@@ -1,5 +1,6 @@
 import type { McpClientRule } from "../types.ts";
-import { docs, resultText } from "./shared.ts";
+import { answerText } from "../answers/answer.ts";
+import { docs } from "./shared.ts";
 
 const RESULT_CHARS = 150_000;
 
@@ -16,7 +17,7 @@ const resultSize: McpClientRule = {
     "| Maximum tool result size | \\~150,000 characters | 25,000 tokens, configurable with `MAX_MCP_OUTPUT_TOKENS` |",
   ),
   check(result) {
-    const length = resultText(result).length;
+    const length = answerText(result).length;
     if (length <= RESULT_CHARS) return;
     return {
       message: `This ${length}-character result is over the ~150,000-character tool result limit of claude.ai and Claude Desktop, so Claude likely doesn't get all of it.`,

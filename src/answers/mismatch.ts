@@ -32,7 +32,7 @@ export function answerMismatchAdvice(call: McpCall, context: McpAnswerContext): 
   const prose = parsed.length ? leafStrings(parsed, 10_000).join("\n") : text;
   const subtrees = jsonSubtrees(parsed);
   const dropped: { pointer: string[]; key: string }[] = [];
-  const visit = (value: Record<string, unknown>, shown: unknown[], path: string[]) => {
+  const visitKeys = (value: Record<string, unknown>, shown: unknown[], path: string[]) => {
     for (const [key, item] of Object.entries(value)) {
       if (item === null || item === undefined) continue;
       const here = shown
@@ -41,19 +41,19 @@ export function answerMismatchAdvice(call: McpCall, context: McpAnswerContext): 
         .map((object) => object[key]);
       const nested = here.filter(isRecord);
       if (isRecord(item) && nested.length && path.length + 1 < MAX_DEPTH) {
-        visit(item, nested, [...path, key]);
+        visitKeys(item, nested, [...path, key]);
         continue;
       }
       if (here.length || carried(key, item, prose, subtrees, parsed.length > 0)) continue;
       dropped.push({ pointer: [...path, key], key });
     }
   };
-  visit(structured, parsed, []);
-  if (!dropped.length) return [];
+  visitKeys(structured, parsed, []);
 
   const paging = dropped.filter(({ key }) => PAGING_KEY.test(key));
+  const first = paging[0] ?? dropped[0];
+  if (!first) return [];
   const keys = reportableKeys(dropped.map(({ key }) => key));
-  const first = (paging[0] ?? dropped[0])!;
   const pointer = reportableKeys(first.pointer)
     ? `/structuredContent/${first.pointer.join("/")}`
     : "/structuredContent";
