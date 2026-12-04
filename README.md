@@ -23,8 +23,10 @@ With Node.js 22.12 or later:
 npx is-mcp-ok https://mcp.example.com/mcp          # read a running server over Streamable HTTP
 npx is-mcp-ok https://mcp.example.com/mcp --login  # sign in with OAuth first
 npx is-mcp-ok tools.json                           # check a saved tools/list or session
-npx is-mcp-ok result.json --tool search_orders     # check one tools/call result
+npx is-mcp-ok@0.1.1 check-result --tool search_orders < result.json
 ```
+
+The last line checks one `tools/call` result with the 0.1.1 npm release. See [Answers](https://ismcpok.dev/docs/guide/answers#one-result) for the newer file syntax.
 
 Each finding names its code, its tool and its fix:
 
@@ -33,7 +35,7 @@ warn  MCP0001  test/fixtures/deepwiki.json  ask_wiki_question: no annotations.ti
 ╰▶ fix: Add `title: "Ask Wiki Question"` to the tool's annotations.
 ```
 
-It exits `1` on an error, so it can fail CI; `--max-warnings 0` fails on warnings too. Headers and tokens are never printed, and the output names only the server's origin. A coding agent gets a compact report of at most 8,000 characters instead.
+It exits `1` on a list error or an answer's client warning, so it can fail CI; `--max-warnings 0` fails on list warnings too. Headers and tokens are never printed, and the output names only the server's origin.
 
 To check what a server's answers cost, have your coding agent record a session with the prompt in [docs/mcp-session-prompt.md](https://github.com/words-with-agents/is-mcp-ok/blob/main/docs/mcp-session-prompt.md).
 

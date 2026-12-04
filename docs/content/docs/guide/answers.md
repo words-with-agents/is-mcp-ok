@@ -55,11 +55,17 @@ Each call gets 30 seconds and the whole read 2 minutes. `--call` works with `--h
 
 ## One result
 
-`--tool` checks one saved `tools/call` result, such as an answer your agent just got. Pass `-` to read it from stdin:
+On npm `0.1.1`, use `check-result` to check a single saved `tools/call` result from stdin:
 
 ```sh
-npx is-mcp-ok result.json --tool search_orders --tools tools.json
-cat result.json | npx is-mcp-ok - --tool search_orders
+npx is-mcp-ok@0.1.1 check-result --tool search_orders --tools tools.json < result.json
+```
+
+With the [preview CLI](/docs/guide/installation#try-the-preview-cli), pass the file directly, or use `-` to read from stdin. This build replaces `check-result` with these forms:
+
+```sh
+pnpm exec is-mcp-ok result.json --tool search_orders --tools tools.json
+pnpm exec is-mcp-ok - --tool search_orders < result.json
 ```
 
 `--tool` names the tool that answered. `--tools` takes the server's `tools/list`, in any form the CLI reads. Without it, the checks that need the list are skipped: the [`uuid`](/docs/reference/mcp#uuid) cause, the tool's own result limits, and naming another tool as a next step.

@@ -29,6 +29,10 @@ test("mcpDocsUrl points at the reference page on ismcpok.dev", () => {
   expect(url.origin + url.pathname).toBe("https://ismcpok.dev/docs/reference/mcp");
 });
 
+test("the old CI link still lands on the reference page", () => {
+  expect(anchors).toContain("run-in-ci");
+});
+
 test.each([...MCP_TOOL_LIST_CODES, ...MCP_ANSWER_CAUSES])(
   "the reference page has the anchor mcpDocsUrl gives %s",
   (code) => {

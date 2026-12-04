@@ -25,7 +25,7 @@ It checks Claude Code, Claude, Anthropic's Connectors Directory, ChatGPT, Codex,
 | `advice`      | Rules on the list itself, such as a description that never says when to use the tool.                                                                                |
 | `answers`     | With a recorded session or sample calls, each answer's size, what the model could do without, and what each client does with it. See [Answers](/docs/guide/answers). |
 
-Only diagnostics at `error` fail a run by default. The rest are information until you set a limit.
+By default, `tools/list` diagnostics fail the run at `error`, and an answer's client findings fail it at `warn`. Use `--max-warnings 0` to fail on list warnings too. Advice never fails the run.
 
 ## Where it runs
 

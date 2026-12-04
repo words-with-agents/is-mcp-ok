@@ -24,6 +24,8 @@ Tokens are characters divided by 2.4, the `ratio` in the report. The usual ÷ 4 
 
 ## Set a limit
 
+Install the [preview CLI](/docs/guide/installation#try-the-preview-cli) for the examples below. npm `0.1.1` reports the budget but doesn't have the flags to save a baseline, compute a diff or enforce a limit.
+
 Two flags fail a run on the budget, as a bundle-size check does:
 
 - `--max-tokens <n>` exits `1` when it is over `<n>` Claude tokens.
@@ -32,8 +34,8 @@ Two flags fail a run on the budget, as a bundle-size check does:
 A baseline is the last `tools/list` you accepted, saved as JSON. `--save` writes what the CLI read from a server, `{ initialize, tools }`, never the calls, a header or the URL:
 
 ```sh
-npx is-mcp-ok http://localhost:3000/mcp --save mcp-tools.json
-npx is-mcp-ok http://localhost:3000/mcp --baseline mcp-tools.json --max-increase 5%
+pnpm exec is-mcp-ok http://localhost:3000/mcp --save mcp-tools.json
+pnpm exec is-mcp-ok http://localhost:3000/mcp --baseline mcp-tools.json --max-increase 5%
 ```
 
 Commit the baseline, and a pull request's diff shows which descriptions and schemas changed. To accept a larger budget, run `--save` again and commit the file. Any file the CLI reads works as a baseline.

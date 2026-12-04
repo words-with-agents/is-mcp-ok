@@ -20,7 +20,7 @@ Where the CLI reads `tools/list` from depends on how your server runs:
 | A deployed one, such as a preview or staging | [Its URL, with a token from a secret](#a-deployed-server)        |
 | A stdio server, or one the job can't reach   | [A file with its `tools/list`](/docs/guide/servers#a-saved-list) |
 
-Without `--max-warnings 0`, only an `error` fails the run. Add it to fail on warnings too.
+By default, `tools/list` diagnostics fail the run at `error`. Add `--max-warnings 0` to fail on list warnings too. A client warning on an answer fails the run regardless of that flag.
 
 ## A server the job starts
 
@@ -48,7 +48,7 @@ Pass its token from a secret. It goes to the server only and is never printed:
 
 ## Fail when the tools list grows
 
-Install a version whose `--help` lists `--save`, `--baseline` and `--max-increase`; 0.1.1 doesn't have them. Commit a [baseline](/docs/guide/budget#set-a-limit) once, from a server you run locally:
+For this section and the GitHub summaries below, install the [preview CLI](/docs/guide/installation#try-the-preview-cli) as a dev dependency and commit the lockfile. npm `0.1.1` doesn't have these options. Commit a [baseline](/docs/guide/budget#set-a-limit) once, from a server you run locally:
 
 ```sh
 pnpm exec is-mcp-ok http://localhost:3000/mcp --save mcp-tools.json
@@ -108,4 +108,4 @@ steps:
 
 `!cancelled()` lets the comment run after a failed check, but only if the check wrote a summary. A pull request from a fork doesn't get `pull-requests: write`, so the summary page is the one that works everywhere. Pin the action to a commit SHA, as for any third-party action.
 
-On GitHub Actions, the text output also adds an annotation for each finding in a checked file.
+With the preview CLI on GitHub Actions, the text output also adds an annotation for each finding in a checked file.

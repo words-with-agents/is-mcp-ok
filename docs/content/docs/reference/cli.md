@@ -5,12 +5,23 @@ navigation.order: 1
 icon: i-lucide-terminal
 ---
 
-```sh
-npx is-mcp-ok <url | file> [options]
-npx is-mcp-ok <file | -> --tool <name> [options]
+### npm 0.1.1
+
+```text
+npx is-mcp-ok@0.1.1 <url | file> [options]
+npx is-mcp-ok@0.1.1 check-result --tool <name> [--tools <file>] [--json] < result.json
 ```
 
-The first form reads a running server over Streamable HTTP, or a `tools/list` or session saved as JSON. The second checks one `tools/call` result. `npx is-mcp-ok --help` prints the same as this page for the version you run.
+The first form reads a running server over Streamable HTTP, or a `tools/list` or session saved as JSON. The second checks one `tools/call` result from stdin. Run `npx is-mcp-ok@0.1.1 --help` (or `check-result --help` for the subcommand) for the release's flags.
+
+### Preview CLI
+
+Install the [preview CLI](/docs/guide/installation#try-the-preview-cli) to use the newer syntax and options on this page. The URL and list forms still work, but the single-result form replaces `check-result`:
+
+```text
+pnpm exec is-mcp-ok <url | file> [options]
+pnpm exec is-mcp-ok <file | -> --tool <name> [options]
+```
 
 ## Options
 
@@ -29,6 +40,8 @@ The client ids are `claude-code`, `claude`, `claude-directory`, `chatgpt`, `code
 
 ### Budget
 
+These flags require the preview CLI.
+
 | Option                   | What it does                                                                                                            |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
 | `--save <file>`          | With a URL: write the `{ initialize, tools }` it read to `<file>`, as a baseline. Never the calls, a header or the URL. |
@@ -38,12 +51,16 @@ The client ids are `claude-code`, `claude`, `claude-directory`, `chatgpt`, `code
 
 ### One result
 
+Use the preview CLI for the positional file or `-` syntax. With 0.1.1, use `check-result` and redirect the result to stdin instead.
+
 | Option           | What it does                                                                                                                                               |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--tool <name>`  | Read the file, or stdin with `-`, as one `tools/call` result of this tool. Only `--tools`, `--client` and the output options other than `--summary` apply. |
 | `--tools <file>` | With `--tool`: the server's `tools/list`, for the tool's output schema and limits and the checks that need every tool.                                     |
 
 ### Output
+
+0.1.1 supports text and `--json`. The other output flags below require the preview CLI.
 
 | Option                  | What it does                                                                                                                                 |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |

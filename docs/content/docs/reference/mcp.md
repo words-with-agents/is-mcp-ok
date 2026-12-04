@@ -8,6 +8,10 @@ icon: i-lucide-list-checks
 
 Every finding in a report links here. A Diagnostic Code covers a `tools/list` problem in one or more clients; the advice rules and answer causes are is-mcp-ok's own, at `info`. [CLI](/docs/reference/cli#exit-codes) says which of them fail a run.
 
+## Run in CI
+
+See [Run in CI](/docs/guide/ci) for workflow examples and exit-code guidance.
+
 ## Diagnostic Codes
 
 Severity reflects how serious and certain the reported problem is, not just what a client does. Tool exclusion or request failure can be a `warn` rather than an `error` when the failure is inferred. Use `--max-warnings 0` if you want either severity to fail CI.

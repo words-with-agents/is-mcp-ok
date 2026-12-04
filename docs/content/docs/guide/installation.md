@@ -33,5 +33,16 @@ A stdio server needs this route. See [Servers](/docs/guide/servers#a-saved-list)
 
 ### Read the result
 
-Each finding names its code, its tool and its fix. `--full` adds each code's link. It exits `1` on an `error`; [CLI](/docs/reference/cli#exit-codes) lists every exit code.
+Each finding names its code, its tool and its fix. It exits `1` on a list `error`; [CLI](/docs/reference/cli#exit-codes) lists every exit code.
 ::
+
+## Try the preview CLI
+
+The npm release `0.1.1` uses `check-result` for a single answer and doesn't have budget limits, Markdown summaries or automatic agent output. To try the examples that need those newer features, install the preview in your project:
+
+```sh
+pnpm add -D https://pkg.pr.new/is-mcp-ok@17
+pnpm exec is-mcp-ok --help
+```
+
+Check for `--save` and `<file | -> --tool` in the help, not just the version number: the preview can report the same version as the release. You can also build from a checkout of this repository's `main` branch with `pnpm install --frozen-lockfile` and `pnpm build`, then run `node dist/cli.mjs` in place of `pnpm exec is-mcp-ok`.

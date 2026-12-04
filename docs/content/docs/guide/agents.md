@@ -5,10 +5,10 @@ navigation.order: 8
 icon: i-lucide-bot
 ---
 
-A coding agent that runs is-mcp-ok gets a compact report: the verdict on line 1, then one line per finding with its fix, at most 8,000 characters. When findings don't fit, the last line counts what was cut and gives the command that prints it all.
+With the [preview CLI](/docs/guide/installation#try-the-preview-cli), a coding agent gets a compact report: the verdict on line 1, then one line per finding with its fix, at most 8,000 characters. When findings don't fit, the last line counts what was cut and gives the command that prints it all. npm `0.1.1` doesn't have this format.
 
 ```sh
-npx is-mcp-ok http://localhost:3000/mcp
+pnpm exec is-mcp-ok http://localhost:3000/mcp
 ```
 
 is-mcp-ok picks this `agent` format when Claude Code, Codex or another known agent runs it. `--max-chars <n>` moves the limit, and `AI_AGENT=0` or `--format text` gives the agent the full text instead. The rerun command it prints never holds a token: each URL reads `<url>` and each header value `<value>`.
