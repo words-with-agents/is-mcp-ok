@@ -6,9 +6,11 @@ import CopyIcon from "./CopyIcon.vue";
 import McpAdvice from "./McpAdvice.vue";
 import McpAnswers from "./McpAnswers.vue";
 import McpBudget from "./McpBudget.vue";
+import McpClientMark from "./McpClientMark.vue";
 import McpGrid from "./McpGrid.vue";
 import McpProblem from "./McpProblem.vue";
 import McpSamples from "./McpSamples.vue";
+import McpServerMark from "./McpServerMark.vue";
 import SiteTop from "./SiteTop.vue";
 import {
   type McpCheck,
@@ -33,6 +35,7 @@ import {
   shortUrl,
 } from "../lib/mcp";
 import { copied, copy } from "../lib/ui";
+import { MCP_CLIENTS, MCP_CLIENT_LABELS } from "is-mcp-ok";
 
 /**
   Checks an MCP server against every client. The host runs the check: it gets `check` with the URL, then passes the
@@ -191,7 +194,20 @@ const ask = computed(() =>
 
       <div aria-live="polite">
         <div v-if="pending" class="mc-loading">
-          <span class="mc-sp" aria-hidden="true" />Reading tools/list from {{ host }}…
+          <span class="mc-orbit"><McpServerMark :host="host" /></span>
+          <h2 class="px">{{ host }}</h2>
+          <p class="mc-status"><span class="mc-sp" aria-hidden="true" />Reading the tools list…</p>
+          <ul class="mc-wait" aria-hidden="true">
+            <li
+              v-for="(c, i) in MCP_CLIENTS"
+              :key="c"
+              :style="{ '--i': i }"
+              :title="MCP_CLIENT_LABELS[c]"
+            >
+              <McpClientMark :id="c" :label="MCP_CLIENT_LABELS[c]" />
+            </li>
+          </ul>
+          <p class="mc-priv">ismcpok.dev reads the list once and logs no URL, host or tool name.</p>
         </div>
 
         <div v-else-if="r && verdict" class="mc-res">
@@ -281,9 +297,10 @@ const ask = computed(() =>
 
         <div
           v-else-if="failed?.code === 'auth-required' && failed.command && oauth"
-          class="mc-state"
+          class="mc-state mc-signin"
         >
-          <h2 class="px">This server needs a sign-in</h2>
+          <McpServerMark :host="host" />
+          <h2 class="px">{{ host }} needs you to sign in</h2>
           <p v-if="oauth === 'checking'" class="mc-small">
             Checking whether this browser can sign in…
           </p>
@@ -310,10 +327,7 @@ const ask = computed(() =>
             </template>
           </template>
           <template v-else>
-            <p>
-              You sign in between this tab and {{ host }}, and the token stays in this tab, never
-              reaching ismcpok.dev.
-            </p>
+            <p>Sign in and this tab reads the tools list itself.</p>
             <p v-if="failed.message" class="mc-small">{{ failed.message }}</p>
             <div>
               <button
@@ -326,6 +340,9 @@ const ask = computed(() =>
                 {{ oauth === "signing-in" ? "Signing in…" : `Sign in to ${host}` }}
               </button>
             </div>
+            <p class="mc-priv">
+              The sign-in stays in this tab. ismcpok.dev never sees the token or the report.
+            </p>
             <details class="mc-fold">
               <summary>Or run it on your machine</summary>
               <Cmd :fix="{ type: 'cmd', text: failed.command }" />

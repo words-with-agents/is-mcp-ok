@@ -456,13 +456,108 @@
   text-underline-offset: 3px;
 }
 :where(.ismcpok) .mc-loading {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding-block: 72px;
+  text-align: center;
+}
+:where(.ismcpok) .mc-loading h2 {
+  font-size: 22px;
+}
+:where(.ismcpok) .mc-status {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-top: 28px;
-  border-top: 1px solid var(--border);
   color: var(--muted-foreground);
   font: 400 13px var(--font-mono);
+}
+/* A ring breathes out of the server's mark while the list is read. */
+:where(.ismcpok) .mc-orbit {
+  position: relative;
+  display: grid;
+  margin-bottom: 6px;
+}
+:where(.ismcpok) .mc-orbit::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+  border: 1.5px solid var(--acc);
+  border-radius: 22px;
+  opacity: 0;
+  pointer-events: none;
+  animation: mc-ring 1.6s ease-out infinite;
+}
+@keyframes mc-ring {
+  from {
+    opacity: 0.5;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+:where(.ismcpok) .mc-loading .mc-mk {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  font-size: 28px;
+}
+:where(.ismcpok) .mc-wait {
+  display: flex;
+  gap: 10px;
+  margin: 8px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+:where(.ismcpok) .mc-wait li {
+  display: grid;
+  opacity: 0.3;
+  animation: mc-lit 2.7s ease-in-out calc(var(--i) * 0.3s) infinite;
+}
+@keyframes mc-lit {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  15%,
+  30% {
+    opacity: 1;
+  }
+}
+:where(.ismcpok) .mc-priv {
+  max-width: 46ch;
+  color: var(--ui-text-dimmed);
+  font-size: 12.5px;
+}
+/* A server's favicon, or its letter on a tile when the favicon doesn't load. */
+:where(.ismcpok) .mc-mk {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--secondary);
+  color: var(--muted-foreground);
+  font: 500 18px var(--font-mono);
+  user-select: none;
+}
+:where(.ismcpok) .mc-mk img {
+  width: 60%;
+  height: 60%;
+  object-fit: contain;
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.ismcpok) .mc-orbit::after,
+  :where(.ismcpok) .mc-wait li {
+    animation: none;
+  }
+  :where(.ismcpok) .mc-wait li {
+    opacity: 0.6;
+  }
 }
 :where(.ismcpok) .mc-sp {
   width: 12px;
@@ -986,7 +1081,11 @@
   display: grid;
   gap: 12px;
   padding-top: 28px;
-  border-top: 1px solid var(--border);
+}
+:where(.ismcpok) .mc-signin {
+  justify-items: center;
+  padding-block: 56px;
+  text-align: center;
 }
 :where(.ismcpok) .mc-state h2 {
   font-size: 26px;
