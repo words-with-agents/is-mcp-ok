@@ -70,9 +70,7 @@ useSeoMeta({
       : "Check an MCP server in every client · is-mcp-ok",
   description,
   ogTitle: () =>
-    server.value
-      ? `Does ${server.value} work in every MCP client?`
-      : "Is your MCP OK?",
+    server.value ? `Does ${server.value} work in every MCP client?` : "Is your MCP OK?",
   ogDescription: description,
 });
 

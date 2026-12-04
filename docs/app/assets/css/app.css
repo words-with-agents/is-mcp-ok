@@ -427,7 +427,7 @@
 :where(.ismcpok) .mc-chip:active {
   transform: scale(0.96);
 }
-/* Once a server is checked, its URL and the way back replace the form. */
+/* Keep the checked URL separate from the report or recovery form. */
 :where(.ismcpok) .mc-bar {
   display: flex;
   align-items: center;
