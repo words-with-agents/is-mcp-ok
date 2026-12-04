@@ -25,11 +25,6 @@
     },
     {
       "ruleId": "design-system/no-unknown-classes",
-      "file": "docs/app/components/Mcp.vue",
-      "fingerprint": "cd00bb6ef342442d966eb003cd4dde0550f44cbb56d2f9a9e72e9cc16229a1d7"
-    },
-    {
-      "ruleId": "design-system/no-unknown-classes",
       "file": "docs/app/components/McpAnswers.vue",
       "fingerprint": "8f37f1d1597384a7cfd8cdd84532f1787eaebb30167bbe5dc6a3e0d689a169bd"
     },

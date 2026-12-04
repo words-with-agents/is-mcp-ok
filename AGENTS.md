@@ -24,16 +24,18 @@ Checks a remote MCP server's `tools/list` (and, when asked, its read-only tool a
 
 ## Quick checks
 
-| Change                        | Command                                           |
-| ----------------------------- | ------------------------------------------------- |
-| One module or rule            | `pnpm build && pnpm test run test/<file>.test.ts` |
-| Reference page anchors        | `pnpm test run docs-anchors`                      |
-| The site's components         | `pnpm build && pnpm test run docs/test/ui`        |
-| Lint and format changed files | `vp check --fix <files>`                          |
-| Lint, format and types        | `pnpm check`                                      |
-| The docs site                 | `pnpm --filter is-mcp-ok-docs build`              |
-| Vite Doctor on the site       | `pnpm --filter is-mcp-ok-docs check:doctor`       |
-| Everything before a PR        | `pnpm ready`                                      |
+| Change                        | Command                                                                 |
+| ----------------------------- | ----------------------------------------------------------------------- |
+| One module or rule            | `pnpm build && pnpm test run test/<file>.test.ts`                       |
+| Reference page anchors        | `pnpm test run docs-anchors`                                            |
+| The site's components         | `pnpm build && pnpm test run docs/test/ui`                              |
+| Lint and format changed files | `vp check --fix <files>`                                                |
+| Lint, format and types        | `pnpm check`                                                            |
+| The docs site                 | `pnpm --filter is-mcp-ok-docs build`                                    |
+| Vite Doctor on the repo       | `pnpm build && pnpm --filter is-mcp-ok-docs build && pnpm check:doctor` |
+| Everything before a PR        | `pnpm ready`                                                            |
+
+Run the site build before strict Doctor: `nuxt prepare` refreshes Doctor's manifest, but it does not generate the ViteHub rate-limit plugin that the manifest lists.
 
 ## Conventions
 
