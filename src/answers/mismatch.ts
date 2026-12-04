@@ -1,6 +1,6 @@
 import { reportableKeys } from "../keys.ts";
-import type { McpAdvice, McpAnswerContext, McpCall } from "../types.ts";
-import { answerText, isRecord } from "./answer.ts";
+import type { McpAdvice, McpAnswerContext, McpCall, McpToolResult } from "../types.ts";
+import { answerText, answerTexts, isRecord } from "./answer.ts";
 
 /** Keys that tell the model there is more to fetch, or how much there is. */
 const PAGING_KEY =
@@ -26,7 +26,7 @@ export function answerMismatchAdvice(call: McpCall, context: McpAnswerContext): 
   const text = answerText(call.result);
   if (!text || !isRecord(structured)) return [];
 
-  const parsed = textValues(call.result.content);
+  const parsed = textValues(call.result);
   // When the text is JSON, its keys can't stand in for a dropped key; only its string values are prose.
   const prose = parsed.length ? leafStrings(parsed, 10_000).join("\n") : text;
   const subtrees = jsonSubtrees(parsed);
@@ -73,10 +73,8 @@ export function answerMismatchAdvice(call: McpCall, context: McpAnswerContext): 
 }
 
 /** Each text item, and the whole text, parsed as JSON where it parses. */
-function textValues(content: McpCall["result"]["content"]): unknown[] {
-  const texts = (content ?? [])
-    .filter((item) => item?.type === "text" && typeof item.text === "string")
-    .map((item) => item.text!);
+function textValues(result: McpToolResult): unknown[] {
+  const texts = answerTexts(result);
   const values: unknown[] = [];
   for (const text of texts.length > 1 ? [texts.join("\n"), ...texts] : texts) {
     try {

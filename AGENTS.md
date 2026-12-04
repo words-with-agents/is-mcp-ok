@@ -6,7 +6,7 @@ Checks a remote MCP server's `tools/list` (and, when asked, its read-only tool a
 
 - The library runs in a Cloudflare Worker and in the browser. It imports no Node builtin, no Ajv at runtime and no other workspace package. `vp lint` rejects the imports.
 - Code is never compiled at runtime: no `eval`, no `new Function`. Ajv's meta-schema validators are generated ahead of time into `src/generated/`.
-- The library has no runtime dependencies. The CLI's own dependencies, such as readerly, are devDependencies that tsdown bundles into `dist`. Only the CLI parses argv, and its `bin` is separate from the entry that runs in Workers.
+- The library has no runtime dependencies. The CLI's own dependencies, such as readerly, are devDependencies that `vp pack` bundles into `dist`. Only the CLI parses argv, and its `bin` is separate from the entry that runs in Workers.
 - `fetch` never follows redirects, in the library, the CLI and the site's server.
 - A report holds counts, rule ids, pointers and key names, never a tool argument, an answer's value or error text. Tokens, URLs, hosts and tool names never reach a log or a counter; counters hold one count per UTC day and outcome.
 - The server never calls a tool and rejects a body with `calls`. Sample calls run from the visitor's tab or the CLI, with `readOnlyHint: true` tools only.

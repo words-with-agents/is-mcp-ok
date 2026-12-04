@@ -2,6 +2,7 @@ import { checkMcpClientLimits, type CheckMcpClientLimitsOptions } from "./check.
 import { declaredHintFix } from "./clients/claude-directory.ts";
 import { mcpEndpointLabel } from "./endpoint.ts";
 import { normalizeToolList } from "./input.ts";
+import { isSchema } from "./schema.ts";
 import type {
   McpClient,
   McpCode,
@@ -170,11 +171,12 @@ function toolDiagnostics(tool: McpTool, wire: McpFinding[], label: string): McpD
   const diagnostics: McpDiagnostic[] = [];
   const titles = wire.filter((finding) => finding.rule === "claude-directory/missing-title");
   if (titles.length) {
-    const topLevel = typeof tool.title === "string" && tool.title.trim();
-    const suggested = topLevel ? (tool.title as string) : "<Human-readable name>";
+    // Only `name` is validated, so a server's `title` may not be a string.
+    const topLevel = typeof tool.title === "string" && tool.title.trim() ? tool.title : undefined;
+    const suggested = topLevel ?? "<Human-readable name>";
     diagnostics.push(
       toolDiagnostic("MCP0001", "mcp/tools/require-annotation-title", tool, titles, {
-        message: `MCP tool ${label} has no non-empty string in \`annotations.title\` in its tools/list entry.${topLevel ? ` It has a top-level title ${JSON.stringify(tool.title)}, which some client surfaces ignore: Claude Code's transcript, for example, shows the bare name \`${tool.name}\`, and clients on the 2025-03-26 revision know only \`annotations.title\`.` : ` Clients show only the bare name \`${tool.name}\`.`} Anthropic's Connectors Directory review asks every tool for a \`title\` and hint annotations, and its portal flags tools missing them${topLevel ? "; it has flagged tools that set only the top-level `title`" : ""}.`,
+        message: `MCP tool ${label} has no non-empty string in \`annotations.title\` in its tools/list entry.${topLevel ? ` It has a top-level title ${JSON.stringify(topLevel)}, which some client surfaces ignore: Claude Code's transcript, for example, shows the bare name \`${tool.name}\`, and clients on the 2025-03-26 revision know only \`annotations.title\`.` : ` Clients show only the bare name \`${tool.name}\`.`} Anthropic's Connectors Directory review asks every tool for a \`title\` and hint annotations, and its portal flags tools missing them${topLevel ? "; it has flagged tools that set only the top-level `title`" : ""}.`,
         fix: `Add \`title: ${JSON.stringify(suggested)}\` to the tool's annotations.`,
         brief: `no annotations.title; add title: ${JSON.stringify(suggested)}`,
       }),
@@ -409,20 +411,12 @@ export interface AnnotationsProblem {
  */
 export function annotationsProblem(tool: McpTool): AnnotationsProblem | undefined {
   if (tool.annotations === undefined) return;
-  const annotations: unknown = tool.annotations;
-  if (annotations === null || typeof annotations !== "object" || Array.isArray(annotations)) {
-    const kind =
-      annotations === null
-        ? "null"
-        : Array.isArray(annotations)
-          ? "an array"
-          : `a ${typeof annotations}`;
+  const record: unknown = tool.annotations;
+  if (!isSchema(record))
     return {
-      why: `sends \`annotations\` as ${kind}, not an object. ${SDK_REJECTS}`,
+      why: `sends \`annotations\` as ${valueKind(record)}, not an object. ${SDK_REJECTS}`,
       schema: false,
     };
-  }
-  const record = annotations as Record<string, unknown>;
   const wrong = Object.entries(ANNOTATION_TYPES).flatMap(([key, type]) =>
     key in record && typeof record[key] !== type
       ? [`\`${key}\` to ${valueKind(record[key])} instead of a ${type}`]
@@ -436,15 +430,15 @@ export function annotationsProblem(tool: McpTool): AnnotationsProblem | undefine
   }
   const markers = ["_def", "~standard", "_zod"].filter((key) => key in record);
   // Zod 4 schemas serialize to their `def`, whose `type` repeats at the top level.
-  const def = record.def as Record<string, unknown> | null | undefined;
+  const def = record.def;
   if (
     typeof record.type === "string" &&
-    def &&
     typeof def === "object" &&
+    def !== null &&
+    "type" in def &&
     def.type === record.type
-  ) {
+  )
     markers.push("def");
-  }
   if (!markers.length) return;
   return {
     why: `sends a serialized schema as \`annotations\` (it has ${markers.map((key) => `\`${key}\``).join(", ")}). Clients drop the fields \`ToolAnnotations\` doesn't define, so the tool reaches them with no title or safety hints.`,

@@ -1,5 +1,6 @@
 import { builtinModules } from "node:module";
 import { defineConfig } from "vite-plus";
+import type { PackUserConfig } from "vite-plus/pack";
 
 // The library runs in a Cloudflare Worker and the browser, where code can't be compiled at runtime: no Node
 // builtins, no Ajv, and no eval. Its Ajv validators are compiled ahead of time.
@@ -19,7 +20,29 @@ const generated = ["src/generated/**"];
 // What `nuxt build` and `wrangler dev` write in docs.
 const nuxtOutput = ["docs/.nuxt/**", "docs/.output/**", "docs/.vitehub/**", "docs/.wrangler/**"];
 
+// ESM only, and publint fails the build on a broken package.json.
+const pack: PackUserConfig = {
+  format: ["esm"],
+  fixedExtension: true,
+  dts: true,
+  clean: true,
+  publint: true,
+};
+
 export default defineConfig({
+  // Two builds: `index.mjs` stays one self-contained module for Workers (the workerd test loads it
+  // alone), and the CLI, Node only, bundles its own copy of the library and readerly, and ships no
+  // types. `dist` is cleaned once before both start.
+  pack: [
+    { ...pack, entry: ["src/index.ts", "src/fixtures.ts"] },
+    {
+      ...pack,
+      entry: { cli: "src/cli/main.ts" },
+      platform: "node",
+      dts: false,
+      deps: { onlyBundle: ["readerly"] },
+    },
+  ],
   test: {
     projects: [
       {
