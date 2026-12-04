@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { answerErrorAdvice } from "../src/answers/errors.ts";
-import { answerErrorCases, answerErrorTools } from "../src/answers/errors.fixtures.ts";
-import { MCP_SESSION_SENTINEL } from "../src/session-fixtures.ts";
+import { answerErrorCases, answerErrorTools } from "./support/answers/errors.fixtures.ts";
+import { MCP_SESSION_SENTINEL } from "./support/session-fixtures.ts";
 import type { McpCall } from "../src/types.ts";
 
 const context = (call: McpCall, tools = answerErrorTools) => ({

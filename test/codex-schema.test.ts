@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { jsonBytes, reduceCodexInputSchema } from "../src/codex-schema.ts";
+import { reduceCodexInputSchema } from "../src/codex-schema.ts";
 
 const leaf = {
   type: "object",
@@ -20,6 +20,8 @@ const deep = {
   },
 };
 const collapsed = { type: "object", properties: { nested: {} } };
+
+const jsonBytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
 
 test("collapses objects nested three levels deep, as Codex's own test expects", () => {
   // Codex's sanitize step, which runs first, also gives `map_parent` empty `properties`.
@@ -42,6 +44,17 @@ test("collapses objects nested three levels deep, as Codex's own test expects", 
     "collapse-deep-objects",
   ]);
   expect(reduction?.compacted).toEqual(expected);
+});
+
+test("counts UTF-8 bytes, not characters", () => {
+  const schema = {
+    type: "object",
+    properties: { name: { type: "string", description: "café ✓" } },
+  };
+  const reduction = reduceCodexInputSchema(schema);
+  const json = JSON.stringify(reduction?.schema);
+  expect(reduction?.bytes).toBe(Buffer.byteLength(json));
+  expect(reduction?.bytes).toBeGreaterThan(json.length);
 });
 
 test("leaves a schema under the budget alone and adds missing properties", () => {
@@ -71,10 +84,6 @@ test("keeps only the keywords Codex's subset knows", () => {
     },
     required: ["query"],
   });
-});
-
-test("measures UTF-8 bytes of compact JSON", () => {
-  expect(jsonBytes({ a: "é" })).toBe(10);
 });
 
 test("returns undefined for a schema that is not an object", () => {

@@ -72,7 +72,12 @@ export default defineConfig({
           "no-new-func": "error",
           "typescript/no-explicit-any": "error",
           "typescript/no-unnecessary-type-assertion": "error",
+          "typescript/no-unnecessary-condition": "error",
         },
+      },
+      {
+        files: ["docs/app/**", "docs/server/**"],
+        rules: { "typescript/no-unnecessary-condition": "error" },
       },
       {
         // The CLI runs in Node and may import builtins and Ajv.

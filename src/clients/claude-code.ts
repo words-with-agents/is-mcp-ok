@@ -1,3 +1,4 @@
+import { contentItems } from "../answers/answer.ts";
 import { isRecord } from "../json.ts";
 import type { McpClientRule, McpToolResult } from "../types.ts";
 import { declaresDraft2020OrNothing, draft2020Errors } from "../validate.ts";
@@ -284,7 +285,7 @@ const errorResultTruncated: McpClientRule = {
 /** Claude Code's estimate: a quarter of each text item's length, rounded, and 1,600 per image. */
 function estimatedTokens(result: McpToolResult): number {
   let tokens = 0;
-  for (const item of result.content ?? []) {
+  for (const item of contentItems(result)) {
     if (item?.type === "text" && typeof item.text === "string")
       tokens += Math.round(item.text.length / 4);
     else if (item?.type === "image") tokens += IMAGE_TOKENS;

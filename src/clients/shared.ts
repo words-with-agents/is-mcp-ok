@@ -1,5 +1,5 @@
 import { isRecord, parseJson } from "../json.ts";
-import { answerTexts } from "../answers/answer.ts";
+import { answerTexts, contentItems } from "../answers/answer.ts";
 import { walkSchema, type SchemaNode } from "../schema.ts";
 import type { McpListContext, McpSource, McpTool, McpToolResult } from "../types.ts";
 
@@ -249,7 +249,7 @@ export function textLength(result: McpToolResult): number {
 }
 
 export function hasImage(result: McpToolResult): boolean {
-  return (result.content ?? []).some((item) => item?.type === "image");
+  return contentItems(result).some((item) => item?.type === "image");
 }
 
 /** Whether a nonblank text item differs from `structuredContent`. */

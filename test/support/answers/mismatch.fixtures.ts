@@ -1,4 +1,4 @@
-import type { McpCall, McpSession, McpTool } from "../types.ts";
+import type { McpCall, McpSession, McpTool } from "../../../src/types.ts";
 
 /** One answer and the mismatch advice it should get, or none. */
 interface AnswerMismatchCase {

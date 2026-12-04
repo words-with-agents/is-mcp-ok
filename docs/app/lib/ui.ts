@@ -3,7 +3,7 @@ import { useClipboard, useTimeoutFn } from "@vueuse/core";
 import { reactive } from "vue";
 
 /** Copy confirmations are short, so their toast is too. */
-export const say = (text: string) => toast(text, { duration: 1800 });
+const say = (text: string) => toast(text, { duration: 1800 });
 /** The key of whatever was copied last, for 1.5s, so its button can show a check. */
 export const copied = reactive({ key: "" });
 // One clipboard and one timer for the whole page: every copy button shares `copied`.
@@ -18,7 +18,7 @@ export function copy(text: string, said = "Copied", key = text) {
 }
 
 export const tip = reactive({ html: "", x: 0, y: 0, on: false });
-export function showTip(e: Pick<MouseEvent, "clientX" | "clientY">, html: string) {
+function showTip(e: Pick<MouseEvent, "clientX" | "clientY">, html: string) {
   tip.html = html;
   tip.x = Math.min(e.clientX + 14, innerWidth - 250);
   tip.y = e.clientY + 16;

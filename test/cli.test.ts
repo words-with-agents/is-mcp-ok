@@ -7,9 +7,9 @@ import { createServer as createTcpServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { answerCauseTools } from "../src/answers/causes.fixtures.ts";
+import { answerCauseTools } from "./support/answers/causes.fixtures.ts";
 import { checkMcpToolList, mcpDocsUrl, mcpReport, normalizeSession } from "../src/index.ts";
-import { MCP_SESSION_SENTINEL, mcpSessionFixtures } from "../src/session-fixtures.ts";
+import { MCP_SESSION_SENTINEL, mcpSessionFixtures } from "./support/session-fixtures.ts";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 // Runs the built CLI, so `pnpm build` comes first.
@@ -1266,15 +1266,5 @@ describe("is-mcp-ok --login", () => {
     expect(result.status).toBe(0);
     expect(result.page).toContain("Signed in. You can close this tab");
     expect(result.stdout).toContain("MCP server DeepWiki");
-  });
-});
-
-describe("the browser opener", () => {
-  it("passes the URL as one argument with no shell, so %NAME% stays literal", async () => {
-    const { browserOpener } = await import("../src/cli/login.ts");
-    const url = "https://auth.example.com/%PATH%/authorize?a=1&b=%USERNAME%";
-    expect(browserOpener(url, "win32")).toEqual(["rundll32", ["url.dll,FileProtocolHandler", url]]);
-    expect(browserOpener(url, "darwin")).toEqual(["open", [url]]);
-    expect(browserOpener(url, "linux")).toEqual(["xdg-open", [url]]);
   });
 });

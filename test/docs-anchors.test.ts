@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vite-plus/test";
-import { MCP_ANSWER_CAUSES } from "../src/answers/causes.ts";
+import { ANSWER_CAUSE_IDS } from "../src/answers/cause-ids.ts";
 import { MCP_TOOL_LIST_CODES, mcpDocsUrl } from "../src/index.ts";
 
 // The reference page every docs link of the library, the CLI and the site points into.
@@ -33,7 +33,7 @@ test("the old CI link still lands on the reference page", () => {
   expect(anchors).toContain("run-in-ci");
 });
 
-test.each([...MCP_TOOL_LIST_CODES, ...MCP_ANSWER_CAUSES])(
+test.each([...MCP_TOOL_LIST_CODES, ...ANSWER_CAUSE_IDS])(
   "the reference page has the anchor mcpDocsUrl gives %s",
   (code) => {
     expect(anchors).toContain(new URL(mcpDocsUrl(code)).hash.slice(1));

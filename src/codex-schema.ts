@@ -76,7 +76,7 @@ export function reduceCodexInputSchema(
 
 const encoder = new TextEncoder();
 
-export function jsonBytes(value: unknown): number {
+function jsonBytes(value: unknown): number {
   return encoder.encode(JSON.stringify(value)).length;
 }
 

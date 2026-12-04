@@ -13,7 +13,7 @@ import {
   mcpReport,
   normalizeToolList,
 } from "../src/index.ts";
-import { mcpSessionFixtures } from "../src/session-fixtures.ts";
+import { mcpSessionFixtures } from "./support/session-fixtures.ts";
 
 const list = normalizeToolList(
   JSON.parse(readFileSync(new URL("./fixtures/nuxt.json", import.meta.url), "utf8")),

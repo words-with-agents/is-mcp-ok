@@ -9,7 +9,7 @@ export interface DemoGenerator {
   chart(points?: number): DemoChart;
 }
 
-export interface DemoOrders {
+interface DemoOrders {
   data: { [key: string]: string | number | null }[];
   total: number;
   page: number;
@@ -18,7 +18,7 @@ export interface DemoOrders {
   totals: { [key: string]: number };
 }
 
-export interface DemoChart {
+interface DemoChart {
   isLumpy: boolean;
   series: { label: string; color: string; data: { x: string; y: number }[] }[];
 }

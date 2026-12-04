@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { answerMismatchAdvice } from "../src/answers/mismatch.ts";
-import { answerMismatchCases, answerMismatchTools } from "../src/answers/mismatch.fixtures.ts";
-import { MCP_SESSION_SENTINEL } from "../src/session-fixtures.ts";
+import { answerMismatchCases, answerMismatchTools } from "./support/answers/mismatch.fixtures.ts";
+import { MCP_SESSION_SENTINEL } from "./support/session-fixtures.ts";
 
 const context = { tools: answerMismatchTools };
 

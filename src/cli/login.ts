@@ -1,6 +1,5 @@
 // `is-mcp-ok <url> --login`: an OAuth sign-in in the user's browser with a callback on
 // 127.0.0.1. The access token lives in this process for one read: never printed, never on disk.
-import { spawn } from "node:child_process";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import {
   beginMcpAuthorization,
@@ -9,6 +8,7 @@ import {
   McpFetchError,
   parseWwwAuthenticate,
 } from "../index.ts";
+import { openBrowser } from "./browser.ts";
 import { errorCode, errorMessage } from "./error.ts";
 
 /** The fixed port cli-client.json lists, so a client metadata URL works without loopback port variance. */
@@ -204,22 +204,4 @@ function listeningPort(server: Server): number {
 function page(text: string): string {
   const escaped = text.replace(/[&<>"']/gu, (char) => `&#${char.charCodeAt(0)};`);
   return `<!doctype html><meta charset="utf-8"><title>is-mcp-ok</title><p>${escaped}</p>\n`;
-}
-
-/**
- * The program and arguments that open `url` in the default browser, run without a shell:
- * `cmd /c start` would expand %NAME% inside a URL the server's metadata chose.
- */
-export function browserOpener(url: string, platform = process.platform): [string, string[]] {
-  if (platform === "darwin") return ["open", [url]];
-  if (platform === "win32") return ["rundll32", ["url.dll,FileProtocolHandler", url]];
-  return ["xdg-open", [url]];
-}
-
-function openBrowser(url: string): void {
-  const [command, args] = browserOpener(url);
-  // A missing opener is fine: the URL is already on stderr.
-  const child = spawn(command, args, { detached: true, stdio: "ignore", shell: false });
-  child.on("error", () => {});
-  child.unref();
 }

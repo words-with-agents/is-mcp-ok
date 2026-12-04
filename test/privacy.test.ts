@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import { mcpReport, normalizeSession } from "../src/index.ts";
-import { MCP_SESSION_SENTINEL, mcpSessionFixtures } from "../src/session-fixtures.ts";
+import { MCP_SESSION_SENTINEL, mcpSessionFixtures } from "./support/session-fixtures.ts";
 
 const carries = (value: unknown) => (JSON.stringify(value) ?? "").includes(MCP_SESSION_SENTINEL);
 

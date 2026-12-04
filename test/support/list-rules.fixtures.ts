@@ -1,4 +1,4 @@
-import type { McpJsonSchema, McpSession, McpTool } from "./types.ts";
+import type { McpJsonSchema, McpSession, McpTool } from "../../src/types.ts";
 
 const findInvoices = {
   name: "find_invoices",

@@ -2,7 +2,7 @@ import { answerCauseSession } from "./answers/causes.fixtures.ts";
 import { answerErrorFixtures } from "./answers/errors.fixtures.ts";
 import { answerMismatchFixtures } from "./answers/mismatch.fixtures.ts";
 import { listRuleFixtures } from "./list-rules.fixtures.ts";
-import type { McpSession } from "./types.ts";
+import type { McpSession } from "../../src/types.ts";
 
 /** Sits in every value a session fixture's calls carry; no report may contain it. */
 export const MCP_SESSION_SENTINEL = "LOADSHEET_PRIVATE_VALUE";

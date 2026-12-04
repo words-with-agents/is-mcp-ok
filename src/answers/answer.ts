@@ -1,8 +1,13 @@
-import type { McpToolResult } from "../types.ts";
+import type { McpContentItem, McpToolResult } from "../types.ts";
+
+/** A result's `content` as a server sent it: nothing checked it, so an item can be `null`. */
+export function contentItems(result: McpToolResult): (McpContentItem | null | undefined)[] {
+  return result.content ?? [];
+}
 
 /** The answer's text items, in order. */
 export function answerTexts(result: McpToolResult): string[] {
-  return (result.content ?? []).flatMap((item) =>
+  return contentItems(result).flatMap((item) =>
     item?.type === "text" && typeof item.text === "string" ? [item.text] : [],
   );
 }

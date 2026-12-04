@@ -22,7 +22,7 @@ export const HOME_CLIENTS: readonly (readonly [id: string, label: string])[] = [
   ["copilot-studio", "Copilot Studio"],
 ];
 
-export type McpSeverity = "error" | "warn" | "info";
+type McpSeverity = "error" | "warn" | "info";
 type McpStatus = "ok" | McpSeverity;
 
 export type McpEffect = "excluded" | "truncated" | "rewritten" | "stripped" | "review" | "context";
@@ -291,7 +291,7 @@ export function mcpProblems(r: McpCheck): McpProblem[] {
   a backtick) the fixes share and the first one after it, so it never starts or ends inside a word.
 */
 export function sharedFix(fixes: string[]): { fix: string; values: string[] } | undefined {
-  const first = fixes[0];
+  const first = fixes.at(0);
   if (first === undefined || fixes.every((f) => f === first)) return undefined;
   const shortest = Math.min(...fixes.map((f) => f.length));
   let head = 0;
@@ -315,7 +315,7 @@ export function sharedFix(fixes: string[]): { fix: string; values: string[] } | 
 */
 export function sharedHead(fixes: string[]): { head: string; rest: string[] } | undefined {
   const parts = fixes.map((f) => f.split(/(?<=\.)\s+(?=[A-Z])/));
-  const first = parts[0];
+  const first = parts.at(0);
   if (!first) return undefined;
   let n = 0;
   while (parts.every((p) => n < p.length && p[n] === first[n])) n++;

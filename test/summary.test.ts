@@ -1,8 +1,10 @@
 import type { DiagnosticRecord } from "readerly";
 import { describe, expect, it } from "vite-plus/test";
-import { SUMMARY_ROWS, summaryMarkdown } from "../src/cli/summary.ts";
+import { summaryMarkdown } from "../src/cli/summary.ts";
 import { mcpBudget, mcpBudgetDiff } from "../src/index.ts";
 
+/** How many rows a table keeps before it says how many it left out. */
+const SUMMARY_ROWS = 50;
 const list = {
   initialize: { instructions: "Search the orders, then read one." },
   tools: [

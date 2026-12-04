@@ -27,7 +27,7 @@ const TOOL = "is-mcp-ok";
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const percent = (share: number) => `${Math.round(share * 100)}%`;
-export const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
+const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 
 /** One row of a budget comparison: its name, tokens before and after (a dash when absent), and the change. */
 export const budgetRow = (

@@ -451,7 +451,7 @@ function resolve(ref: string, root: Record<string, unknown>): unknown {
         key === "properties" ||
         key === "patternProperties"
       ) {
-        const name = keys[++index];
+        const name = keys.at(++index);
         if (name === undefined || !isObject(node) || !Object.hasOwn(node, name)) return undefined;
         node = node[name];
       } else if (key !== "items" && key !== "additionalProperties") {

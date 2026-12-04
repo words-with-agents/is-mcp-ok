@@ -1,5 +1,5 @@
-import type { McpCall, McpSession, McpTool } from "../types.ts";
-import type { McpAnswerCauseId } from "./causes.ts";
+import type { McpAnswerCauseId } from "../../../src/answers/cause-ids.ts";
+import type { McpCall, McpSession, McpTool } from "../../../src/types.ts";
 
 /** A call whose answer has the cause (`fail`) and a near miss that doesn't (`pass`). */
 export interface AnswerCauseFixture {

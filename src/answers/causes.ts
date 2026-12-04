@@ -3,26 +3,13 @@ import { claudeTokens, MCP_CHARS_PER_TOKEN } from "../tokens.ts";
 import type { McpAmount, McpAnswerCause, McpAnswerContext, McpCall, McpTool } from "../types.ts";
 import { isRecord, jsonSize, parseJson } from "../json.ts";
 import { answerChars, answerTexts } from "./answer.ts";
+import { ANSWER_CAUSE_IDS, type McpAnswerCauseId } from "./cause-ids.ts";
 
 /** What an answer's causes add, each on its own, and what all of them remove applied in sequence. */
 export interface McpAnswerCauses {
   causes: McpAnswerCause[];
   removable: McpAmount;
 }
-
-/** The causes in the order `removable` applies them; `indent` comes last because it needs the text. */
-export const MCP_ANSWER_CAUSES = [
-  "constant-column",
-  "null",
-  "uuid",
-  "color",
-  "dotted-prefix",
-  "decimals",
-  "midnight",
-  "indent",
-] as const;
-
-export type McpAnswerCauseId = (typeof MCP_ANSWER_CAUSES)[number];
 
 type DataCause = Exclude<McpAnswerCauseId, "indent">;
 
@@ -86,7 +73,7 @@ export function answerCauses(call: McpCall, context: McpAnswerContext): McpAnswe
     });
   };
 
-  for (const cause of MCP_ANSWER_CAUSES) {
+  for (const cause of ANSWER_CAUSE_IDS) {
     if (cause === "indent") {
       add(cause, indent.chars, indent.lines, []);
       continue;
@@ -108,7 +95,7 @@ export function answerCauses(call: McpCall, context: McpAnswerContext): McpAnswe
   let tokens = 0;
   for (const part of parts) {
     let value = part.data;
-    for (const cause of MCP_ANSWER_CAUSES) {
+    for (const cause of ANSWER_CAUSE_IDS) {
       if (cause === "indent") continue;
       const removal = remove(cause, value, ids);
       if (!removal) continue;

@@ -4,7 +4,7 @@ import { countsText, type DiagnosticRecord } from "readerly";
 import { mcpBudgetCost, type McpBudget, type McpBudgetDiff } from "../index.ts";
 import { budgetRow, change, plural } from "./output.ts";
 
-export const SUMMARY_ROWS = 50;
+const SUMMARY_ROWS = 50;
 const SUMMARY_FIELD_LENGTH = 512;
 
 export const failedSummaryMarkdown =
