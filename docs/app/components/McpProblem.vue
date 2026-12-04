@@ -118,7 +118,7 @@ const shown = (sec: Section, n: number) =>
     ? sec.rows
     : sec.rows.slice(0, FIRST);
 async function showAll(index: number, event: MouseEvent) {
-  const list = (event.currentTarget as HTMLButtonElement).closest("ul");
+  const list = event.currentTarget instanceof Element ? event.currentTarget.closest("ul") : null;
   unfolded.add(index);
   await nextTick();
   const first = list?.querySelector<HTMLElement>(`:scope > li:nth-child(${FIRST + 1})`);

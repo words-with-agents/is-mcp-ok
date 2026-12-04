@@ -15,13 +15,13 @@ import type { McpCheck, McpRefusedCall, McpSamplePreview } from "../lib/mcp";
 
 const CLIENT_INFO = { name: "ismcpok.dev", version: "1" };
 
-export type McpSampleOutcome =
+type McpSampleOutcome =
   | { state: "done"; report: McpCheck; refused: McpRefusedCall[] }
   | SampleFailure;
 
 type SampleFailure = { state: "failed"; reason: McpFetchErrorReason; status?: number };
 
-export interface SampleMcpOptions {
+interface SampleMcpOptions {
   /** Sent with every request, such as the signed-in tab's `authorization`. */
   headers?: Record<string, string>;
   fetch?: typeof globalThis.fetch;
@@ -406,7 +406,10 @@ function withinMax(count: number, max: unknown): boolean {
 
 /** The number nearest zero inside the schema's bounds, or MISSING when they leave no easy one. */
 function sampleNumber(node: Record<string, unknown>, integer: boolean): unknown {
-  const num = (key: string) => (typeof node[key] === "number" ? (node[key] as number) : undefined);
+  const num = (key: string) => {
+    const value = node[key];
+    return typeof value === "number" ? value : undefined;
+  };
   const exclusiveMin = num("exclusiveMinimum");
   const exclusiveMax = num("exclusiveMaximum");
   const step = integer ? 1 : 0.5;

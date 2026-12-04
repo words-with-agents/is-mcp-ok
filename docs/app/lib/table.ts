@@ -9,7 +9,7 @@ export interface Sort<K extends string = string> {
 
 /** A table's sort, heaviest first; picking the column it sorts by again flips the direction. */
 export function useSort<K extends string>(key: K) {
-  const sort = reactive({ key, dir: "desc" }) as Sort<K>;
+  const sort = reactive({ key, dir: "desc" }) as Sort<K>; // reactive() widens the key to string
   const by = (next: K) => {
     if (sort.key === next) sort.dir = sort.dir === "desc" ? "asc" : "desc";
     else Object.assign(sort, { key: next, dir: "desc" });

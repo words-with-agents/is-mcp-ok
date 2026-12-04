@@ -13,7 +13,7 @@ import { sql } from "drizzle-orm";
 import { getRequestIP, type H3Event } from "nitro/h3";
 import { useDatabase } from "vite-hub/database";
 
-export type McpScanErrorCode =
+type McpScanErrorCode =
   | "invalid-input"
   | "invalid-url"
   | "not-https"
@@ -35,7 +35,7 @@ const STATUS: Record<McpScanErrorCode, number> = {
 };
 
 /** What an `auth-required` error adds: how to read the server locally, and what it answered. */
-export interface McpAuthRequired {
+interface McpAuthRequired {
   /** The is-mcp-ok command that reads the server with the user's own sign-in or token. */
   command: string;
   /** The server's own HTTP status, 401 or 403. */
@@ -69,6 +69,7 @@ const DEADLINE_MS = 15_000;
 */
 const MAX_PAGES = 40;
 
+// Object.keys types the keys as string; the labels have one entry per McpClient.
 const CLIENTS = Object.keys(MCP_CLIENT_LABELS) as McpClient[];
 
 // Names that resolve inside a private network, or nowhere, rather than on the public internet.
@@ -125,7 +126,7 @@ export function checkMcpUrl(value: string): URL {
 }
 
 /** `value` as one shell word, so a pasted URL can't break the command it's printed in. */
-export function shellWord(value: string): string {
+function shellWord(value: string): string {
   return /^[\w@%+=:,./~-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
@@ -205,22 +206,23 @@ function parseClients(value: unknown): McpClient[] | undefined {
       "invalid-input",
       `\`clients\` must be a non-empty array of: ${CLIENTS.join(", ")}.`,
     );
-  const unknown = value.filter((client) => !CLIENTS.includes(client as McpClient));
+  const known = value.map((client) => CLIENTS.find((name) => name === client));
+  const unknown = value.filter((_, index) => !known[index]);
   if (unknown.length)
     throw new McpScanError(
       "invalid-input",
       `Unknown client ${unknown.map((client) => JSON.stringify(client)).join(", ")}; expected one of ${CLIENTS.join(", ")}.`,
     );
-  return [...new Set(value as McpClient[])];
+  return [...new Set(known.filter((client) => client !== undefined))];
 }
 
-export interface McpScanResult extends McpReport {
+interface McpScanResult extends McpReport {
   source: "url" | "json";
   /** The same check in CI, against the live server. Only for a URL scan. */
   ci?: string;
 }
 
-export interface ScanMcpOptions {
+interface ScanMcpOptions {
   fetch?: typeof globalThis.fetch;
   signal?: AbortSignal;
 }
@@ -304,20 +306,23 @@ export const MCP_SIGN_IN_EVENTS = [
   "oauth-done",
   "oauth-failed",
 ] as const;
-export type McpSignInEvent = (typeof MCP_SIGN_IN_EVENTS)[number];
+type McpSignInEvent = (typeof MCP_SIGN_IN_EVENTS)[number];
 
 /** Reads `{ event }` and nothing else, so no URL, host or tool name can ride along into a counter. */
 export function parseMcpEvent(body: unknown): McpSignInEvent {
   if (!body || typeof body !== "object" || Array.isArray(body))
     throw new McpScanError("invalid-input", "Send a JSON object: { event }.");
   const keys = Object.keys(body);
-  const { event } = body as { event?: unknown };
-  if (keys.length !== 1 || !MCP_SIGN_IN_EVENTS.includes(event as McpSignInEvent))
+  const event =
+    keys[0] === "event"
+      ? MCP_SIGN_IN_EVENTS.find((name) => name === Object.values(body)[0])
+      : undefined;
+  if (keys.length !== 1 || !event)
     throw new McpScanError(
       "invalid-input",
       `Send only \`event\`, one of ${MCP_SIGN_IN_EVENTS.join(", ")}.`,
     );
-  return event as McpSignInEvent;
+  return event;
 }
 
 /** Adds one to today's count for `name`. A failed write never fails the request. */

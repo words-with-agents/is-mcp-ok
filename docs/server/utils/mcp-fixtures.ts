@@ -22,7 +22,7 @@ const CORS = {
 };
 
 /** A fixture server that may answer some tools with a fixed result instead of the echo. */
-export interface ServedMcpFixture extends McpFixtureServer {
+interface ServedMcpFixture extends McpFixtureServer {
   /** What `tools/call` returns per tool name. */
   answers?: Record<string, McpToolResult>;
 }
@@ -92,7 +92,7 @@ export function findMcpFixture(client: string, rule?: string): ServedMcpFixture 
         ? mcpAnswersFixture
         : undefined;
   const id = `${client}/${rule}`;
-  return Object.hasOwn(mcpFixtures, id) ? mcpFixtures[id]!.server : undefined;
+  return mcpFixtures[id]?.server;
 }
 
 type JsonRpcId = string | number | null;
@@ -175,7 +175,7 @@ async function readBody(request: Request): Promise<string | undefined> {
 function answer(server: ServedMcpFixture, input: unknown): object | undefined {
   if (!input || typeof input !== "object" || Array.isArray(input))
     return rpcError(null, -32600, "Invalid request.");
-  const message = input as JsonRpcMessage;
+  const message = input as JsonRpcMessage; // an object, checked above; its fields are checked one by one
   const hasId = "id" in message && message.id !== undefined;
   if (typeof message.method !== "string") {
     // A response to a request the server never sends; acknowledge it like a notification.
@@ -188,7 +188,7 @@ function answer(server: ServedMcpFixture, input: unknown): object | undefined {
     return rpcError(id, -32600, 'Invalid request: jsonrpc must be "2.0".');
   const params = (
     message.params && typeof message.params === "object" ? message.params : {}
-  ) as Record<string, unknown>;
+  ) as Record<string, unknown>; // an object, checked above
   switch (message.method) {
     case "initialize": {
       const asked = params.protocolVersion;
@@ -210,8 +210,8 @@ function answer(server: ServedMcpFixture, input: unknown): object | undefined {
       const name = params.name;
       if (typeof name !== "string" || !server.tools.some((tool) => tool.name === name))
         return rpcError(id, -32602, `Unknown tool: ${JSON.stringify(name)}.`);
-      if (server.answers && Object.hasOwn(server.answers, name))
-        return result(id, server.answers[name]!);
+      const canned = server.answers && Object.hasOwn(server.answers, name) ? server.answers[name] : undefined;
+      if (canned) return result(id, canned);
       if (name === server.probe && server.result) return result(id, server.result);
       const echo = { tool: name, arguments: params.arguments ?? {} };
       return result(id, { content: [{ type: "text", text: JSON.stringify(echo) }] });
@@ -230,13 +230,13 @@ function answer(server: ServedMcpFixture, input: unknown): object | undefined {
 
 function callsProbe(server: McpFixtureServer, input: unknown): input is JsonRpcMessage {
   if (!input || typeof input !== "object") return false;
-  const { id, method, params } = input as JsonRpcMessage;
+  const { id, method, params } = input as JsonRpcMessage; // an object, checked above
   return (
     id !== undefined &&
     method === "tools/call" &&
     !!params &&
     typeof params === "object" &&
-    (params as { name?: unknown }).name === server.probe
+    (params as { name?: unknown }).name === server.probe // an object, checked above
   );
 }
 

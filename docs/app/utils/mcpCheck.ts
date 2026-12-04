@@ -6,7 +6,7 @@ import type {
   McpSamplePreview,
   McpSignIn,
 } from "../lib/mcp";
-import { computed, ref } from "vue";
+import { computed, ref, type ComputedRef, type Ref } from "vue";
 import type { SignInEvent, SignInOutcome, SignInProbe } from "./mcpSignIn";
 import { takeSignIn, type SignInStorage, type StoredSignIn } from "./mcpSignInStore";
 
@@ -17,7 +17,7 @@ export type SignInModule = Pick<
 >;
 
 /** The parts of `mcpLocal.ts` the page calls: previewing and sampling calls in the tab. */
-export type LocalModule = Pick<typeof import("./mcpLocal"), "previewMcp" | "sampleMcp">;
+type LocalModule = Pick<typeof import("./mcpLocal"), "previewMcp" | "sampleMcp">;
 
 export interface McpCheckDeps {
   /** POSTs the URL to `/api/mcp`, rejecting with `$fetch`'s error. */
@@ -36,6 +36,302 @@ export interface McpCheckDeps {
 
 const BLOCKED = { state: "blocked" } as const;
 
+/** What `$fetch` rejects with when `/api/mcp` answers with an error. */
+interface ScanFailure {
+  status?: number;
+  data?: {
+    error?: string;
+    message?: string;
+    command?: string;
+    tokenCommand?: string;
+    status?: number;
+    oauth?: boolean;
+  };
+}
+
+/** The page's state: the refs the view reads, and the plain fields only the steps use. */
+interface CheckState {
+  url: Ref<string>;
+  pending: Ref<boolean>;
+  result: Ref<McpCheck | undefined>;
+  error: Ref<McpCheckError | undefined>;
+  signIn: Ref<McpSignIn | undefined>;
+  refused: Ref<McpRefusedCall[] | undefined>;
+  sampling: Ref<boolean>;
+  samplePreview: Ref<McpSamplePreview[] | undefined>;
+  previewRefused: Ref<McpRefusedCall[] | undefined>;
+  sampleFailed: Ref<{ reason: string; status?: number } | undefined>;
+  /** A report read from a server, by the Worker or by this tab after a sign-in. */
+  sampleable: Ref<boolean>;
+  canSample: ComputedRef<boolean>;
+  sampleController?: AbortController;
+  discovery?: McpAuthDiscovery;
+  run: number;
+  /** oauth-ready and oauth-blocked count once per server per page load. */
+  counted: Set<string>;
+}
+
+function createState(initialUrl: string): CheckState {
+  const url = ref(initialUrl);
+  const result = ref<McpCheck>();
+  const sampleable = ref(false);
+  return {
+    url,
+    pending: ref(!!initialUrl),
+    result,
+    error: ref(),
+    signIn: ref(),
+    refused: ref(),
+    sampling: ref(false),
+    samplePreview: ref(),
+    previewRefused: ref(),
+    sampleFailed: ref(),
+    sampleable,
+    canSample: computed(() => sampleable.value && !!url.value && !!result.value),
+    run: 0,
+    counted: new Set(),
+  };
+}
+
+function count(state: CheckState, module: SignInModule, event: SignInEvent, server: string) {
+  if (event === "oauth-ready" || event === "oauth-blocked") {
+    const key = `${event} ${server}`;
+    if (state.counted.has(key)) return;
+    state.counted.add(key);
+  }
+  module.countSignIn(event);
+}
+
+function envOf(deps: McpCheckDeps) {
+  try {
+    return deps.env();
+  } catch {
+    return undefined;
+  }
+}
+
+const loadModule = (deps: McpCheckDeps) => deps.load().catch(() => undefined);
+
+function cancelSample(state: CheckState) {
+  state.samplePreview.value = undefined;
+  state.previewRefused.value = undefined;
+}
+
+/** Clears the report and everything that came with it, for a new check. */
+function reset(state: CheckState) {
+  state.sampleController?.abort();
+  cancelSample(state);
+  state.result.value = state.error.value = state.signIn.value = state.discovery = undefined;
+  state.refused.value = state.sampleFailed.value = undefined;
+  state.sampleable.value = state.sampling.value = false;
+}
+
+function errorOf({ status, data }: ScanFailure): McpCheckError {
+  const body = data ?? {};
+  // With a sign-in on offer, the view's line under the button is for what a sign-in said, not the API's message.
+  return {
+    code: status === 429 ? "rate-limited" : (body.error ?? "unknown"),
+    ...(body.message && !body.oauth ? { message: body.message } : {}),
+    ...(body.command ? { command: body.command } : {}),
+    ...(body.tokenCommand ? { tokenCommand: body.tokenCommand } : {}),
+    ...(body.status ? { status: body.status } : {}),
+    ...(body.oauth ? { oauth: true } : {}),
+  };
+}
+
+async function scan(deps: McpCheckDeps, state: CheckState, next: string) {
+  const id = ++state.run;
+  state.url.value = next;
+  state.pending.value = true;
+  reset(state);
+  try {
+    const r = await deps.scan(next);
+    if (id !== state.run) return;
+    // Sampling calls a third party's tools from this tab, so it waits for the visitor to sign in.
+    state.result.value = r;
+  } catch (e) {
+    if (id !== state.run) return;
+    // `$fetch` rejects with a FetchError, which carries the response's status and body.
+    const error = errorOf(e as ScanFailure);
+    state.error.value = error;
+    if (error.oauth) void probe(deps, state, id, next);
+  } finally {
+    if (id === state.run) state.pending.value = false;
+  }
+}
+
+/** Whether this browser can sign in to the server itself: CORS lets it through and it can register. */
+async function probe(deps: McpCheckDeps, state: CheckState, id: number, server: string) {
+  state.signIn.value = "checking";
+  const module = await loadModule(deps);
+  const signInEnv = module && envOf(deps);
+  const found: SignInProbe =
+    module && signInEnv
+      ? await module.probeSignIn(server, signInEnv).catch(() => BLOCKED)
+      : BLOCKED;
+  if (id !== state.run) return;
+  const tokenCommand = state.error.value?.tokenCommand;
+  if (found.state === "no-oauth" && tokenCommand) {
+    state.error.value = {
+      code: "auth-required",
+      status: state.error.value?.status,
+      command: tokenCommand,
+    };
+    state.signIn.value = undefined;
+    return;
+  }
+  state.discovery = found.state === "ready" ? found.discovery : undefined;
+  state.signIn.value = found.state === "ready" ? "ready" : "blocked";
+  if (module) count(state, module, found.state === "ready" ? "oauth-ready" : "oauth-blocked", server);
+}
+
+async function startSignIn(deps: McpCheckDeps, state: CheckState) {
+  const id = state.run;
+  const server = state.url.value;
+  const command = state.error.value?.command;
+  const tokenCommand = state.error.value?.tokenCommand;
+  const found = state.discovery;
+  if (!found || !command) return;
+  state.signIn.value = "signing-in";
+  const module = await loadModule(deps);
+  const signInEnv = module && envOf(deps);
+  const begun =
+    module && signInEnv
+      ? await module
+          .beginSignIn(server, command, found, signInEnv, tokenCommand)
+          .catch(() => BLOCKED)
+      : BLOCKED;
+  if (id !== state.run) return;
+  if (begun.state === "redirect") return deps.assign(begun.url);
+  state.signIn.value = "blocked";
+  if (module) count(state, module, "oauth-blocked", server);
+}
+
+/**
+  Back from the authorization server. Before anything loads, the pending sign-in leaves sessionStorage and the code
+  leaves the address bar. A callback whose state isn't this tab's pending sign-in is dropped and changes nothing.
+*/
+function returned(deps: McpCheckDeps, state: CheckState, params: URLSearchParams) {
+  const id = ++state.run;
+  let stored: StoredSignIn | undefined;
+  try {
+    stored = takeSignIn(deps.env().storage, params.get("state"));
+  } catch {
+    stored = undefined;
+  }
+  state.url.value = stored?.url ?? "";
+  deps.replaceQuery(stored ? { url: stored.url } : {});
+  state.pending.value = !!stored;
+  if (!stored) return;
+  // The sign-in started from a ready server, counted on the page that sent the browser away.
+  state.counted.add(`oauth-ready ${stored.url}`);
+  void finish(deps, state, id, stored, params);
+}
+
+async function finish(
+  deps: McpCheckDeps,
+  state: CheckState,
+  id: number,
+  stored: StoredSignIn,
+  params: URLSearchParams,
+) {
+  const module = await loadModule(deps);
+  const outcome: SignInOutcome = module
+    ? await module.finishSignIn(stored, params, {}).catch(() => BLOCKED)
+    : BLOCKED;
+  if (id !== state.run) return;
+  state.pending.value = false;
+  if (outcome.state === "done") {
+    state.result.value = outcome.report;
+    state.sampleable.value = true;
+    module?.countSignIn("oauth-done");
+    return;
+  }
+  if (outcome.state === "manual-token" && stored.tokenCommand) {
+    state.error.value = {
+      code: "auth-required",
+      command: stored.tokenCommand,
+      message: outcome.message,
+    };
+    state.signIn.value = undefined;
+    if (module) count(state, module, "oauth-blocked", stored.url);
+    return;
+  }
+  if (outcome.state === "blocked" || outcome.state === "manual-token") {
+    state.error.value = {
+      code: "auth-required",
+      command: stored.command,
+      ...(stored.tokenCommand ? { tokenCommand: stored.tokenCommand } : {}),
+      oauth: true,
+      ...("message" in outcome ? { message: outcome.message } : {}),
+    };
+    state.signIn.value = "blocked";
+    if (module) count(state, module, "oauth-blocked", stored.url);
+    return;
+  }
+  state.error.value = {
+    code: "auth-required",
+    command: stored.command,
+    ...(stored.tokenCommand ? { tokenCommand: stored.tokenCommand } : {}),
+    oauth: true,
+    message: outcome.message,
+  };
+  module?.countSignIn("oauth-failed");
+  await probe(deps, state, id, stored.url);
+}
+
+/** Read a preview without calling tools, or use it once to dispatch only selected calls. */
+async function sample(deps: McpCheckDeps, state: CheckState, selected?: string[]) {
+  const before = state.result.value;
+  if (!before || !state.canSample.value || state.sampling.value) return;
+  if (selected && !state.samplePreview.value) return;
+  const approved = state.samplePreview.value?.filter((call) => selected?.includes(call.name));
+  if (selected && !approved?.length) return;
+  const declined: McpRefusedCall[] = (state.samplePreview.value ?? [])
+    .filter((call) => selected && !selected.includes(call.name))
+    .map(({ name }) => ({ name, reason: "not-selected" }));
+  const skipped = state.previewRefused.value ?? [];
+  cancelSample(state);
+  const id = state.run;
+  const server = state.url.value;
+  state.sampling.value = true;
+  state.sampleFailed.value = undefined;
+  const controller = new AbortController();
+  state.sampleController = controller;
+  const module = await deps.local().catch(() => undefined);
+  const headers = before.signedIn ? (await loadModule(deps))?.signedInHeaders(server) : undefined;
+  if (id !== state.run) return;
+  const options = { headers, signal: controller.signal };
+  const outcome =
+    module && headers
+      ? await (
+          approved?.length
+            ? module.sampleMcp(server, approved, options)
+            : module.previewMcp(server, options)
+        ).catch(() => undefined)
+      : undefined;
+  if (id !== state.run) return;
+  state.sampleController = undefined;
+  state.sampling.value = false;
+  if (!outcome || outcome.state === "failed") {
+    state.sampleFailed.value = outcome
+      ? { reason: outcome.reason, ...(outcome.status ? { status: outcome.status } : {}) }
+      : { reason: "unknown" };
+    return;
+  }
+  if (outcome.state === "ready") {
+    state.samplePreview.value = outcome.calls;
+    state.previewRefused.value = outcome.refused;
+    return;
+  }
+  state.result.value = {
+    ...outcome.report,
+    ...(before.ci ? { ci: before.ci } : {}),
+    ...(before.signedIn ? { signedIn: true } : {}),
+  };
+  state.refused.value = [...skipped, ...declined, ...outcome.refused];
+}
+
 /**
   The MCP check page's state and steps. Every step takes a run id, and a step that finishes after a newer check started
   touches nothing, so a late sign-in result never overwrites the URL, the query or the report of the check after it.
@@ -43,281 +339,27 @@ const BLOCKED = { state: "blocked" } as const;
   leaves `mcpSignIn.ts` except as that header.
 */
 export function useMcpCheck(deps: McpCheckDeps, initialUrl: string) {
-  const url = ref(initialUrl);
-  const pending = ref(!!initialUrl);
-  const result = ref<McpCheck>();
-  const error = ref<McpCheckError>();
-  const signIn = ref<McpSignIn>();
-  const refused = ref<McpRefusedCall[]>();
-  const sampling = ref(false);
-  const samplePreview = ref<McpSamplePreview[]>();
-  const previewRefused = ref<McpRefusedCall[]>();
-  let sampleController: AbortController | undefined;
-  const sampleFailed = ref<{ reason: string; status?: number }>();
-  // A report read from a server, by the Worker or by this tab after a sign-in.
-  const sampleable = ref(false);
-  const canSample = computed(() => sampleable.value && !!url.value && !!result.value);
-  let discovery: McpAuthDiscovery | undefined;
-  let run = 0;
-  // oauth-ready and oauth-blocked count once per server per page load.
-  const counted = new Set<string>();
-
-  function count(module: SignInModule, event: SignInEvent, server: string) {
-    if (event === "oauth-ready" || event === "oauth-blocked") {
-      const key = `${event} ${server}`;
-      if (counted.has(key)) return;
-      counted.add(key);
-    }
-    module.countSignIn(event);
-  }
-
-  function env() {
-    try {
-      return deps.env();
-    } catch {
-      return undefined;
-    }
-  }
-
-  const load = () => deps.load().catch(() => undefined);
-
-  /** Clears the report and everything that came with it, for a new check. */
-  function reset() {
-    sampleController?.abort();
-    cancelSample();
-    result.value = error.value = signIn.value = discovery = undefined;
-    refused.value = sampleFailed.value = undefined;
-    sampleable.value = sampling.value = false;
-  }
-
-  async function scan(next: string) {
-    const id = ++run;
-    url.value = next;
-    pending.value = true;
-    reset();
-    try {
-      const r = await deps.scan(next);
-      if (id !== run) return;
-      // Sampling calls a third party's tools from this tab, so it waits for the visitor to sign in.
-      result.value = r;
-    } catch (e) {
-      if (id !== run) return;
-      const res = e as {
-        status?: number;
-        data?: {
-          error?: string;
-          message?: string;
-          command?: string;
-          tokenCommand?: string;
-          status?: number;
-          oauth?: boolean;
-        };
-      };
-      const body = res.data ?? {};
-      // With a sign-in on offer, the view's line under the button is for what a sign-in said, not the API's message.
-      error.value = {
-        code: res.status === 429 ? "rate-limited" : (body.error ?? "unknown"),
-        ...(body.message && !body.oauth ? { message: body.message } : {}),
-        ...(body.command ? { command: body.command } : {}),
-        ...(body.tokenCommand ? { tokenCommand: body.tokenCommand } : {}),
-        ...(body.status ? { status: body.status } : {}),
-        ...(body.oauth ? { oauth: true } : {}),
-      };
-      if (error.value.oauth) void probe(id, next);
-    } finally {
-      if (id === run) pending.value = false;
-    }
-  }
-
-  /** Whether this browser can sign in to the server itself: CORS lets it through and it can register. */
-  async function probe(id: number, server: string) {
-    signIn.value = "checking";
-    const module = await load();
-    const signInEnv = module && env();
-    const found: SignInProbe =
-      module && signInEnv
-        ? await module.probeSignIn(server, signInEnv).catch(() => BLOCKED)
-        : BLOCKED;
-    if (id !== run) return;
-    const tokenCommand = error.value?.tokenCommand;
-    if (found.state === "no-oauth" && tokenCommand) {
-      error.value = { code: "auth-required", status: error.value?.status, command: tokenCommand };
-      signIn.value = undefined;
-      return;
-    }
-    discovery = found.state === "ready" ? found.discovery : undefined;
-    signIn.value = found.state === "ready" ? "ready" : "blocked";
-    if (module) count(module, found.state === "ready" ? "oauth-ready" : "oauth-blocked", server);
-  }
-
-  async function startSignIn() {
-    const id = run;
-    const server = url.value;
-    const command = error.value?.command;
-    const tokenCommand = error.value?.tokenCommand;
-    const found = discovery;
-    if (!found || !command) return;
-    signIn.value = "signing-in";
-    const module = await load();
-    const signInEnv = module && env();
-    const begun =
-      module && signInEnv
-        ? await module
-            .beginSignIn(server, command, found, signInEnv, tokenCommand)
-            .catch(() => BLOCKED)
-        : BLOCKED;
-    if (id !== run) return;
-    if (begun.state === "redirect") return deps.assign(begun.url);
-    signIn.value = "blocked";
-    if (module) count(module, "oauth-blocked", server);
-  }
-
-  /**
-    Back from the authorization server. Before anything loads, the pending sign-in leaves sessionStorage and the code
-    leaves the address bar. A callback whose state isn't this tab's pending sign-in is dropped and changes nothing.
-  */
-  function returned(params: URLSearchParams) {
-    const id = ++run;
-    let stored: StoredSignIn | undefined;
-    try {
-      stored = takeSignIn(deps.env().storage, params.get("state"));
-    } catch {
-      stored = undefined;
-    }
-    url.value = stored?.url ?? "";
-    deps.replaceQuery(stored ? { url: stored.url } : {});
-    pending.value = !!stored;
-    if (!stored) return;
-    // The sign-in started from a ready server, counted on the page that sent the browser away.
-    counted.add(`oauth-ready ${stored.url}`);
-    void finish(id, stored, params);
-  }
-
-  async function finish(id: number, stored: StoredSignIn, params: URLSearchParams) {
-    const module = await load();
-    const outcome: SignInOutcome = module
-      ? await module.finishSignIn(stored, params, {}).catch(() => BLOCKED)
-      : BLOCKED;
-    if (id !== run) return;
-    pending.value = false;
-    if (outcome.state === "done") {
-      result.value = outcome.report;
-      sampleable.value = true;
-      module?.countSignIn("oauth-done");
-      return;
-    }
-    if (outcome.state === "manual-token" && stored.tokenCommand) {
-      error.value = {
-        code: "auth-required",
-        command: stored.tokenCommand,
-        message: outcome.message,
-      };
-      signIn.value = undefined;
-      if (module) count(module, "oauth-blocked", stored.url);
-      return;
-    }
-    if (outcome.state === "blocked" || outcome.state === "manual-token") {
-      error.value = {
-        code: "auth-required",
-        command: stored.command,
-        ...(stored.tokenCommand ? { tokenCommand: stored.tokenCommand } : {}),
-        oauth: true,
-        ...("message" in outcome ? { message: outcome.message } : {}),
-      };
-      signIn.value = "blocked";
-      if (module) count(module, "oauth-blocked", stored.url);
-      return;
-    }
-    error.value = {
-      code: "auth-required",
-      command: stored.command,
-      ...(stored.tokenCommand ? { tokenCommand: stored.tokenCommand } : {}),
-      oauth: true,
-      message: outcome.message,
-    };
-    module?.countSignIn("oauth-failed");
-    await probe(id, stored.url);
-  }
-
-  /** Read a preview without calling tools, or use it once to dispatch only selected calls. */
-  async function sample(selected?: string[]) {
-    if (!canSample.value || sampling.value) return;
-    if (selected && !samplePreview.value) return;
-    const approved = samplePreview.value?.filter((call) => selected?.includes(call.name));
-    if (selected && !approved?.length) return;
-    const declined: McpRefusedCall[] = (samplePreview.value ?? [])
-      .filter((call) => selected && !selected.includes(call.name))
-      .map(({ name }) => ({ name, reason: "not-selected" }));
-    const skipped = previewRefused.value ?? [];
-    cancelSample();
-    const id = run;
-    const server = url.value;
-    const before = result.value!;
-    sampling.value = true;
-    sampleFailed.value = undefined;
-    const controller = new AbortController();
-    sampleController = controller;
-    const module = await deps.local().catch(() => undefined);
-    const headers = before.signedIn ? (await load())?.signedInHeaders(server) : undefined;
-    if (id !== run) return;
-    const options = { headers, signal: controller.signal };
-    const outcome =
-      module && headers
-        ? await (
-            approved?.length
-              ? module.sampleMcp(server, approved, options)
-              : module.previewMcp(server, options)
-          ).catch(() => undefined)
-        : undefined;
-    if (id !== run) return;
-    sampleController = undefined;
-    sampling.value = false;
-    if (!outcome || outcome.state === "failed") {
-      sampleFailed.value = outcome
-        ? { reason: outcome.reason, ...(outcome.status ? { status: outcome.status } : {}) }
-        : { reason: "unknown" };
-      return;
-    }
-    if (outcome.state === "ready") {
-      samplePreview.value = outcome.calls;
-      previewRefused.value = outcome.refused;
-      return;
-    }
-    result.value = {
-      ...outcome.report,
-      ...(before.ci ? { ci: before.ci } : {}),
-      ...(before.signedIn ? { signedIn: true } : {}),
-    };
-    refused.value = [...skipped, ...declined, ...outcome.refused];
-  }
-
-  function cancelSample() {
-    samplePreview.value = undefined;
-    previewRefused.value = undefined;
-  }
-
-  /** Back from the authorization server through the browser's Back button, with the page restored as it was left. */
-  function pageShown(event: { persisted: boolean }) {
-    if (event.persisted && signIn.value === "signing-in") signIn.value = "ready";
-  }
-
+  const state = createState(initialUrl);
   return {
-    url,
-    pending,
-    result,
-    error,
-    signIn,
-    refused,
-    sampling,
-    samplePreview,
-    previewRefused,
-    sampleFailed,
-    canSample,
-    scan,
-    sample,
-    cancelSample,
-    startSignIn,
-    returned,
-    pageShown,
+    url: state.url,
+    pending: state.pending,
+    result: state.result,
+    error: state.error,
+    signIn: state.signIn,
+    refused: state.refused,
+    sampling: state.sampling,
+    samplePreview: state.samplePreview,
+    previewRefused: state.previewRefused,
+    sampleFailed: state.sampleFailed,
+    canSample: state.canSample,
+    scan: (next: string) => scan(deps, state, next),
+    sample: (selected?: string[]) => sample(deps, state, selected),
+    cancelSample: () => cancelSample(state),
+    startSignIn: () => startSignIn(deps, state),
+    returned: (params: URLSearchParams) => returned(deps, state, params),
+    /** Back from the authorization server through the browser's Back button, with the page restored as it was left. */
+    pageShown: (event: { persisted: boolean }) => {
+      if (event.persisted && state.signIn.value === "signing-in") state.signIn.value = "ready";
+    },
   };
 }
