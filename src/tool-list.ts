@@ -43,7 +43,9 @@ export function isMcpClient(id: string): id is McpClient {
 }
 
 /** Every client the rules cover, in the order of `MCP_CLIENT_LABELS`. */
-export const MCP_CLIENTS: readonly McpClient[] = Object.keys(MCP_CLIENT_LABELS).filter(isMcpClient);
+export const MCP_CLIENTS: readonly McpClient[] = Object.freeze(
+  Object.keys(MCP_CLIENT_LABELS).filter(isMcpClient),
+);
 
 export interface CheckMcpToolListOptions extends CheckMcpClientLimitsOptions {
   /** The server's endpoint. Findings name the server by its origin when it has no name. */
