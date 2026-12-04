@@ -46,6 +46,17 @@ test("collapses objects nested three levels deep, as Codex's own test expects", 
   expect(reduction?.compacted).toEqual(expected);
 });
 
+test("counts UTF-8 bytes, not characters", () => {
+  const schema = {
+    type: "object",
+    properties: { name: { type: "string", description: "café ✓" } },
+  };
+  const reduction = reduceCodexInputSchema(schema);
+  const json = JSON.stringify(reduction?.schema);
+  expect(reduction?.bytes).toBe(Buffer.byteLength(json));
+  expect(reduction?.bytes).toBeGreaterThan(json.length);
+});
+
 test("leaves a schema under the budget alone and adds missing properties", () => {
   const reduction = reduceCodexInputSchema({ type: "object" });
   expect(reduction).toEqual({
