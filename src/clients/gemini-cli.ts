@@ -16,7 +16,7 @@ function qualifiedName(server: string, tool: string): string {
   return /^[^a-zA-Z_]/.test(name) ? `_${name}` : name;
 }
 
-export const nameCharacters: McpClientRule = {
+const nameCharacters: McpClientRule = {
   client: "gemini-cli",
   rule: "gemini-cli/name-characters",
   scope: "tool",
@@ -37,7 +37,7 @@ export const nameCharacters: McpClientRule = {
   },
 };
 
-export const nameLength: McpClientRule = {
+const nameLength: McpClientRule = {
   client: "gemini-cli",
   rule: "gemini-cli/name-length",
   scope: "tool",

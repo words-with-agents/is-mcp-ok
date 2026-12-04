@@ -23,7 +23,7 @@ const PRIMITIVE_TYPES = new Set([
   "null",
 ]);
 
-export type CodexCompactionPass =
+type CodexCompactionPass =
   | "strip-descriptions"
   | "drop-definitions"
   | "collapse-deep-objects"

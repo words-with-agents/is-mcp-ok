@@ -99,7 +99,7 @@ function rejectJsonRpcError(input: Record<string, unknown>, method: string): voi
   );
 }
 
-export function isMcpTool(tool: unknown): tool is McpTool {
+function isMcpTool(tool: unknown): tool is McpTool {
   return isSchema(tool) && typeof tool.name === "string";
 }
 

@@ -1,7 +1,7 @@
 import type { McpCall, McpSession, McpTool } from "../types.ts";
 
 /** One answer and the error advice it should get: a rule and status, or none. */
-export interface AnswerErrorCase {
+interface AnswerErrorCase {
   call: McpCall;
   rule?: "answer/raw-http-error" | "answer/error-no-next-step";
   status?: number;

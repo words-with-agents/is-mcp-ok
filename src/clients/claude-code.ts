@@ -19,7 +19,7 @@ const TOKEN_WARNING = 10_000;
 const IMAGE_TOKENS = 1_600;
 const PROPERTY_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
 
-export const toolNameLength: McpClientRule = {
+const toolNameLength: McpClientRule = {
   client: "claude-code",
   rule: "claude-code/tool-name-length",
   scope: "tool",
@@ -43,7 +43,7 @@ export const toolNameLength: McpClientRule = {
   },
 };
 
-export const propertyName: McpClientRule = {
+const propertyName: McpClientRule = {
   client: "claude-code",
   rule: "claude-code/property-name",
   scope: "tool",
@@ -67,7 +67,7 @@ export const propertyName: McpClientRule = {
   },
 };
 
-export const schemaDraft2020: McpClientRule = {
+const schemaDraft2020: McpClientRule = {
   client: "claude-code",
   rule: "claude-code/schema-draft-2020-12",
   scope: "tool",
@@ -97,7 +97,7 @@ function rootCombinators(schema: Record<string, unknown>): string[] {
   return ROOT_COMBINATORS.filter((keyword) => keyword in schema);
 }
 
-export const rootCombinatorWithoutType: McpClientRule = {
+const rootCombinatorWithoutType: McpClientRule = {
   client: "claude-code",
   rule: "claude-code/root-combinator-without-type",
   scope: "tool",
@@ -123,7 +123,7 @@ export const rootCombinatorWithoutType: McpClientRule = {
   },
 };
 
-export const rootCombinator: McpClientRule = {
+const rootCombinator: McpClientRule = {
   client: "claude-code",
   rule: "claude-code/root-combinator",
   scope: "tool",
@@ -149,7 +149,7 @@ export const rootCombinator: McpClientRule = {
   },
 };
 
-export const descriptionLength: McpClientRule = {
+const descriptionLength: McpClientRule = {
   client: "claude-code",
   rule: "claude-code/description-length",
   scope: "tool",
@@ -176,7 +176,7 @@ export const descriptionLength: McpClientRule = {
   },
 };
 
-export const instructionsLength: McpClientRule = {
+const instructionsLength: McpClientRule = {
   client: "claude-code",
   rule: "claude-code/instructions-length",
   scope: "server",
@@ -199,7 +199,7 @@ export const instructionsLength: McpClientRule = {
   },
 };
 
-export const missingInstructions: McpClientRule = {
+const missingInstructions: McpClientRule = {
   client: "claude-code",
   rule: "claude-code/missing-instructions",
   scope: "server",
@@ -221,7 +221,7 @@ export const missingInstructions: McpClientRule = {
   },
 };
 
-export const resultSavedToFile: McpClientRule = {
+const resultSavedToFile: McpClientRule = {
   client: "claude-code",
   rule: "claude-code/result-saved-to-file",
   scope: "result",
@@ -256,7 +256,7 @@ export const resultSavedToFile: McpClientRule = {
   },
 };
 
-export const errorResultTruncated: McpClientRule = {
+const errorResultTruncated: McpClientRule = {
   client: "claude-code",
   rule: "claude-code/error-result-truncated",
   scope: "result",
@@ -292,7 +292,7 @@ function estimatedTokens(result: McpToolResult): number {
   return tokens;
 }
 
-export const resultTokenWarning: McpClientRule = {
+const resultTokenWarning: McpClientRule = {
   client: "claude-code",
   rule: "claude-code/result-token-warning",
   scope: "result",

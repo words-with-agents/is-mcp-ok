@@ -52,7 +52,7 @@ const PASS_EFFECTS = {
   "prune-compositions": "replaces every `anyOf`, `oneOf` and `allOf` with `{}`",
 } as const;
 
-export const schemaSize: McpClientRule = {
+const schemaSize: McpClientRule = {
   client: "codex",
   rule: "codex/schema-size",
   scope: "tool",
@@ -76,7 +76,7 @@ export const schemaSize: McpClientRule = {
   },
 };
 
-export const droppedConstraints: McpClientRule = {
+const droppedConstraints: McpClientRule = {
   client: "codex",
   rule: "codex/dropped-constraints",
   scope: "tool",
@@ -109,7 +109,7 @@ export const droppedConstraints: McpClientRule = {
   },
 };
 
-export const nameCharacters: McpClientRule = {
+const nameCharacters: McpClientRule = {
   client: "codex",
   rule: "codex/name-characters",
   scope: "tool",
@@ -131,7 +131,7 @@ export const nameCharacters: McpClientRule = {
   },
 };
 
-export const nameLength: McpClientRule = {
+const nameLength: McpClientRule = {
   client: "codex",
   rule: "codex/name-length",
   scope: "tool",
@@ -157,7 +157,7 @@ export const nameLength: McpClientRule = {
   },
 };
 
-export const structuredContentOnly: McpClientRule = {
+const structuredContentOnly: McpClientRule = {
   client: "codex",
   rule: "codex/structured-content-replaces-text",
   scope: "result",

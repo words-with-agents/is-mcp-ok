@@ -1,7 +1,7 @@
 import type { McpCall, McpSession, McpTool } from "../types.ts";
 
 /** One answer and the mismatch advice it should get, or none. */
-export interface AnswerMismatchCase {
+interface AnswerMismatchCase {
   call: McpCall;
   expect?: { pointer: string; keys?: string[]; count: number; paging: boolean };
 }

@@ -3,7 +3,7 @@ import { docs, resultText } from "./shared.ts";
 
 const RESULT_CHARS = 150_000;
 
-export const resultSize: McpClientRule = {
+const resultSize: McpClientRule = {
   client: "claude",
   rule: "claude/result-size",
   scope: "result",

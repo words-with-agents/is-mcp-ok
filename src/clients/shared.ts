@@ -7,7 +7,7 @@ import type {
   McpToolResult,
 } from "../types.ts";
 
-export const CHECKED = "2026-11-25";
+const CHECKED = "2026-11-25";
 
 export function docs(url: string, quote: string, checked = CHECKED): McpSource {
   return { url, checked, quote, kind: "docs" };

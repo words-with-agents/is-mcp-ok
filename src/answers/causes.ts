@@ -418,7 +418,7 @@ function uuidCount(value: unknown): number {
  * Whether any listed tool takes an id: a `format: "uuid"` or UUID-shaped `pattern`, or a property
  * named like `id`, `orderId` or `order_ids`, at any depth of its input schema.
  */
-export function acceptsIds(tools: readonly McpTool[]): boolean {
+function acceptsIds(tools: readonly McpTool[]): boolean {
   for (const tool of tools) {
     const stack: unknown[] = [tool.inputSchema];
     while (stack.length) {

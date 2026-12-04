@@ -3,7 +3,7 @@ import { assumedNote, forum, serverName } from "./shared.ts";
 
 const NAME_LIMIT = 60;
 
-export const nameLength: McpClientRule = {
+const nameLength: McpClientRule = {
   client: "cursor",
   rule: "cursor/name-length",
   scope: "tool",
@@ -27,7 +27,7 @@ export const nameLength: McpClientRule = {
   },
 };
 
-export const structuredContentWithoutContent: McpClientRule = {
+const structuredContentWithoutContent: McpClientRule = {
   client: "cursor",
   rule: "cursor/structured-content-without-content",
   scope: "result",

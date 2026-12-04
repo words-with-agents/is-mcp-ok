@@ -2,7 +2,7 @@ const IDENTIFIER = /^[A-Za-z_$][\w$.-]{0,63}$/;
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
 /** Whether a key name may appear in a report: identifier-like, at most 64 characters, not a UUID or a number. */
-export function isReportableKey(key: string): boolean {
+function isReportableKey(key: string): boolean {
   return IDENTIFIER.test(key) && !UUID.test(key);
 }
 

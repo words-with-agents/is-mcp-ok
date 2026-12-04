@@ -12,7 +12,7 @@ import {
 } from "../index.ts";
 
 /** The fixed port cli-client.json lists, so a client metadata URL works without loopback port variance. */
-export const LOGIN_PORT = 33418;
+const LOGIN_PORT = 33418;
 const CLIENT_METADATA_URL = "https://ismcpok.dev/oauth/cli-client.json";
 const TIMEOUT_MS = 5 * 60_000;
 const CALLBACK_GRACE_MS = 1_000;
@@ -29,7 +29,7 @@ export class McpLoginError extends Error {
 }
 
 /** A 401, or a 403 with a Bearer challenge, is a server asking for a sign-in. */
-export function wantsSignIn(error: McpFetchError): boolean {
+function wantsSignIn(error: McpFetchError): boolean {
   if (error.status === 401) return true;
   return (
     error.status === 403 &&

@@ -1,7 +1,7 @@
 import type { McpClientRule } from "../types.ts";
 import { docs } from "./shared.ts";
 
-export const missingReadOnlyHint: McpClientRule = {
+const missingReadOnlyHint: McpClientRule = {
   client: "chatgpt",
   rule: "chatgpt/missing-read-only-hint",
   scope: "tool",
