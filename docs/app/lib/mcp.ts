@@ -6,11 +6,11 @@
 import { esc } from "./ui";
 
 export type McpSeverity = "error" | "warn" | "info";
-export type McpStatus = "ok" | McpSeverity;
+type McpStatus = "ok" | McpSeverity;
 
 export type McpEffect = "excluded" | "truncated" | "rewritten" | "stripped" | "review" | "context";
 
-export interface McpCheckFinding {
+interface McpCheckFinding {
   client: string;
   severity: McpSeverity;
   effect: McpEffect;
@@ -57,7 +57,7 @@ export interface McpCheckBudget {
 }
 
 /** One cause measured on its own: causes overlap, so their shares never add up to the answer. */
-export interface McpCheckCause {
+interface McpCheckCause {
   cause: string;
   tokens: number;
   share: number;
@@ -175,7 +175,7 @@ export function mcpUrl(input: string): string {
 }
 
 /** Each client's worst status, over the server as a whole and every tool. */
-export function clientStatus(r: McpCheck): Record<string, McpStatus> {
+function clientStatus(r: McpCheck): Record<string, McpStatus> {
   const out: Record<string, McpStatus> = Object.fromEntries(r.clients.map((c) => [c.id, "ok"]));
   for (const row of [r.matrix.server, ...r.matrix.tools.map((t) => t.clients)])
     for (const [id, cell] of Object.entries(row))
@@ -194,7 +194,7 @@ const EFFECTS: Record<McpEffect, string> = {
 };
 export const effectLabel = (effect: McpEffect) => EFFECTS[effect];
 
-export interface McpGridFinding extends McpCheckFinding {
+interface McpGridFinding extends McpCheckFinding {
   code: string;
   anchor: string;
 }
@@ -495,7 +495,7 @@ const RULES: Record<string, string> = {
 };
 export const adviceTitle = (rule: string) => RULES[rule] ?? rule;
 
-export interface McpAdviceGroup {
+interface McpAdviceGroup {
   rule: string;
   items: McpCheckAdvice[];
   /** The fix every item shares; absent when they differ. */

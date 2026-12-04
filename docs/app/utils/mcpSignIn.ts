@@ -26,7 +26,7 @@ import {
 */
 
 /** The only origin whose client metadata document the authorization server can fetch and match. */
-export const SITE_ORIGIN = "https://ismcpok.dev";
+const SITE_ORIGIN = "https://ismcpok.dev";
 export const WEB_CLIENT_URL = `${SITE_ORIGIN}/oauth/web-client.json`;
 const CLIENT_INFO = { name: "ismcpok.dev", version: "1" };
 

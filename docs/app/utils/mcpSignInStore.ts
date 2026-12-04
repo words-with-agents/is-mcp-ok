@@ -49,6 +49,6 @@ function parse(text: string | null): StoredSignIn | undefined {
     typeof stored.url === "string" &&
     typeof stored.command === "string" &&
     typeof stored.expires === "number"
-    ? (stored as StoredSignIn)
+    ? (stored as StoredSignIn) // the fields the page reads are checked above
     : undefined;
 }
