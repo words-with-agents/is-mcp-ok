@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, useId } from "vue";
 import CopyIcon from "./CopyIcon.vue";
+import { nth } from "~/lib/nth";
 import { copied, esc, hideTip, tipUnder } from "../lib/ui";
 import {
   andList,
@@ -45,7 +46,7 @@ const same = computed(() => new Set(items.value.map((d) => d.fix)).size === 1);
 function groupFixes(rows: McpCheckDiagnostic[], fixes: string[], skipEmpty = false) {
   const groups = new Map<string, McpCheckDiagnostic[]>();
   rows.forEach((row, index) => {
-    const fix = fixes[index]!;
+    const fix = nth(fixes, index);
     if (skipEmpty && !fix) return;
     const group = groups.get(fix);
     if (group) group.push(row);
@@ -59,7 +60,7 @@ function groupFixes(rows: McpCheckDiagnostic[], fixes: string[], skipEmpty = fal
 */
 const sections = computed<Section[]>(() => {
   const all = items.value;
-  if (same.value) return [{ fix: all[0]!.fix, rows: all }];
+  if (same.value) return [{ fix: nth(all, 0).fix, rows: all }];
   const fixes = all.map((d) => d.fix);
   const s = sharedFix(fixes);
   if (s) return [{ fix: s.fix, rows: all, tip: true }];
@@ -76,7 +77,7 @@ const sections = computed<Section[]>(() => {
 const listed = computed(() => !(same.value && items.value.every((d) => d.tool === undefined)));
 
 const own = computed(() =>
-  items.value.length === 1 ? mcpAnchor(items.value[0]!) : props.problem.code,
+  items.value.length === 1 ? mcpAnchor(nth(items.value, 0)) : props.problem.code,
 );
 const everyTool = (sec: Section) =>
   !!sec.fix &&
