@@ -13,13 +13,13 @@ const FIX_PROMPT =
   'Fix `run_query` in my MCP server. Its input schema has `"required": true`. Make `required` an array of property names valid in JSON Schema draft 2020-12 and draft-07 so Claude Code and VS Code keep the tool.';
 
 const BUDGET = [
-  { tool: "ask_wiki_question", name: 5, description: 45, input: 148, output: 46 },
-  { tool: "read_wiki_structure", name: 5, description: 25, input: 82, output: 46 },
-  { tool: "read_wiki_contents", name: 4, description: 19, input: 82, output: 46 },
-].map((t) => ({ ...t, total: t.name + t.description + t.input + t.output }));
+  { tool: "ask_wiki_question", description: 45, input: 148, total: 244 },
+  { tool: "read_wiki_structure", description: 25, input: 82, total: 158 },
+  { tool: "read_wiki_contents", description: 19, input: 82, total: 151 },
+].map((row) => ({ ...row, other: row.total - row.description - row.input }));
 const MOST = Math.max(...BUDGET.map((t) => t.total));
-const TOTAL = BUDGET.reduce((n, t) => n + t.total, 0);
-const PARTS = ["description", "input", "output"] as const;
+const TOTAL = 553;
+const PARTS = ["description", "input", "other"] as const;
 
 const STEP = `- name: Check MCP server
   run: >
@@ -81,14 +81,13 @@ Error: Process completed with exit code 1.`;
             <ul
               class="hm-bud"
               role="img"
-              :aria-label="`Claude tokens per tool for DeepWiki: ${BUDGET.map((t) => `${t.tool} ${t.total}`).join(', ')}, ${TOTAL} in all`"
+              :aria-label="`Estimated Claude tokens per tool for DeepWiki: ${BUDGET.map((t) => `${t.tool} ${t.total}`).join(', ')}, ${TOTAL} in all`"
             >
               <li v-for="t in BUDGET" :key="t.tool">
                 <div class="hm-row mono">
                   <span>{{ t.tool }}</span><span class="num">{{ t.total }}</span>
                 </div>
                 <div class="hm-seg" :style="{ '--w': `${(t.total / MOST) * 100}%` }">
-                  <i :style="{ '--f': t.name }" />
                   <i v-for="p in PARTS" :key="p" :data-part="p" :style="{ '--f': t[p] }" />
                 </div>
               </li>
@@ -97,12 +96,13 @@ Error: Process completed with exit code 1.`;
               <span v-for="p in PARTS" :key="p" :data-part="p">{{ p }}</span>
             </p>
             <p class="hm-tot mono">
-              <span>DeepWiki, 3 tools</span><span class="num">{{ TOTAL }} Claude tokens</span>
+              <span>DeepWiki, 3 tools</span
+              ><span class="num">{{ TOTAL }} estimated Claude tokens</span>
             </p>
           </div>
           <div class="hm-txt">
-            <h3>Context cost before the first message</h3>
-            <p>Every tool's name, description and schemas go to the model on each conversation.</p>
+            <h3>Estimated context cost of the tools list</h3>
+            <p>The estimate excludes output schemas and server instructions.</p>
           </div>
         </article>
       </div>
@@ -156,14 +156,5 @@ Error: Process completed with exit code 1.`;
       <!-- doctor-disable-next-line nuxt/routing/prefer-nuxtlink -- Mcp.vue renders without Nuxt in test/ui, so it has no NuxtLink -->
       <a class="hm-more" href="/docs/guide/ci">Read the CI guide →</a>
     </section>
-
-    <footer class="w hm-foot">
-      <!-- doctor-disable-next-line nuxt/routing/prefer-nuxtlink -- Mcp.vue renders without Nuxt in test/ui, so it has no NuxtLink -->
-      <a href="/docs">Docs</a>
-      <a href="https://github.com/words-with-agents/is-mcp-ok">GitHub</a>
-      <span>MIT</span>
-      <span class="grow" />
-      <a href="https://github.com/words-with-agents">By Words With Agents</a>
-    </footer>
   </div>
 </template>

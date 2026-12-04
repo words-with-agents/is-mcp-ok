@@ -1,7 +1,8 @@
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
-import { MCP_CLIENT_LABELS } from "is-mcp-ok";
+import { MCP_CLIENT_LABELS, mcpBudget } from "is-mcp-ok";
 import { describe, expect, it } from "vite-plus/test";
+import deepWiki from "../../../test/fixtures/deepwiki.json";
 import Mcp from "../../app/components/Mcp.vue";
 import Overlays from "../../app/components/Overlays.vue";
 import {
@@ -227,6 +228,8 @@ describe("the MCP check page on a server", () => {
   it("renders the form, three servers to try and every client", async () => {
     const html = await render();
     expect(html).toContain("See if your MCP server meets client standards");
+    expect(html).toContain("Free, no sign-up.");
+    expect(html).not.toContain("We never keep URLs.");
     for (const s of ["mcp.deepwiki.com/mcp", "nuxt.com/mcp", "mcp.linear.app/mcp"])
       expect(html).toContain(s);
     for (const [, label] of HOME_CLIENTS)
@@ -239,14 +242,32 @@ describe("the MCP check page on a server", () => {
 
   it("shows the examples, the questions and the CI step under the form until a server is checked", async () => {
     const home = await render();
-    expect(home).toContain("Why tools fail, plus Claude token cost");
-    expect(home).toContain("553 Claude tokens");
-    expect(home).toContain("Does it call my tools?");
-    expect(home).toContain("Fail CI before clients drop a tool");
-    expect(home).toContain("npx is-mcp-ok@0.1.1 https://mcp.example.com/mcp");
+    const main = home.match(/<main\b[^>]*>(.*?)<\/main>/s)?.[1];
+    expect(main).toContain("Why tools fail, plus Claude token cost");
+    expect(main).toContain("Does it call my tools?");
+    expect(main).toContain("Fail CI before clients drop a tool");
+    expect(main).toContain("npx is-mcp-ok@0.1.1 https://mcp.example.com/mcp");
+    expect(main).not.toContain("<footer");
+    expect(home.slice(home.indexOf("</main>"))).toContain("<footer");
     const checked = await render({ url: URL, pending: true });
     expect(checked).not.toContain("Why tools fail");
     expect(checked).not.toContain("Fail CI before clients drop a tool");
+  });
+
+  it("shows DeepWiki's tool-list estimate without including output schemas", async () => {
+    const budget = mcpBudget(deepWiki);
+    const home = await render();
+    expect(home).toContain(`${budget.total} estimated Claude tokens`);
+    for (const { tool, total, description, inputSchema } of budget.tools) {
+      expect(home).toContain(`${tool} ${total}`);
+      const row = home.match(
+        new RegExp(`<li><div class="hm-row mono"><span>${tool}</span>(.*?)</li>`, "s"),
+      )?.[1];
+      expect(row).toContain(`data-part="description" style="--f:${description};"`);
+      expect(row).toContain(`data-part="input" style="--f:${inputSchema};"`);
+      expect(row).toContain(`data-part="other" style="--f:${total - description - inputSchema};"`);
+    }
+    expect(home).not.toContain('data-part="output"');
   });
 
   it("swaps the form for the server's URL and a way back once a server is checked", async () => {
@@ -256,10 +277,29 @@ describe("the MCP check page on a server", () => {
     expect(html).toContain("Check another server");
   });
 
-  it("renders a result: verdict aside, the grid, problems with doc links, notes open, CI folded", async () => {
+  it("waits on the server's mark, every client and what ismcpok.dev keeps", async () => {
+    const html = await render({ url: URL, pending: true });
+    const loading = html.slice(html.indexOf('class="mc-loading"'));
+    expect(loading).toContain('<h2 class="px">mcp.example.com</h2>');
+    expect(loading).toContain("Reading the tools list…");
+    expect(loading).toContain('<span class="mc-mk" aria-hidden="true">E</span>');
+    expect(loading.match(/<li [^>]*title="/g)).toHaveLength(9);
+    expect(loading).toContain("logs no URL, host or tool name");
+  });
+
+  it("credits the tab, not the Worker, for the check after sign-in", async () => {
+    const html = await render({ url: URL, pending: true, finishingSignIn: true });
+    expect(html).toContain("This tab reads the tools list and builds the report.");
+    expect(html).not.toContain("ismcpok.dev reads the list");
+  });
+
+  it("renders a result: the server in the bar, the verdict, the grid, folded problems with doc links, CI folded", async () => {
     const html = await render({ url: URL, result: check });
+    expect(html).toContain('<div class="mc-bar"><span class="mc-mk" aria-hidden="true">E</span>');
     expect(html).toContain("Breaks in 1 of 3 clients");
-    expect(html).toContain("Example 1.2.0 · 2 tools · mcp.example.com/mcp");
+    expect(html).toMatch(
+      /<h1 class="mc-host mono">mcp\.example\.com\/mcp<\/h1><p class="mc-srv">Example 1\.2\.0 · 2 tools<\/p>/,
+    );
     expect(html).toContain("Copy fix prompt");
     expect(html.indexOf("Clients leave tools out")).toBeLessThan(
       html.indexOf("Tools have no display title"),
@@ -273,9 +313,13 @@ describe("the MCP check page on a server", () => {
     expect(html).toContain('aria-pressed="false" aria-label="flagged: search in Anthropic');
     expect(html).toContain("<b>Cursor · fetch_everything</b>");
     expect(html).toContain('href="#MCP0005-fetch_everything"');
-    // The rest are marks, named beside them.
-    expect(html).toContain('data-slot="avatar" tabindex="0" aria-label="Codex"');
-    expect(html).toContain("Fine in Codex.");
+    // Every client has a column, so a client without a problem shows a check down it.
+    expect(html).toContain("Codex</th>");
+    expect(html).not.toContain("Fine in Codex.");
+    // Problems fold to one line; the first starts open.
+    expect(html).toContain('<details class="mc-pd" open><summary class="mc-pt">');
+    expect(html).toContain('<span class="mc-reach">Cursor · 1 of 2 tools</span>');
+    expect(html.match(/<details class="mc-pd" open>/g)).toHaveLength(1);
     expect(html).toContain("Run in CI");
     expect(html).toContain(`title="${check.ci}"`);
     expect(html).toContain('href="/docs/guide/ci"');
@@ -407,10 +451,10 @@ describe("the MCP check page on a server", () => {
   it("says it is checking whether this browser can sign in, with no button yet", async () => {
     const error = { code: "auth-required", command: `npx is-mcp-ok ${URL}`, oauth: true };
     const html = await render({ url: URL, error, signIn: "checking" });
-    expect(html).toContain("This server needs a sign-in");
+    expect(html).toContain("mcp.example.com needs you to sign in");
     expect(html).toContain("Checking whether this browser can sign in…");
     // The header's theme toggle is a button too, so look only at the sign-in state.
-    const state = html.slice(html.indexOf('class="mc-state"'));
+    const state = html.slice(html.indexOf('class="mc-state mc-signin"'));
     expect(state).not.toContain("<button");
     expect(html).not.toContain("Copy prompt for your agent");
   });
@@ -419,9 +463,10 @@ describe("the MCP check page on a server", () => {
     const command = `npx is-mcp-ok ${URL} --login`;
     const error = { code: "auth-required", command, status: 401, oauth: true };
     const html = await render({ url: URL, error, signIn: "ready" });
-    expect(html).toContain("This server needs a sign-in");
+    expect(html).toContain("mcp.example.com needs you to sign in");
+    expect(html).toContain("Sign in and this tab reads the tools list itself.");
     expect(html).toContain(
-      "You sign in between this tab and mcp.example.com, and the token stays in this tab, never reaching ismcpok.dev.",
+      "The sign-in stays in this tab. ismcpok.dev never sees the token or the report.",
     );
     expect(html).toMatch(/data-variant="solid">\s*Sign in to mcp\.example\.com\s*<\/button>/);
     expect(html).toMatch(
@@ -436,7 +481,7 @@ describe("the MCP check page on a server", () => {
     const command = `npx is-mcp-ok ${URL} --login`;
     const error = { code: "auth-required", command, status: 401, oauth: true };
     const html = await render({ url: URL, error, signIn: "blocked" });
-    expect(html).toContain("This server needs a sign-in");
+    expect(html).toContain("mcp.example.com needs you to sign in");
     expect(html).toContain("mcp.example.com doesn&#39;t let a web page sign in");
     expect(html).toContain(`<span class="pr" aria-hidden="true">$</span>${command}`);
     expect(html).toContain("Copy prompt for your agent");
