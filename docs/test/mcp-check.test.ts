@@ -26,6 +26,19 @@ function deferred<T>() {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+test("clears the report, and a check still under way stays cleared when it answers", async () => {
+  const answer = deferred<McpCheck>();
+  const env = page({ scan: () => answer.promise });
+  const check = useMcpCheck(env.deps, "");
+  const first = check.scan(MCP);
+  check.clear();
+  answer.resolve({ toolCount: 0 } as McpCheck);
+  await first;
+  expect(check.url.value).toBe("");
+  expect(check.pending.value).toBe(false);
+  expect(check.result.value).toBeUndefined();
+});
+
 test("restores the manual token command when well-known OAuth metadata is absent", async () => {
   const env = page(
     {
@@ -120,6 +133,7 @@ describe("coming back from the authorization server", () => {
     expect(env.queries).toEqual([{ url: MCP }]);
     expect(check.url.value).toBe(MCP);
     expect(check.pending.value).toBe(true);
+    expect(check.finishingSignIn.value).toBe(true);
   });
 
   test("shows the CLI command when the sign-in chunk fails to load", async () => {
@@ -129,6 +143,7 @@ describe("coming back from the authorization server", () => {
     check.returned(new URLSearchParams({ code: "c", state: "the-state" }));
     await settle();
     expect(check.pending.value).toBe(false);
+    expect(check.finishingSignIn.value).toBe(false);
     expect(check.signIn.value).toBe("blocked");
     expect(check.error.value).toMatchObject({ code: "auth-required", command: COMMAND });
   });
@@ -189,7 +204,10 @@ describe("coming back from the authorization server", () => {
     const check = useMcpCheck(env.deps, "");
     check.returned(new URLSearchParams({ code: "c", state: "the-state" }));
     await settle();
-    await check.scan("https://other.example.com/mcp");
+    const scan = check.scan("https://other.example.com/mcp");
+    expect(check.pending.value).toBe(true);
+    expect(check.finishingSignIn.value).toBe(false);
+    await scan;
     finishing.resolve({ state: "done", report: { toolCount: 1, signedIn: true } as McpCheck });
     await settle();
     expect(check.url.value).toBe("https://other.example.com/mcp");

@@ -224,9 +224,32 @@ async function render(props: Record<string, unknown> = {}) {
 describe("the MCP check page on a server", () => {
   it("renders the form and three servers to try", async () => {
     const html = await render();
-    expect(html).toContain("Does your MCP server work in every client?");
+    expect(html).toContain("Is your MCP OK?");
     for (const s of ["mcp.deepwiki.com/mcp", "nuxt.com/mcp", "mcp.linear.app/mcp"])
       expect(html).toContain(s);
+  });
+
+  it("swaps the form for the server's URL and a way back once a server is checked", async () => {
+    const html = await render({ url: URL, pending: true });
+    expect(html).not.toContain('id="mcp-url"');
+    expect(html).toMatch(/<h1 class="mc-host mono">mcp.example.com\/mcp<\/h1>/);
+    expect(html).toContain("Check another server");
+  });
+
+  it("waits on the server's mark, every client and what ismcpok.dev keeps", async () => {
+    const html = await render({ url: URL, pending: true });
+    const loading = html.slice(html.indexOf('class="mc-loading"'));
+    expect(loading).toContain('<h2 class="px">mcp.example.com</h2>');
+    expect(loading).toContain("Reading the tools list…");
+    expect(loading).toContain('<span class="mc-mk" aria-hidden="true">E</span>');
+    expect(loading.match(/<li [^>]*title="/g)).toHaveLength(9);
+    expect(loading).toContain("logs no URL, host or tool name");
+  });
+
+  it("credits the tab, not the Worker, for the check after sign-in", async () => {
+    const html = await render({ url: URL, pending: true, finishingSignIn: true });
+    expect(html).toContain("This tab reads the tools list and builds the report.");
+    expect(html).not.toContain("ismcpok.dev reads the list");
   });
 
   it("renders a result: verdict aside, the grid, problems with doc links, notes open, CI folded", async () => {
@@ -380,10 +403,10 @@ describe("the MCP check page on a server", () => {
   it("says it is checking whether this browser can sign in, with no button yet", async () => {
     const error = { code: "auth-required", command: `npx is-mcp-ok ${URL}`, oauth: true };
     const html = await render({ url: URL, error, signIn: "checking" });
-    expect(html).toContain("This server needs a sign-in");
+    expect(html).toContain("mcp.example.com needs you to sign in");
     expect(html).toContain("Checking whether this browser can sign in…");
     // The header's theme toggle is a button too, so look only at the sign-in state.
-    const state = html.slice(html.indexOf('class="mc-state"'));
+    const state = html.slice(html.indexOf('class="mc-state mc-signin"'));
     expect(state).not.toContain("<button");
     expect(html).not.toContain("Copy prompt for your agent");
   });
@@ -392,9 +415,10 @@ describe("the MCP check page on a server", () => {
     const command = `npx is-mcp-ok ${URL} --login`;
     const error = { code: "auth-required", command, status: 401, oauth: true };
     const html = await render({ url: URL, error, signIn: "ready" });
-    expect(html).toContain("This server needs a sign-in");
+    expect(html).toContain("mcp.example.com needs you to sign in");
+    expect(html).toContain("Sign in and this tab reads the tools list itself.");
     expect(html).toContain(
-      "You sign in between this tab and mcp.example.com, and the token stays in this tab, never reaching ismcpok.dev.",
+      "The sign-in stays in this tab. ismcpok.dev never sees the token or the report.",
     );
     expect(html).toMatch(/data-variant="solid">\s*Sign in to mcp\.example\.com\s*<\/button>/);
     expect(html).toMatch(
@@ -409,7 +433,7 @@ describe("the MCP check page on a server", () => {
     const command = `npx is-mcp-ok ${URL} --login`;
     const error = { code: "auth-required", command, status: 401, oauth: true };
     const html = await render({ url: URL, error, signIn: "blocked" });
-    expect(html).toContain("This server needs a sign-in");
+    expect(html).toContain("mcp.example.com needs you to sign in");
     expect(html).toContain("mcp.example.com doesn&#39;t let a web page sign in");
     expect(html).toContain(`<span class="pr" aria-hidden="true">$</span>${command}`);
     expect(html).toContain("Copy prompt for your agent");

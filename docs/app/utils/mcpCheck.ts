@@ -52,7 +52,7 @@ interface ScanFailure {
 /** The page's state: the refs the view reads, and the plain fields only the steps use. */
 interface CheckState {
   url: Ref<string>;
-  pending: Ref<boolean>;
+  pending: Ref<"anonymous" | "sign-in" | undefined>;
   result: Ref<McpCheck | undefined>;
   error: Ref<McpCheckError | undefined>;
   signIn: Ref<McpSignIn | undefined>;
@@ -77,7 +77,7 @@ function createState(initialUrl: string): CheckState {
   const sampleable = ref(false);
   return {
     url,
-    pending: ref(!!initialUrl),
+    pending: ref(initialUrl ? "anonymous" : undefined),
     result,
     error: ref(),
     signIn: ref(),
@@ -142,7 +142,7 @@ function errorOf({ status, data }: ScanFailure): McpCheckError {
 async function scan(deps: McpCheckDeps, state: CheckState, next: string) {
   const id = ++state.run;
   state.url.value = next;
-  state.pending.value = true;
+  state.pending.value = "anonymous";
   reset(state);
   try {
     const r = await deps.scan(next);
@@ -156,7 +156,7 @@ async function scan(deps: McpCheckDeps, state: CheckState, next: string) {
     state.error.value = error;
     if (error.oauth) void probe(deps, state, id, next);
   } finally {
-    if (id === state.run) state.pending.value = false;
+    if (id === state.run) state.pending.value = undefined;
   }
 }
 
@@ -222,7 +222,7 @@ function returned(deps: McpCheckDeps, state: CheckState, params: URLSearchParams
   }
   state.url.value = stored?.url ?? "";
   deps.replaceQuery(stored ? { url: stored.url } : {});
-  state.pending.value = !!stored;
+  state.pending.value = stored ? "sign-in" : undefined;
   if (!stored) return;
   // The sign-in started from a ready server, counted on the page that sent the browser away.
   state.counted.add(`oauth-ready ${stored.url}`);
@@ -241,7 +241,7 @@ async function finish(
     ? await module.finishSignIn(stored, params, {}).catch(() => BLOCKED)
     : BLOCKED;
   if (id !== state.run) return;
-  state.pending.value = false;
+  state.pending.value = undefined;
   if (outcome.state === "done") {
     state.result.value = outcome.report;
     state.sampleable.value = true;
@@ -343,7 +343,8 @@ export function useMcpCheck(deps: McpCheckDeps, initialUrl: string) {
   const state = createState(initialUrl);
   return {
     url: state.url,
-    pending: state.pending,
+    pending: computed(() => state.pending.value !== undefined),
+    finishingSignIn: computed(() => state.pending.value === "sign-in"),
     result: state.result,
     error: state.error,
     signIn: state.signIn,
@@ -354,6 +355,13 @@ export function useMcpCheck(deps: McpCheckDeps, initialUrl: string) {
     sampleFailed: state.sampleFailed,
     canSample: state.canSample,
     scan: (next: string) => scan(deps, state, next),
+    /** Back to the empty form: a check still under way finds a newer run and touches nothing. */
+    clear: () => {
+      state.run++;
+      state.url.value = "";
+      state.pending.value = undefined;
+      reset(state);
+    },
     sample: (selected?: string[]) => sample(deps, state, selected),
     cancelSample: () => cancelSample(state),
     startSignIn: () => startSignIn(deps, state),

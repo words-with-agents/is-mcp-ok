@@ -6,9 +6,11 @@ import CopyIcon from "./CopyIcon.vue";
 import McpAdvice from "./McpAdvice.vue";
 import McpAnswers from "./McpAnswers.vue";
 import McpBudget from "./McpBudget.vue";
+import McpClientMark from "./McpClientMark.vue";
 import McpGrid from "./McpGrid.vue";
 import McpProblem from "./McpProblem.vue";
 import McpSamples from "./McpSamples.vue";
+import McpServerMark from "./McpServerMark.vue";
 import SiteTop from "./SiteTop.vue";
 import {
   type McpCheck,
@@ -33,10 +35,13 @@ import {
   shortUrl,
 } from "../lib/mcp";
 import { copied, copy } from "../lib/ui";
+import { MCP_CLIENTS, MCP_CLIENT_LABELS } from "is-mcp-ok";
 
 /**
   Checks an MCP server against every client. The host runs the check: it gets `check` with the URL, then passes the
-  `url` it checked with `pending`, then `result` or `error`. When a server that wants a token offers an OAuth sign-in
+  `url` it checked with `pending`, then `result` or `error`. A bar shows that URL, and its button emits `restart` for
+  the host to clear the check and show a blank form. After an error the form is also shown, so the URL can be corrected.
+  When a server that wants a token offers an OAuth sign-in
   (`error.oauth`), the host says through `signIn` whether this browser can do it, and gets `signIn` when the visitor
   presses the button. A URL fragment such as `#MCP0001-get-blog-post` (`mcpAnchor()`) scrolls to that diagnostic once
   the result is on screen and marks it. Under the problems sit the checker's advice on the tools list, the tokens it costs
@@ -47,6 +52,7 @@ import { copied, copy } from "../lib/ui";
 const props = defineProps<{
   url?: string;
   pending?: boolean;
+  finishingSignIn?: boolean;
   result?: McpCheck;
   error?: McpCheckError;
   signIn?: McpSignIn;
@@ -59,6 +65,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   check: [url: string];
+  restart: [];
   signIn: [];
   sample: [selected?: string[]];
   cancelSample: [];
@@ -69,7 +76,7 @@ const TRY = ["https://mcp.deepwiki.com/mcp", "https://nuxt.com/mcp", "https://mc
 const draft = ref(props.url ?? "");
 watch(
   () => props.url,
-  (u) => u && (draft.value = u),
+  (url) => (draft.value = url ?? ""),
 );
 function check(value = draft.value) {
   const url = mcpUrl(value);
@@ -157,15 +164,15 @@ const ask = computed(() =>
 <template>
   <div class="land">
     <SiteTop />
-    <main class="w mc">
-      <div class="mc-head">
-        <h1 class="px">Does your MCP server work in every client?</h1>
-        <p class="mc-lede">
-          Paste its URL. We read its tools once and show what Claude, ChatGPT, Cursor and 6 other
-          clients do with them.
-        </p>
+    <main class="w mc" :class="{ 'mc-home': !url }">
+      <div v-if="url" class="mc-bar">
+        <h1 class="mc-host mono">{{ shortUrl(url) }}</h1>
+        <button type="button" data-slot="button" data-variant="ghost" @click="emit('restart')">
+          <span aria-hidden="true">←</span>Check another server
+        </button>
       </div>
-      <form class="mc-check" @submit.prevent="check()">
+      <h1 v-else class="px">Is your MCP OK?</h1>
+      <form v-if="!url || failed" class="mc-check" @submit.prevent="check()">
         <label for="mcp-url" class="sr">MCP server URL</label>
         <input
           id="mcp-url"
@@ -177,26 +184,36 @@ const ask = computed(() =>
           autocomplete="off"
           autocapitalize="off"
         />
-        <button
-          type="submit"
-          data-slot="button"
-          data-variant="solid"
-          data-size="lg"
-          :disabled="pending"
-        >
-          {{ pending ? "Checking…" : "Check" }}
-        </button>
+        <button type="submit" data-slot="button" data-variant="solid" data-size="lg">Check</button>
       </form>
-      <p class="mc-try">
+      <p v-if="!url" class="mc-try">
         Try
-        <button v-for="u in TRY" :key="u" type="button" class="mc-link" @click="check(u)">
+        <button v-for="u in TRY" :key="u" type="button" class="mc-chip" @click="check(u)">
           {{ shortUrl(u) }}
         </button>
       </p>
 
       <div aria-live="polite">
         <div v-if="pending" class="mc-loading">
-          <span class="mc-sp" aria-hidden="true" />Reading tools/list from {{ host }}…
+          <span class="mc-orbit"><McpServerMark :host="host" /></span>
+          <h2 class="px">{{ host }}</h2>
+          <p class="mc-status"><span class="mc-sp" aria-hidden="true" />Reading the tools list…</p>
+          <ul class="mc-wait" aria-hidden="true">
+            <li
+              v-for="(c, i) in MCP_CLIENTS"
+              :key="c"
+              :style="{ '--i': i }"
+              :title="MCP_CLIENT_LABELS[c]"
+            >
+              <McpClientMark :id="c" :label="MCP_CLIENT_LABELS[c]" />
+            </li>
+          </ul>
+          <p v-if="finishingSignIn" class="mc-priv">
+            This tab reads the tools list and builds the report.
+          </p>
+          <p v-else class="mc-priv">
+            ismcpok.dev reads the list once and logs no URL, host or tool name.
+          </p>
         </div>
 
         <div v-else-if="r && verdict" class="mc-res">
@@ -286,9 +303,10 @@ const ask = computed(() =>
 
         <div
           v-else-if="failed?.code === 'auth-required' && failed.command && oauth"
-          class="mc-state"
+          class="mc-state mc-signin"
         >
-          <h2 class="px">This server needs a sign-in</h2>
+          <McpServerMark :host="host" />
+          <h2 class="px">{{ host }} needs you to sign in</h2>
           <p v-if="oauth === 'checking'" class="mc-small">
             Checking whether this browser can sign in…
           </p>
@@ -315,10 +333,7 @@ const ask = computed(() =>
             </template>
           </template>
           <template v-else>
-            <p>
-              You sign in between this tab and {{ host }}, and the token stays in this tab, never
-              reaching ismcpok.dev.
-            </p>
+            <p>Sign in and this tab reads the tools list itself.</p>
             <p v-if="failed.message" class="mc-small">{{ failed.message }}</p>
             <div>
               <button
@@ -331,6 +346,9 @@ const ask = computed(() =>
                 {{ oauth === "signing-in" ? "Signing in…" : `Sign in to ${host}` }}
               </button>
             </div>
+            <p class="mc-priv">
+              The sign-in stays in this tab. ismcpok.dev never sees the token or the report.
+            </p>
             <details class="mc-fold">
               <summary>Or run it on your machine</summary>
               <Cmd :fix="{ type: 'cmd', text: failed.command }" />

@@ -24,10 +24,14 @@ const table = useTemplateRef<HTMLTableElement>("table");
 async function showAll() {
   open.value = true;
   await nextTick();
-  table.value?.querySelector(`tbody > tr:nth-child(${FIRST + 1}) button`)?.focus();
+  table.value
+    ?.querySelector<HTMLButtonElement>(`tbody > tr:nth-child(${FIRST + 1}) button`)
+    ?.focus();
 }
 const label = (id: string) => props.grid.clients.find((c) => c.id === id)?.label ?? id;
 const name = (row: McpGridRow) => row.tool ?? "server";
+const cellsOf = (row: McpGridRow) =>
+  props.grid.clients.map((c) => ({ c, finding: row.cells[c.id]?.[0] }));
 
 type Pick = { row: McpGridRow; client: string };
 // Shallow, so a picked row stays the very object `grid.rows` holds.
@@ -77,18 +81,18 @@ const unlistedText = computed(() => {
             <tr v-for="row in shown" :key="name(row)">
               <th scope="row" class="mono" :title="name(row)">{{ name(row) }}</th>
               <td
-                v-for="c in grid.clients"
+                v-for="{ c, finding } in cellsOf(row)"
                 :key="c.id"
-                :class="row.cells[c.id] && `s-${row.cells[c.id]![0]!.severity}`"
+                :class="finding && `s-${finding.severity}`"
               >
                 <button
-                  v-if="row.cells[c.id]"
+                  v-if="finding"
                   type="button"
                   :aria-pressed="isPicked(row, c.id)"
-                  :aria-label="`${effectLabel(row.cells[c.id]![0]!.effect)}: ${name(row)} in ${c.label}`"
+                  :aria-label="`${effectLabel(finding.effect)}: ${name(row)} in ${c.label}`"
                   @click="chosen = { row, client: c.id }"
                 >
-                  {{ effectLabel(row.cells[c.id]![0]!.effect) }}
+                  {{ effectLabel(finding.effect) }}
                 </button>
                 <template v-else
                   ><span aria-hidden="true">·</span

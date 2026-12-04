@@ -30,7 +30,7 @@
     "build": "vp pack",
     "lint": "vp lint",
     "fmt": "vp fmt",
-    "typecheck": "tsrs --noEmit",
+    "typecheck": "tsrs --noEmit && pnpm --filter is-mcp-ok-docs typecheck",
     "test": "vp test",
     "check": "vp check && pnpm typecheck && pnpm lint:words",
     "check:doctor": "pnpm --filter is-mcp-ok-docs exec nuxt prepare && vite-doctor . --strict --max-warnings 0 --config doctor.config.json --baseline doctor-baseline.json --new-only",

@@ -8,7 +8,9 @@
     "dev": "nuxt dev",
     "build": "nuxt build",
     "preview": "wrangler dev --config .output/server/wrangler.json",
-    "deploy": "wrangler d1 migrations apply DB --remote -c .output/server/wrangler.json && wrangler deploy -c .output/server/wrangler.json"
+    "typecheck": "vue-tsc --noEmit -p .nuxt/tsconfig.app.json",
+    "deploy": "wrangler d1 migrations apply DB --remote -c .output/server/wrangler.json && wrangler deploy -c .output/server/wrangler.json",
+    "postinstall": "nuxt prepare"
   },
   "dependencies": {
     "@comark/html": "^0.9.2",
@@ -38,8 +40,10 @@
     "@vitejs/plugin-vue": "^6.0.11",
     "drizzle-kit": "1.0.0-rc.6",
     "happy-dom": "catalog:",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vite-doctor": "catalog:",
     "vite-plus": "catalog:",
+    "vue-tsc": "catalog:",
     "wrangler": "^4.158.0"
   }
 }
