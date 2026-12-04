@@ -2,15 +2,16 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      // The three package entries in vite.config.ts (pack), the worker the workerd test loads, and the tests.
+      // The three package entries in vite.config.ts (pack), the worker the workerd test loads, and the
+      // tests. A `!` marks what `knip --production` uses.
       "entry": [
-        "src/index.ts",
-        "src/fixtures.ts",
-        "src/cli/main.ts",
+        "src/index.ts!",
+        "src/fixtures.ts!",
+        "src/cli/main.ts!",
         "test/workerd/worker.mjs",
         "test/**/*.test.ts",
       ],
-      "project": ["src/**/*.ts", "test/**/*.{ts,mjs}"],
+      "project": ["src/**/*.ts!", "test/**/*.{ts,mjs}"],
       // vite.config.ts turns on `publint` for the pack, which knip does not see.
       "ignoreDependencies": ["publint"],
     },
