@@ -39,6 +39,7 @@ const {
   sampleFailed,
   canSample,
   scan,
+  clear,
   sample,
   cancelSample,
   startSignIn,
@@ -71,7 +72,7 @@ useSeoMeta({
   ogTitle: () =>
     server.value
       ? `Does ${server.value} work in every MCP client?`
-      : "Does your MCP server work in every client?",
+      : "Is your MCP OK?",
   ogDescription: description,
 });
 
@@ -83,7 +84,8 @@ onMounted(() => {
 });
 // Back and forward between checks, or a link to another server's report.
 watch(queried, (next) => {
-  if (next && next !== url.value) void scan(next);
+  if (!next) clear();
+  else if (next !== url.value) void scan(next);
 });
 
 /** What an authorization server's redirect adds to the query, which a check never carries on. */
@@ -104,6 +106,13 @@ function check(next: string) {
   }
   void scan(next);
 }
+
+/** "Check another server": the empty form, and an address without the server's URL. */
+function restart() {
+  clear();
+  const kept = Object.entries(route.query).filter(([name]) => name !== "url");
+  void navigateTo({ query: Object.fromEntries(kept), hash: "" });
+}
 </script>
 
 <template>
@@ -120,6 +129,7 @@ function check(next: string) {
     :preview-refused="previewRefused"
     :sample-failed="sampleFailed"
     @check="check"
+    @restart="restart"
     @sign-in="startSignIn"
     @sample="sample"
     @cancel-sample="cancelSample"
