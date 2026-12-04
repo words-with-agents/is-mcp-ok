@@ -11,7 +11,7 @@ export interface McpAnswerCauses {
 }
 
 /** The causes in the order `removable` applies them; `indent` comes last because it needs the text. */
-export const MCP_ANSWER_CAUSES = [
+const MCP_ANSWER_CAUSES = [
   "constant-column",
   "null",
   "uuid",
@@ -22,7 +22,7 @@ export const MCP_ANSWER_CAUSES = [
   "indent",
 ] as const;
 
-export type McpAnswerCauseId = (typeof MCP_ANSWER_CAUSES)[number];
+type McpAnswerCauseId = (typeof MCP_ANSWER_CAUSES)[number];
 
 type DataCause = Exclude<McpAnswerCauseId, "indent">;
 

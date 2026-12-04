@@ -1,4 +1,4 @@
-import type { McpCall, McpSession, McpTool } from "../types.ts";
+import type { McpCall, McpSession, McpTool } from "../../../src/types.ts";
 
 /** One answer and the error advice it should get: a rule and status, or none. */
 interface AnswerErrorCase {

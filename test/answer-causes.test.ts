@@ -1,7 +1,11 @@
 import { describe, expect, test } from "vite-plus/test";
-import { answerCauseFixtures, answerCauseTools } from "../src/answers/causes.fixtures.ts";
-import { answerCauses, MCP_ANSWER_CAUSES } from "../src/answers/causes.ts";
-import { MCP_SESSION_SENTINEL } from "../src/session-fixtures.ts";
+import {
+  ANSWER_CAUSE_IDS,
+  answerCauseFixtures,
+  answerCauseTools,
+} from "./support/answers/causes.fixtures.ts";
+import { answerCauses } from "../src/answers/causes.ts";
+import { MCP_SESSION_SENTINEL } from "./support/session-fixtures.ts";
 import type { McpAnswerContext, McpCall, McpTool } from "../src/types.ts";
 import { demoGenerator } from "./synth.ts";
 
@@ -37,7 +41,7 @@ test("counts only whitespace outside JSON strings", () => {
 });
 
 describe("each cause", () => {
-  for (const cause of MCP_ANSWER_CAUSES) {
+  for (const cause of ANSWER_CAUSE_IDS) {
     test(`${cause}: the fail fixture trips only ${cause}, the pass fixture nothing`, () => {
       const { pass, fail } = fixtures[cause];
       expect(ids(fail)).toEqual([cause]);
@@ -52,7 +56,7 @@ describe("each cause", () => {
 });
 
 test("each cause counts where it appears and names the keys it sits under", () => {
-  const cause = (id: (typeof MCP_ANSWER_CAUSES)[number]) =>
+  const cause = (id: (typeof ANSWER_CAUSE_IDS)[number]) =>
     answerCauses(fixtures[id].fail, context).causes[0]!;
   expect(cause("dotted-prefix")).toMatchObject({ count: 3, keys: ["customer"] });
   expect(cause("uuid")).toMatchObject({ count: 3, keys: ["ref", "related"] });

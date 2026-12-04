@@ -8,7 +8,7 @@ import {
   mcpBudgetDiff,
   mcpReport,
 } from "../src/index.ts";
-import { mcpSessionFixtures } from "../src/session-fixtures.ts";
+import { mcpSessionFixtures } from "./support/session-fixtures.ts";
 import type { McpTool } from "../src/types.ts";
 
 const session = mcpSessionFixtures.orders;

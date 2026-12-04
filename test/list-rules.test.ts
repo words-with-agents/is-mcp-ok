@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
-import { listRuleFixtures } from "../src/list-rules.fixtures.ts";
+import { listRuleFixtures } from "./support/list-rules.fixtures.ts";
 import { listAdvice } from "../src/list-rules.ts";
-import { MCP_SESSION_SENTINEL } from "../src/session-fixtures.ts";
+import { MCP_SESSION_SENTINEL } from "./support/session-fixtures.ts";
 import type { McpTool, McpToolList } from "../src/types.ts";
 
 const fixtures = listRuleFixtures(MCP_SESSION_SENTINEL);

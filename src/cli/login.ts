@@ -210,7 +210,7 @@ function page(text: string): string {
  * The program and arguments that open `url` in the default browser, run without a shell:
  * `cmd /c start` would expand %NAME% inside a URL the server's metadata chose.
  */
-export function browserOpener(url: string, platform = process.platform): [string, string[]] {
+function browserOpener(url: string, platform = process.platform): [string, string[]] {
   if (platform === "darwin") return ["open", [url]];
   if (platform === "win32") return ["rundll32", ["url.dll,FileProtocolHandler", url]];
   return ["xdg-open", [url]];

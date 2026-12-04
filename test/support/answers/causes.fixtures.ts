@@ -1,5 +1,17 @@
-import type { McpCall, McpSession, McpTool } from "../types.ts";
-import type { McpAnswerCauseId } from "./causes.ts";
+import type { McpCall, McpSession, McpTool } from "../../../src/types.ts";
+
+/** The causes `answerCauses` names, in the order it applies them. */
+export const ANSWER_CAUSE_IDS = [
+  "constant-column",
+  "null",
+  "uuid",
+  "color",
+  "dotted-prefix",
+  "decimals",
+  "midnight",
+  "indent",
+] as const;
+type McpAnswerCauseId = (typeof ANSWER_CAUSE_IDS)[number];
 
 /** A call whose answer has the cause (`fail`) and a near miss that doesn't (`pass`). */
 export interface AnswerCauseFixture {

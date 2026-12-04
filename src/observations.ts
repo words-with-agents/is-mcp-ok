@@ -195,7 +195,7 @@ export const mcpObservations: readonly McpObservation[] = [
 ];
 
 /** Whether an observation is about this rule as it is scoped: same variant, or the rule has none. */
-export function observationCounts(rule: McpClientRule, observation: McpObservation): boolean {
+function observationCounts(rule: McpClientRule, observation: McpObservation): boolean {
   return (
     observation.rule === rule.rule &&
     (rule.variant === undefined || observation.variant === rule.variant)

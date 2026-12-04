@@ -7,7 +7,7 @@ import {
   mcpReport,
   normalizeSession,
 } from "../src/index.ts";
-import { MCP_SESSION_SENTINEL, mcpSessionFixtures } from "../src/session-fixtures.ts";
+import { MCP_SESSION_SENTINEL, mcpSessionFixtures } from "./support/session-fixtures.ts";
 
 // Its text says nothing of the next page that structuredContent holds, which Codex and VS Code drop.
 const paged = { content: [{ type: "text", text: "{}" }], structuredContent: { hasMore: true } };

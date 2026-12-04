@@ -3,8 +3,8 @@ import { fileURLToPath } from "node:url";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { afterAll, beforeAll, expect, test } from "vite-plus/test";
 import { checkMcpToolList, mcpReport, normalizeSession } from "../dist/index.mjs";
-import { MCP_ANSWER_CAUSES } from "../src/answers/causes.ts";
-import { mcpSessionFixtures } from "../src/session-fixtures.ts";
+import { ANSWER_CAUSE_IDS } from "./support/answers/causes.fixtures.ts";
+import { mcpSessionFixtures } from "./support/session-fixtures.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const fixtures = ["context7", "deepwiki", "nuxt", "edge"] as const;
@@ -85,7 +85,7 @@ test("the workerd sessions trip every answer cause and advice rule", () => {
   );
   const answers = reports.flatMap((report) => report.answers);
   expect(new Set(answers.flatMap((answer) => answer.causes.map((c) => c.cause)))).toEqual(
-    new Set(MCP_ANSWER_CAUSES),
+    new Set(ANSWER_CAUSE_IDS),
   );
   const rules = new Set(
     [...reports.flatMap((r) => r.advice), ...answers.flatMap((a) => a.advice)].map((a) => a.rule),

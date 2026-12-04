@@ -7,9 +7,10 @@ import {
   mcpClientRules,
   mcpObservations,
   type McpClient,
+  type McpClientRule,
+  type McpObservation,
   type McpToolResult,
 } from "../src/index.ts";
-import { observationCounts } from "../src/observations.ts";
 
 const ruleOf = (id: string) => mcpClientRules.find((rule) => rule.rule === id);
 const variantsOf = (client: McpClient): readonly string[] =>
@@ -44,6 +45,11 @@ describe("observations", () => {
       expect(observation.evidence.trim(), observation.rule).not.toBe("");
     }
   });
+
+  // The rule as scoped: same variant, or the rule has none.
+  const observationCounts = (rule: McpClientRule, observation: McpObservation) =>
+    observation.rule === rule.rule &&
+    (rule.variant === undefined || observation.variant === rule.variant);
 
   test("no error rule has a test that didn't reproduce it", () => {
     for (const rule of mcpClientRules.filter((candidate) => candidate.severity === "error"))
