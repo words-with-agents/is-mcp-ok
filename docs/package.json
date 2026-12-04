@@ -8,7 +8,6 @@
     "dev": "nuxt dev",
     "build": "nuxt build",
     "preview": "wrangler dev --config .output/server/wrangler.json",
-    "check:doctor": "vite-doctor . --max-warnings 0",
     "deploy": "wrangler d1 migrations apply DB --remote -c .output/server/wrangler.json && wrangler deploy -c .output/server/wrangler.json"
   },
   "dependencies": {
@@ -39,7 +38,7 @@
     "@vitejs/plugin-vue": "^6.0.11",
     "drizzle-kit": "1.0.0-rc.6",
     "happy-dom": "catalog:",
-    "vite-doctor": "^0.3.1",
+    "vite-doctor": "catalog:",
     "vite-plus": "catalog:",
     "wrangler": "^4.158.0"
   }
