@@ -28,9 +28,14 @@ async function mount(signIn?: McpSignIn) {
 describe("signing in to an MCP server from the page", () => {
   it("offers a sign-in to the host, emits signIn on click, and folds the command", async () => {
     const { root, clicks, button } = await mount("ready");
-    expect(root.querySelector(".mc-state h2")!.textContent).toBe("This server needs a sign-in");
-    expect(root.querySelector(".mc-state p")!.textContent).toContain(
-      "the token stays in this tab, never reaching ismcpok.dev",
+    const mark = root.querySelector(".mc-signin .mc-mk")!;
+    expect(mark.textContent).toBe("E");
+    expect(mark.querySelector("img")).toBeNull();
+    expect(root.querySelector(".mc-state h2")!.textContent).toBe(
+      "mcp.example.com needs you to sign in",
+    );
+    expect(root.querySelector(".mc-state .mc-priv")!.textContent).toContain(
+      "ismcpok.dev never sees the token",
     );
     expect(button()!.textContent!.trim()).toBe("Sign in to mcp.example.com");
     expect(button()!.dataset.variant).toBe("solid");
@@ -88,7 +93,7 @@ describe("signing in to an MCP server from the page", () => {
     props.error = { ...props.error, message: "The sign-in was declined." };
     await nextTick();
     const lines = [...root.querySelectorAll(".mc-state p")].map((p) => p.textContent!.trim());
-    expect(lines[0]).toContain("the token stays in this tab");
+    expect(lines[0]).toBe("Sign in and this tab reads the tools list itself.");
     expect(lines[1]).toBe("The sign-in was declined.");
   });
 });
