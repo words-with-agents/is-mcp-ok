@@ -20,7 +20,7 @@ import {
   One problem: its title and Diagnostic Code, the clients it hits (unfolding to what each one does), then each fix once
   above the tools that take it, as one wrapped line of names. Tools that differ only in a quoted value (`sharedFix()`)
   show the fix with "…" and their own fix on hover or through a disclosure; a sentence every fix starts with (`sharedHead()`) shows once above
-  all the tools, and what some add shows above those. `target` is the anchor a shared link points at inside it, and
+  all the tools, and what some add shows above those. Each `target` object requests opening at its anchor, and
   `link` asks the view to copy the link to an anchor. A fix every one of the server's `tools` takes says so instead of
   naming them, unless each tool has its own value. Folded, it is one line: the title, the clients and how many tools;
   the `first` problem starts unfolded, and so does one a shared link points at.
@@ -29,7 +29,7 @@ const props = defineProps<{
   problem: McpProblem;
   labels: Record<string, string>;
   tools?: number;
-  target?: string;
+  target?: { anchor: string };
   first?: boolean;
 }>();
 const emit = defineEmits<{ link: [anchor: string] }>();
@@ -101,7 +101,7 @@ const everyTool = (sec: Section) =>
   (props.tools ?? 0) > 1 &&
   sec.rows.every((row) => row.tool !== undefined) &&
   new Set(sec.rows.map((row) => row.tool)).size === props.tools;
-const selected = (row: McpCheckDiagnostic) => props.target === mcpAnchor(row);
+const selected = (row: McpCheckDiagnostic) => props.target?.anchor === mcpAnchor(row);
 const lists = computed(() => {
   const groups = sections.value.map((sec) => ({ ...sec, summary: everyTool(sec) }));
   if (!props.target) return groups.map((sec) => (sec.summary ? { ...sec, rows: [] } : sec));
@@ -179,8 +179,7 @@ async function showAll(index: number, event: MouseEvent) {
         <summary>What each client does</summary>
         <ul>
           <li v-for="[id, f] in hits" :key="id">
-            <b>{{ label(id) }}</b
-            >: <span v-html="md(f.message)" />
+            <b>{{ label(id) }}</b>: <span v-html="md(f.message)" />
             <template v-if="f.source?.url">
               <a :href="f.source.url" target="_blank" rel="noopener">Source</a>
             </template>

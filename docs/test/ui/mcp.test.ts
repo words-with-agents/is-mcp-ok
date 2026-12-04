@@ -241,13 +241,20 @@ describe("the MCP check page on a server", () => {
     const loading = html.slice(html.indexOf('class="mc-loading"'));
     expect(loading).toContain('<h2 class="px">mcp.example.com</h2>');
     expect(loading).toContain("Reading the tools list…");
-    expect(loading).toContain('class="mc-mk"');
+    expect(loading).toContain('<span class="mc-mk" aria-hidden="true">E</span>');
     expect(loading.match(/<li [^>]*title="/g)).toHaveLength(9);
     expect(loading).toContain("logs no URL, host or tool name");
   });
 
+  it("credits the tab, not the Worker, for the check after sign-in", async () => {
+    const html = await render({ url: URL, pending: true, finishingSignIn: true });
+    expect(html).toContain("This tab reads the tools list and builds the report.");
+    expect(html).not.toContain("ismcpok.dev reads the list");
+  });
+
   it("renders a result: the server in the bar, the verdict, the grid, folded problems with doc links, CI folded", async () => {
     const html = await render({ url: URL, result: check });
+    expect(html).toContain('<div class="mc-bar"><span class="mc-mk" aria-hidden="true">E</span>');
     expect(html).toContain("Breaks in 1 of 3 clients");
     expect(html).toMatch(
       /<h1 class="mc-host mono">mcp\.example\.com\/mcp<\/h1><p class="mc-srv">Example 1\.2\.0 · 2 tools<\/p>/,

@@ -174,20 +174,38 @@ describe("the MCP check's grid", () => {
     );
   });
 
-  it.each(["run_query", undefined])("moves focus to the linked fix for %s", async (tool) => {
-    const result = {
-      ...check,
-      diagnostics: [diag("MCP0005", tool, check.diagnostics[1]!.findings)],
-    };
-    const root = mountReport(() => h(Mcp, { result }));
-    const link = root.querySelector<HTMLAnchorElement>(".mc-gd a")!;
-    link.focus();
-    link.click();
-    await nextTick();
-    await nextTick();
-    expect(location.hash).toBe(tool ? "#MCP0005-run_query" : "#MCP0005");
-    expect(document.activeElement).toBe(
-      root.querySelector(tool ? ".mc-prob li[data-on]" : ".mc-prob[data-on]"),
-    );
-  });
+  it.each(["run_query", undefined])(
+    "opens and focuses the linked fix on every jump for %s",
+    async (tool) => {
+      const result = {
+        ...check,
+        diagnostics: [diag("MCP0005", tool, check.diagnostics[1]!.findings)],
+      };
+      const root = mountReport(() => h(Mcp, { result }));
+      const link = root.querySelector<HTMLAnchorElement>(".mc-gd a")!;
+      link.focus();
+      link.click();
+      await nextTick();
+      await nextTick();
+      expect(location.hash).toBe(tool ? "#MCP0005-run_query" : "#MCP0005");
+      expect(document.activeElement).toBe(
+        root.querySelector(tool ? ".mc-prob li[data-on]" : ".mc-prob[data-on]"),
+      );
+
+      const problem = root.querySelector<HTMLDetailsElement>(".mc-prob[data-on] > details")!;
+      problem.open = false;
+      problem.dispatchEvent(new Event("toggle"));
+      await nextTick();
+      expect(problem.open).toBe(false);
+
+      link.focus();
+      link.click();
+      await nextTick();
+      await nextTick();
+      expect(problem.open).toBe(true);
+      expect(document.activeElement).toBe(
+        root.querySelector(tool ? ".mc-prob li[data-on]" : ".mc-prob[data-on]"),
+      );
+    },
+  );
 });

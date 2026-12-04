@@ -28,6 +28,9 @@ async function mount(signIn?: McpSignIn) {
 describe("signing in to an MCP server from the page", () => {
   it("offers a sign-in to the host, emits signIn on click, and folds the command", async () => {
     const { root, clicks, button } = await mount("ready");
+    const mark = root.querySelector(".mc-signin .mc-mk")!;
+    expect(mark.textContent).toBe("E");
+    expect(mark.querySelector("img")).toBeNull();
     expect(root.querySelector(".mc-state h2")!.textContent).toBe(
       "mcp.example.com needs you to sign in",
     );

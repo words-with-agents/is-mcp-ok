@@ -464,6 +464,7 @@
 }
 :where(.ismcpok) .mc-loading h2 {
   font-size: 22px;
+  overflow-wrap: anywhere;
 }
 :where(.ismcpok) .mc-status {
   display: flex;
@@ -506,6 +507,8 @@
 }
 :where(.ismcpok) .mc-wait {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 10px;
   margin: 8px 0 4px;
   padding: 0;
@@ -531,7 +534,6 @@
   color: var(--ui-text-dimmed);
   font-size: 12.5px;
 }
-/* A server's favicon, or its letter on a tile when the favicon doesn't load. */
 :where(.ismcpok) .mc-mk {
   display: grid;
   place-items: center;
@@ -545,14 +547,10 @@
   font: 500 18px var(--font-mono);
   user-select: none;
 }
-:where(.ismcpok) .mc-mk img {
-  width: 60%;
-  height: 60%;
-  object-fit: contain;
-}
 @media (prefers-reduced-motion: reduce) {
   :where(.ismcpok) .mc-orbit::after,
-  :where(.ismcpok) .mc-wait li {
+  :where(.ismcpok) .mc-wait li,
+  :where(.ismcpok) .mc-loading .mc-sp {
     animation: none;
   }
   :where(.ismcpok) .mc-wait li {
@@ -828,9 +826,10 @@
   min-width: 0;
 }
 :where(.ismcpok) .mc-pt b {
-  flex: none;
+  min-width: 0;
   font-size: 14.5px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 :where(.ismcpok) .mc-code {
   color: var(--acc);
@@ -1131,8 +1130,14 @@
 }
 :where(.ismcpok) .mc-signin {
   justify-items: center;
+  overflow-wrap: anywhere;
   padding-block: 56px;
   text-align: center;
+}
+:where(.ismcpok) .mc-signin [data-variant="solid"] {
+  height: auto;
+  min-height: 36px;
+  white-space: normal;
 }
 :where(.ismcpok) .mc-state h2 {
   font-size: 26px;
@@ -1195,6 +1200,22 @@
   }
   :where(.ismcpok) .mc-verdict h2 {
     font-size: 24px;
+  }
+  :where(.ismcpok) .mc-pt {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    row-gap: 2px;
+  }
+  :where(.ismcpok) .mc-pt .mc-reach {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  :where(.ismcpok) .mc-pd > summary::after {
+    grid-column: 3;
+    grid-row: 1;
   }
   :where(.ismcpok) .mc-per li {
     grid-template-columns: minmax(0, 1fr);
