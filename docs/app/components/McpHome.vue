@@ -37,7 +37,7 @@ Error: Process completed with exit code 1.`;
 </script>
 
 <template>
-  <div class="hm">
+  <div>
     <section class="w hm-sec" aria-labelledby="hm-get">
       <h2 id="hm-get" class="px">Why tools fail, plus Claude token cost</h2>
       <div class="hm-cards">
