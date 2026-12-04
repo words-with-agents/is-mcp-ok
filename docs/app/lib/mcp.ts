@@ -359,21 +359,28 @@ export function mcpTarget(
   return problem && { problem, anchor: problem.code };
 }
 
-/** The headline: whether any client leaves tools out, or else that the server works in all of them. */
-export function mcpVerdict(r: McpCheck) {
+/**
+  The headline and its colour: errors break clients, warnings only flag something, and only a report without either
+  says the server works in all of them. A standard-harness break is a warning until the harness is checked itself.
+*/
+export function mcpVerdict(r: McpCheck): { status: "ok" | "warn" | "error"; title: string } {
   const st = clientStatus(r);
   const total = r.clients.length;
   const errs = r.clients.filter((c) => st[c.id] === "error").length;
-  if (r.copilotStudioStandardBreaks) {
-    const harness = "Copilot Studio's standard harness can break";
+  const warns = r.clients.filter((c) => st[c.id] === "warn").length;
+  const harness = "Copilot Studio's standard harness can break";
+  if (errs)
     return {
-      breaks: true,
-      title: errs ? `Breaks in ${errs} of ${total} clients; ${harness}` : harness,
+      status: "error",
+      title: `Breaks in ${errs} of ${total} clients${r.copilotStudioStandardBreaks ? `; ${harness}` : ""}`,
     };
-  }
-  return errs
-    ? { breaks: true, title: `Breaks in ${errs} of ${total} clients` }
-    : { breaks: false, title: `Works in all ${total} clients` };
+  if (r.copilotStudioStandardBreaks) return { status: "warn", title: `No errors; ${harness}` };
+  if (warns)
+    return {
+      status: "warn",
+      title: `No errors; warnings in ${warns} of ${total} clients`,
+    };
+  return { status: "ok", title: `Works in all ${total} clients` };
 }
 
 /** The request that hands every problem to the user's agent, with the command that confirms the fix. */

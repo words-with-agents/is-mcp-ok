@@ -632,6 +632,9 @@
   font-size: 30px;
   line-height: 1.1;
 }
+:where(.ismcpok) .mc-verdict h2.s-warn {
+  color: var(--s-warn);
+}
 :where(.ismcpok) .mc-verdict h2.s-error {
   color: var(--s-error);
 }
