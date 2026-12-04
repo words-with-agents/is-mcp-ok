@@ -5,6 +5,23 @@
 
 import { esc } from "./ui";
 
+/**
+  The clients the check covers, for the home before any result. The library's `MCP_CLIENT_LABELS` holds the same list;
+  the page doesn't import it, which would put the whole checker in the home's bundle, and `test/ui/mcp.test.ts` keeps
+  the two equal.
+*/
+export const HOME_CLIENTS: readonly (readonly [id: string, label: string])[] = [
+  ["claude-code", "Claude Code"],
+  ["claude", "Claude"],
+  ["claude-directory", "Anthropic's Connectors Directory"],
+  ["chatgpt", "ChatGPT"],
+  ["codex", "Codex"],
+  ["cursor", "Cursor"],
+  ["vscode", "VS Code"],
+  ["gemini-cli", "Gemini CLI"],
+  ["copilot-studio", "Copilot Studio"],
+];
+
 export type McpSeverity = "error" | "warn" | "info";
 type McpStatus = "ok" | McpSeverity;
 

@@ -6,7 +6,9 @@ import CopyIcon from "./CopyIcon.vue";
 import McpAdvice from "./McpAdvice.vue";
 import McpAnswers from "./McpAnswers.vue";
 import McpBudget from "./McpBudget.vue";
+import McpClientMark from "./McpClientMark.vue";
 import McpGrid from "./McpGrid.vue";
+import McpHome from "./McpHome.vue";
 import McpProblem from "./McpProblem.vue";
 import McpSamples from "./McpSamples.vue";
 import SiteTop from "./SiteTop.vue";
@@ -17,6 +19,7 @@ import {
   type McpRefusedCall,
   type McpSamplePreview,
   type McpSignIn,
+  HOME_CLIENTS,
   anchorOf,
   hostOf,
   localCommand,
@@ -167,7 +170,18 @@ const ask = computed(() =>
           <span aria-hidden="true">←</span>Check another server
         </button>
       </div>
-      <h1 v-else class="px">Is your MCP OK?</h1>
+      <template v-else>
+        <h1 class="px">See if your MCP server meets client standards</h1>
+        <p class="mc-lede">
+          Reads <code>tools/list</code> once and shows what 9 clients do with each tool.
+        </p>
+        <p class="mc-try">
+          Try a server
+          <button v-for="u in TRY" :key="u" type="button" class="mc-chip" @click="check(u)">
+            {{ shortUrl(u) }}
+          </button>
+        </p>
+      </template>
       <form v-if="!url || failed" class="mc-check" @submit.prevent="check()">
         <label for="mcp-url" class="sr">MCP server URL</label>
         <input
@@ -182,12 +196,14 @@ const ask = computed(() =>
         />
         <button type="submit" data-slot="button" data-variant="solid" data-size="lg">Check</button>
       </form>
-      <p v-if="!url" class="mc-try">
-        Try
-        <button v-for="u in TRY" :key="u" type="button" class="mc-chip" @click="check(u)">
-          {{ shortUrl(u) }}
-        </button>
-      </p>
+      <div v-if="!url" class="mc-under">
+        <ul data-slot="vh-avatar-group" aria-label="9 clients checked">
+          <li v-for="[id, label] in HOME_CLIENTS" :key="id" data-slot="avatar" :title="label">
+            <McpClientMark :id="id" :label="label" />
+          </li>
+        </ul>
+        <span>Free, no sign-up. We never keep URLs.</span>
+      </div>
 
       <div aria-live="polite">
         <div v-if="pending" class="mc-loading">
@@ -365,5 +381,6 @@ const ask = computed(() =>
         </div>
       </div>
     </main>
+    <McpHome v-if="!url" />
   </div>
 </template>

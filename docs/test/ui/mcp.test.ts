@@ -1,10 +1,12 @@
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
+import { MCP_CLIENT_LABELS } from "is-mcp-ok";
 import { describe, expect, it } from "vite-plus/test";
 import Mcp from "../../app/components/Mcp.vue";
 import Overlays from "../../app/components/Overlays.vue";
 import {
   type McpCheck,
+  HOME_CLIENTS,
   mcpAuthPrompt,
   mcpFailure,
   mcpFixPrompt,
@@ -222,11 +224,29 @@ async function render(props: Record<string, unknown> = {}) {
 }
 
 describe("the MCP check page on a server", () => {
-  it("renders the form and three servers to try", async () => {
+  it("renders the form, three servers to try and every client", async () => {
     const html = await render();
-    expect(html).toContain("Is your MCP OK?");
+    expect(html).toContain("See if your MCP server meets client standards");
     for (const s of ["mcp.deepwiki.com/mcp", "nuxt.com/mcp", "mcp.linear.app/mcp"])
       expect(html).toContain(s);
+    for (const [, label] of HOME_CLIENTS)
+      expect(html).toContain(`title="${label.replaceAll("'", "&#39;")}"`);
+  });
+
+  it("names the same clients as the library, which the home doesn't import", () => {
+    expect(Object.fromEntries(HOME_CLIENTS)).toEqual(MCP_CLIENT_LABELS);
+  });
+
+  it("shows the examples, the questions and the CI step under the form until a server is checked", async () => {
+    const home = await render();
+    expect(home).toContain("Why tools fail, plus Claude token cost");
+    expect(home).toContain("553 Claude tokens");
+    expect(home).toContain("Does it call my tools?");
+    expect(home).toContain("Fail CI before clients drop a tool");
+    expect(home).toContain("npx is-mcp-ok@0.1.1 https://mcp.example.com/mcp");
+    const checked = await render({ url: URL, pending: true });
+    expect(checked).not.toContain("Why tools fail");
+    expect(checked).not.toContain("Fail CI before clients drop a tool");
   });
 
   it("swaps the form for the server's URL and a way back once a server is checked", async () => {
