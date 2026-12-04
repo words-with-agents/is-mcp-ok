@@ -323,7 +323,10 @@ describe("client ID metadata documents", () => {
 });
 
 test("the docs list every client test", () => {
-  const docs = readFileSync(new URL("../content/docs/reference/mcp.md", import.meta.url), "utf8")
+  const docs = readFileSync(
+    new URL("../content/docs/reference/clients.md", import.meta.url),
+    "utf8",
+  )
     .split("## Tested in clients")[1]!
     .split("\n## ")[0]!;
   const rows = docs.split("\n").filter((line) => line.startsWith("| `"));

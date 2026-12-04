@@ -1,28 +1,47 @@
 # is-mcp-ok
 
-Checks a remote MCP server's `tools/list` (and, when asked, its read-only tool answers) against what each MCP client does with them. One library, one CLI, one website.
-
-`SPEC.md` maps the library (`src`), the CLI (`src/cli`) and the site (`docs`): which module does what and which test guards it. Update it when a change moves a responsibility.
+Checks a remote MCP server's `tools/list` (and, when asked, its read-only tool answers) against what each MCP client does with them. One library (`src`), one CLI (`src/cli`), one website (`docs`, ismcpok.dev: the check page at `/` and the docs at `/docs`). `SPEC.md` maps which module does what and which test guards it; update it when a change moves a responsibility.
 
 ## Rules
 
 - The library runs in a Cloudflare Worker and in the browser. It imports no Node builtin, no Ajv at runtime and no other workspace package. `vp lint` rejects the imports.
-- Code is never compiled at runtime: no `eval`, no `new Function`. Ajv's meta-schema validators are generated ahead of time into `src/generated/` by `test/generated.test.ts`, which fails when the files are stale; after updating ajv, run `vp test generated -u`.
-- `fetch` never follows redirects, in the library, the CLI and the site's server. Redirects are refused, not followed.
-- The library has no runtime dependencies. The CLI's own dependencies, such as readerly, are devDependencies that tsdown bundles into `dist`.
-- A report holds counts, rule ids, pointers and key names, never a tool argument, an answer's value or error text. The privacy test checks every fixture for its sentinel.
-- Only the CLI parses argv. Its `bin` is separate from the entry that runs in Workers.
+- Code is never compiled at runtime: no `eval`, no `new Function`. Ajv's meta-schema validators are generated ahead of time into `src/generated/`.
+- The library has no runtime dependencies. The CLI's own dependencies, such as readerly, are devDependencies that tsdown bundles into `dist`. Only the CLI parses argv, and its `bin` is separate from the entry that runs in Workers.
+- `fetch` never follows redirects, in the library, the CLI and the site's server.
+- A report holds counts, rule ids, pointers and key names, never a tool argument, an answer's value or error text. Tokens, URLs, hosts and tool names never reach a log or a counter; counters hold one count per UTC day and outcome.
 - The server never calls a tool and rejects a body with `calls`. Sample calls run from the visitor's tab or the CLI, with `readOnlyHint: true` tools only.
-- Tokens, URLs, hosts and tool names never reach a log or a counter. Counters hold one count per UTC day and outcome.
-- Each client rule cites its source. Observations record what a real client did with the rule's fixture.
-- There is one site and one deploy. Staging copies are not part of the setup.
-- `mcpDocsUrl(code)` links to an anchor of `docs/content/docs/reference/mcp.md`. Keep each code's and cause's heading or `{#id}` when you edit that page; `test/docs-anchors.test.ts` checks them.
-- The fixtures served by the site are public. A fixture holds invented data only.
-- If a change contradicts a statement in AGENTS.md or SPEC.md, fix that statement in the same commit. Docs describe the current state.
+- Each client rule cites its source. Observations record what a real client did with the rule's fixture. The fixtures the site serves are public and hold invented data only.
+- There is one site and one deploy; Workers Builds deploys `main`. Staging copies are not part of the setup.
 
-## Git and releases
+## Easy to break
 
-- Push to `main` directly, or open a pull request for a review. Before a push, run `pnpm build`, `pnpm check` and `pnpm test`; tests run the built package, so build first. Never force-push `main`.
-- A merge into `main` opens a `release/v*` pull request; merging it publishes to npm through trusted publishing.
+- `mcpDocsUrl(code)` links to an anchor of `docs/content/docs/reference/mcp.md`. Keep each code's heading and each cause's `{#id}` when you edit that page; `test/docs-anchors.test.ts` checks them. Guides live in `docs/content/docs/guide/` and link into that page.
+- The "Tested in clients" table in `docs/content/docs/reference/clients.md` lists `mcpObservations` in order. `docs/test/mcp.test.ts` checks it, so a new observation needs a row.
+- `test/generated.test.ts` fails when `src/generated/` is stale. After updating ajv, run `vp test generated -u`.
+- Tests run the built package, so build first. `docs/test` imports `is-mcp-ok` from `dist` too.
+- `test/privacy.test.ts` checks every session fixture for its sentinel. A new field in a report must not carry a value from an answer.
+- The CLI's `--help` and `docs/content/docs/reference/cli.md` describe the same options. Change both together.
+
+## Quick checks
+
+| Change                        | Command                                           |
+| ----------------------------- | ------------------------------------------------- |
+| One module or rule            | `pnpm build && pnpm test run test/<file>.test.ts` |
+| Reference page anchors        | `pnpm test run docs-anchors`                      |
+| The site's components         | `pnpm build && pnpm test run docs/test/ui`        |
+| Lint and format changed files | `vp check --fix <files>`                          |
+| Lint, format and types        | `pnpm check`                                      |
+| The docs site                 | `pnpm --filter is-mcp-ok-docs build`              |
+| Vite Doctor on the site       | `pnpm --filter is-mcp-ok-docs check:doctor`       |
+| Everything before a PR        | `pnpm ready`                                      |
+
+## Conventions
+
+- Comments say why, never what.
+- A `catch` that swallows an error says why in one line.
+- A fallback needs a caller that produces that input.
+- A Vite Doctor exception is a `doctor-disable-next-line <rule> -- <reason>` comment at the line, never a config change.
+- Push to `main` directly, or open a pull request for a review. Never force-push `main`. A merge into `main` opens a `release/v*` pull request; merging it publishes to npm through trusted publishing.
 - A new public package needs its npm name claimed with a trusted publisher before its first release.
 - Keep plans, notes and status reports out of the repository.
+- If a change contradicts a statement in AGENTS.md, SPEC.md or the docs, fix that statement in the same commit. Docs describe the current state.
