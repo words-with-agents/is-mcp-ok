@@ -1039,7 +1039,7 @@
     gap: 18px;
     padding-top: 24px;
   }
-  :where(.ismcpok) .mc h1 {
+  :where(.ismcpok) .mc-home h1 {
     font-size: 28px;
   }
   :where(.ismcpok) .mc-side h2 {
