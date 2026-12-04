@@ -212,15 +212,22 @@ test("says no-oauth when no resource metadata exists", async () => {
   });
 });
 
-test.each([[[]], [null], ["metadata"]])(
-  "reads metadata that isn't a JSON object as no metadata (%j)",
-  async (body) => {
+test.each([{ body: null }, { body: "metadata" }])(
+  "reads resource metadata that isn't a JSON object or array as no metadata ($body)",
+  async ({ body }) => {
     const { fetch } = fakeFetch({ [PRM_PATH]: body, [PRM_ROOT]: body });
     expect(await refusal(discoverMcpAuthorization(MCP, { fetch }))).toMatchObject({
       code: "no-oauth",
     });
   },
 );
+
+test("refuses resource metadata that is a JSON array", async () => {
+  const { fetch } = fakeFetch({ [PRM_PATH]: [], [PRM_ROOT]: [] });
+  expect(await refusal(discoverMcpAuthorization(MCP, { fetch }))).toMatchObject({
+    code: "invalid-metadata",
+  });
+});
 
 test("stops at authorization server metadata that is a JSON array", async () => {
   const { fetch } = world({

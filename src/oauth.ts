@@ -220,7 +220,7 @@ export async function discoverMcpAuthorization(
         ]),
       ];
 
-  const found = await firstJson(resourceMetadataUrls, options, isRecord);
+  const found = await firstJson(resourceMetadataUrls, options);
   if (!found)
     throw new McpAuthError(
       "The server publishes no OAuth protected resource metadata.",
@@ -242,7 +242,7 @@ export async function discoverMcpAuthorization(
   const issuerUrl = secureUrl(issuer, local);
   if (!issuerUrl)
     throw new McpAuthError(`The authorization server ${issuer} isn't https.`, "invalid-metadata");
-  const server = await firstJson(authorizationServerMetadataUrls(issuerUrl), options, isObject);
+  const server = await firstJson(authorizationServerMetadataUrls(issuerUrl), options);
   if (!server)
     throw new McpAuthError(
       `The authorization server ${issuer} publishes no OAuth or OpenID metadata.`,
@@ -448,9 +448,10 @@ async function post(
 }
 
 function isProtectedResourceMetadata(
-  json: Record<string, unknown>,
+  json: unknown,
 ): json is McpProtectedResourceMetadata & { authorization_servers: [string, ...string[]] } {
   return (
+    isRecord(json) &&
     typeof json.resource === "string" &&
     Array.isArray(json.authorization_servers) &&
     typeof json.authorization_servers[0] === "string"
@@ -458,14 +459,13 @@ function isProtectedResourceMetadata(
 }
 
 /**
- * The first URL that answers 2xx JSON that `accept` takes. A request the network or CORS blocks
- * moves on to the next.
+ * The first URL that answers 2xx with a JSON object or array; the caller checks its shape. A request
+ * the network or CORS blocks moves on to the next.
  */
-async function firstJson<T>(
+async function firstJson(
   urls: string[],
   options: RequestOptions,
-  accept: (json: unknown) => json is T,
-): Promise<{ url: string; json: T } | undefined> {
+): Promise<{ url: string; json: object } | undefined> {
   let blocked = false;
   for (const url of urls) {
     let sent: Awaited<ReturnType<typeof sendRequest>>;
@@ -483,7 +483,7 @@ async function firstJson<T>(
       continue;
     }
     const json = await readJson(url, response, signal, options);
-    if (accept(json)) return { url, json };
+    if (json !== null && typeof json === "object") return { url, json };
   }
   if (blocked)
     throw new McpAuthError(
@@ -545,11 +545,6 @@ async function readJson(
     reader.releaseLock();
   }
   return parseJson(text + decoder.decode());
-}
-
-/** Any JSON object or array: authorization server discovery leaves the shape checks to its caller. */
-function isObject(json: unknown): json is object {
-  return json !== null && typeof json === "object";
 }
 
 /** Settles with `promise`, or rejects with the signal's reason once it aborts, whether or not `fetch` honours it. */
