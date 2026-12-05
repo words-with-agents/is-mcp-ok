@@ -96,6 +96,9 @@ const check: McpCheck = {
     ],
   },
   ci: `npx is-mcp-ok ${URL}`,
+  budget: { ratio: 0, instructions: 0, tools: [], total: 0, outputSchemas: 0 },
+  advice: [],
+  answers: [],
 };
 
 describe("the MCP check's reading of an answer", () => {
