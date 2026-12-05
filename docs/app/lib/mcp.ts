@@ -108,11 +108,11 @@ export interface McpCheck {
   ci?: string;
   /** True when the visitor's browser read the tools itself, with their own sign-in, so nothing went through ismcpok.dev. */
   signedIn?: boolean;
-  budget?: McpCheckBudget;
+  budget: McpCheckBudget;
   /** The `list/*` rules' advice. */
-  advice?: McpCheckAdvice[];
+  advice: McpCheckAdvice[];
   /** One per recorded or sampled call, in call order. */
-  answers?: McpCheckAnswer[];
+  answers: McpCheckAnswer[];
 }
 
 /**

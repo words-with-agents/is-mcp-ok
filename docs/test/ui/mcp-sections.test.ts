@@ -141,13 +141,6 @@ describe("the MCP check page's own advice", () => {
       section(await render({ result, sampling: true, canSample: true }), "Sample calls"),
     ).toContain("Working…");
   });
-
-  it("keeps an old answer without the new sections as it was", async () => {
-    const { budget: _b, advice: _a, answers: _x, ...old } = report("orders");
-    const html = await render({ result: old });
-    for (const h of ["Advice on the tools list", "Tokens before any call", "What the answers cost"])
-      expect(html).not.toContain(h);
-  });
 });
 
 describe("the MCP check's reading of its own advice", () => {
