@@ -1,0 +1,37 @@
+name: PR title
+
+# GitHub can use the pull request title as the squash commit subject.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  conventional-title:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check for a conventional title or a matching release
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          LC_ALL: C
+        run: |
+          number='(0|[1-9][0-9]*)'
+          prerelease="($number|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+          metadata='[0-9A-Za-z-]+'
+          version="^v$number\.$number\.$number(-$prerelease(\.$prerelease)*)?(\+$metadata(\.$metadata)*)?$"
+          if [[ "$BASE_REF" == main && "$HEAD_REPOSITORY" == "$REPOSITORY" &&
+                "$HEAD_REF" == "release/$TITLE" && "$TITLE" =~ $version ]]; then
+            exit 0
+          fi
+
+          pattern='^(feat|fix|perf|refactor|docs|test|build|ci|chore)(\([^)]+\))?!?: [a-z]'
+          if ! [[ "$TITLE" =~ $pattern ]]; then
+            echo "::error title=PR title::Use 'type(scope)!: summary' with type feat, fix, perf, refactor, docs, test, build, ci or chore, scope and ! optional, and a lowercase first letter after the colon. Got: $TITLE"
+            exit 1
+          fi
