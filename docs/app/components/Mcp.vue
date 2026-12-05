@@ -95,7 +95,7 @@ const problems = computed(() => (r.value ? mcpProblems(r.value) : []));
 const real = computed(() => problems.value.filter((p) => p.severity !== "info"));
 const notes = computed(() => problems.value.filter((p) => p.severity === "info"));
 const verdict = computed(() => (r.value ? mcpVerdict(r.value) : undefined));
-const sampled = computed(() => r.value?.answers?.map((a) => a.tool) ?? []);
+const sampled = computed(() => r.value?.answers.map((a) => a.tool) ?? []);
 const prompt = computed(() =>
   r.value && props.url ? mcpFixPrompt(r.value, props.url, problems.value) : "",
 );
@@ -303,12 +303,12 @@ const ask = computed(() =>
                   />
                 </ol>
               </template>
-              <section v-if="r.advice?.length" class="mc-sec" aria-labelledby="mc-advice">
+              <section v-if="r.advice.length" class="mc-sec" aria-labelledby="mc-advice">
                 <h3 id="mc-advice" class="mc-sh">Advice on the tools list</h3>
                 <McpAdvice :advice="r.advice" />
               </section>
-              <McpBudget v-if="r.budget?.tools.length" :budget="r.budget" />
-              <McpAnswers v-if="r.answers?.length" :answers="r.answers" :labels="labels" />
+              <McpBudget v-if="r.budget.tools.length" :budget="r.budget" />
+              <McpAnswers v-if="r.answers.length" :answers="r.answers" :labels="labels" />
               <McpSamples
                 v-if="canSample || refused"
                 :sampled="sampled"

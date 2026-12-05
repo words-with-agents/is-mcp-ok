@@ -190,8 +190,8 @@ describe("sample calls from the tab", () => {
     const outcome = await sampleMcp(FIXTURE, preview.calls, { fetch: net.fetch });
     if (outcome.state !== "done") throw new Error(`expected done, got ${outcome.state}`);
     expect(net.called).toEqual(["search_orders"]);
-    expect(outcome.report.answers?.map((a) => a.tool)).toEqual(["search_orders"]);
-    expect(outcome.report.answers?.[0]?.causes.length).toBeGreaterThan(0);
+    expect(outcome.report.answers.map((a) => a.tool)).toEqual(["search_orders"]);
+    expect(outcome.report.answers[0]?.causes.length).toBeGreaterThan(0);
     expect(preview.refused).toEqual([{ name: "cancel_order", reason: "not-read-only" }]);
   });
 
@@ -275,7 +275,7 @@ describe("sample calls from the tab", () => {
       { name: "find_sku", reason: "no-arguments" },
     ]);
     expect(bodies.filter((body) => body.includes('"tools/call"'))).toHaveLength(1);
-    expect(outcome.report.answers?.map((a) => a.tool)).toEqual(["search_orders"]);
+    expect(outcome.report.answers.map((a) => a.tool)).toEqual(["search_orders"]);
   });
 
   test("never call a name also listed without readOnlyHint, and call each name once", async () => {
