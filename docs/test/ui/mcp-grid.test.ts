@@ -58,6 +58,9 @@ const check: McpCheck = {
       },
     ],
   },
+  budget: { ratio: 0, instructions: 0, tools: [], total: 0, outputSchemas: 0 },
+  advice: [],
+  answers: [],
 };
 
 const cleanups: (() => void)[] = [];

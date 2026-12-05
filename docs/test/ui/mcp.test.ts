@@ -361,6 +361,9 @@ describe("the MCP check page on a server", () => {
       diagnostics: [],
       matrix: { server: {}, tools: [] },
       copilotStudioStandardBreaks: true,
+      budget: check.budget,
+      advice: [],
+      answers: [],
     };
     const html = await render({ result });
     expect(html).not.toContain("Run in CI");
