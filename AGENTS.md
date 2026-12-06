@@ -4,6 +4,7 @@ Checks a remote MCP server's `tools/list` (and, when asked, its read-only tool a
 
 ## Rules
 
+- **No backwards compatibility.** When a format, flag, name or behaviour changes, delete the old one in the same change: no alias, fallback, migration, redirect or deprecation period, and no comment, test or doc about what it used to be. Code that reads the user's installed framework version or another tool's current format is not compatibility code.
 - The library runs in a Cloudflare Worker and in the browser. It imports no Node builtin, no Ajv at runtime and no other workspace package. `vp lint` rejects the imports.
 - Code is never compiled at runtime: no `eval`, no `new Function`. Ajv's meta-schema validators are generated ahead of time into `src/generated/`.
 - The library has no runtime dependencies. The CLI's own dependencies, such as readerly, are devDependencies that `vp pack` bundles into `dist`. Only the CLI parses argv, and its `bin` is separate from the entry that runs in Workers.
