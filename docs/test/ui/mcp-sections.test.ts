@@ -43,6 +43,14 @@ function section(html: string, heading: string) {
 }
 
 describe("the MCP check page's own advice", () => {
+  it("offers diagnostic copy controls only for shareable session reports", async () => {
+    const result = report("orders");
+    expect(await render({ result, session: true, sessionLink: "/session#s=sample" })).toContain(
+      'aria-label="Copy a link to',
+    );
+    expect(await render({ result, session: true })).not.toContain('aria-label="Copy a link to');
+  });
+
   it("shows the tools list's advice, its tokens, and each answer under the problems", async () => {
     const html = await render({ result: report("orders") });
     const order = ["Advice on the tools list", "Tokens before any call", "What the answers cost"];

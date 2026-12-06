@@ -20,12 +20,14 @@ useSeoMeta({
 
 const reading = ref(false);
 const report = ref<McpCheck>();
+const sessionLink = ref<string>();
 const name = ref("");
 const errors = ref<string[]>();
 const over = ref(false);
 
-function show(outcome: McpSessionOutcome) {
+function show(outcome: McpSessionOutcome, link?: string) {
   reading.value = false;
+  sessionLink.value = outcome.state === "done" ? link : undefined;
   if (outcome.state === "invalid") {
     errors.value = outcome.errors;
     return;
@@ -35,15 +37,18 @@ function show(outcome: McpSessionOutcome) {
 }
 
 async function fromHash() {
+  sessionLink.value = undefined;
   report.value = errors.value = undefined;
   if (!location.hash.includes("s=")) return;
+  const link = location.href;
   reading.value = true;
   const { openSessionLink } = await import("~/utils/mcpSession");
-  show(await openSessionLink(location.hash));
+  show(await openSessionLink(link), link);
 }
 
 async function fromFile(file: File | undefined) {
   if (!file) return;
+  sessionLink.value = undefined;
   report.value = errors.value = undefined;
   reading.value = true;
   const { openSessionFile } = await import("~/utils/mcpSession");
@@ -68,7 +73,14 @@ const prompt = mcpSessionPrompt();
 </script>
 
 <template>
-  <Mcp v-if="report" :url="name" :result="report" session @restart="restart" />
+  <Mcp
+    v-if="report"
+    :url="name"
+    :result="report"
+    session
+    :session-link="sessionLink"
+    @restart="restart"
+  />
   <div v-else class="land">
     <SiteTop />
     <main>

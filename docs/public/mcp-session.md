@@ -53,9 +53,11 @@ Run:
 npx is-mcp-ok mcp-session.json --web
 ```
 
-Exit code 2 lists every problem in the file, each with its JSON path. Fix them and run it again. On exit 0 it prints one link and nothing else on stdout. If `--web` is an unknown option, an older is-mcp-ok is installed: run `npx is-mcp-ok@latest` instead.
+Exit code 2 lists every problem in the file, each with its JSON path. Fix them and run it again. If the session fits a link, stdout contains only that link. If `--web` is unknown, try `npx is-mcp-ok@latest mcp-session.json --web`. If the latest release still lacks `--web`, offer the local file drop below or run `npx is-mcp-ok mcp-session.json --json`.
 
-Without Node, the same check runs on ismcpok.dev. It parses the session, answers, and discards it: nothing is stored or logged.
+Without Node, offer the local file drop first: the user opens https://ismcpok.dev/session and drops `mcp-session.json` onto the page. The tab checks the file and builds the report without uploading it.
+
+Hosted validation is optional. Before sending the file or an encoded link to the Worker, explain that it carries the real arguments and answers and get the user's explicit permission to send it to ismcpok.dev. If they do not approve, keep the session local. The Worker parses and discards the session without storing or logging it.
 
 ```sh
 curl -sS https://ismcpok.dev/api/mcp/session -H 'content-type: application/json' --data-binary @mcp-session.json
@@ -67,7 +69,7 @@ It answers `{ "ok": true, "tools", "calls" }`, or HTTP 422 with `{ "ok": false, 
 
 Offer the user both ways to see it:
 
-- **In the browser.** Give them the link from step 5. The session rides in the link's fragment, the part after `#`, which a browser never sends to a server: ismcpok.dev serves a plain page and their tab builds the report. Tell them the link carries the server's real answers, so they share it only with people who may see them. When the session is too long for a link, `--web` says so instead: they open https://ismcpok.dev/session and drop `mcp-session.json` onto the page, which reads it in the tab.
+- **In the browser.** Give them the link from step 5 if one was printed. The session rides in the link's fragment, the part after `#`, which a browser never sends to a server: ismcpok.dev serves a plain page and their tab builds the report. Tell them the link carries the server's real answers, so they share it only with people who may see them. If a link is unavailable, offer the local file drop for files up to 16 MiB. For larger files, use the local CLI report instead.
 - **Here.** Run `npx is-mcp-ok mcp-session.json --json`, keep stdout, and present the report in plain words:
   - `budget`: the tokens the tools list costs before any call (`total`, `instructions`), and the three tools in `budget.tools` with the highest `total`.
   - `diagnostics` with severity `error` or `warn`: what each client does wrong, and its `fix`.

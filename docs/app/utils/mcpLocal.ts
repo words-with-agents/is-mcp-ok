@@ -132,7 +132,7 @@ function groupCandidate(
   remaining: number,
 ): { call: McpSamplePreview; bytes: number } | "no-arguments" | "arguments-too-large" {
   try {
-    const budget = { left: MAX_LENGTH, bytes: MAX_CANDIDATE_BYTES };
+    const budget: SampleBudget = { left: MAX_LENGTH, bytes: MAX_CANDIDATE_BYTES };
     charge(budget, '{"name":,"arguments":},'.length);
     chargeScalar(budget, name);
     const start = budget.bytes;
@@ -150,7 +150,9 @@ function groupCandidate(
       bytes = MAX_CANDIDATE_BYTES - budget.bytes;
     }
     if (bytes > remaining) return "arguments-too-large";
-    return args ? { call: { name, arguments: args }, bytes } : "no-arguments";
+    return args
+      ? { call: { name, arguments: args, ...(budget.review ? { review: true } : {}) }, bytes }
+      : "no-arguments";
   } catch (error) {
     if (error instanceof SampleTooLarge) return "arguments-too-large";
     throw error;
@@ -220,7 +222,7 @@ function makeArguments(tool: McpTool, budget: SampleBudget): Record<string, unkn
 /** What the sample functions return when no value fits. */
 const MISSING = Symbol("missing");
 
-type SampleBudget = { left: number; bytes: number };
+type SampleBudget = { left: number; bytes: number; review?: boolean };
 class SampleTooLarge extends Error {}
 
 function charge(budget: SampleBudget, bytes: number) {
@@ -301,10 +303,12 @@ function generateValue(
   // The schema's own realistic value: its first example, then its default.
   if (Array.isArray(node.examples) && node.examples.length) {
     chargeLiteral(budget, node.examples[0], depth);
+    budget.review = true;
     return node.examples[0];
   }
   if ("default" in node) {
     chargeLiteral(budget, node.default, depth);
+    budget.review = true;
     return node.default;
   }
   if (Array.isArray(node.enum) && only(node, root, "enum") && node.enum.length) {

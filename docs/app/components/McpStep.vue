@@ -30,6 +30,7 @@ interface Draft {
   text: string;
   on: boolean;
   complete: boolean;
+  review?: boolean;
 }
 const drafts = ref<Draft[]>([]);
 watch(
@@ -38,8 +39,9 @@ watch(
     drafts.value = (preview ?? []).map((call) => ({
       name: call.name,
       text: JSON.stringify(call.arguments, null, 2),
-      on: call.complete !== false && !props.signedIn,
+      on: call.complete !== false && !call.review && !props.signedIn,
       complete: call.complete !== false,
+      review: call.review,
     }));
   },
   { immediate: true },
@@ -98,6 +100,7 @@ const notReadOnly = computed(() => (props.refused ?? []).map((r) => r.name));
             <input v-model="draft.on" type="checkbox" />
             <span class="mc-tn">{{ draft.name }}</span>
             <span v-if="!draft.complete" class="chip">fill in the nulls</span>
+            <span v-else-if="draft.review" class="chip">check the suggested arguments</span>
           </label>
           <textarea
             v-model="draft.text"

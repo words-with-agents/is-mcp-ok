@@ -643,6 +643,12 @@ async function printLink(values: Values, positionals: string[]): Promise<number>
     );
     return 0;
   }
+  if ("tooLargeBytes" in made) {
+    process.stdout.write(
+      "The session is too large for a browser link or file drop. Run the same command with --json instead.\n",
+    );
+    return 0;
+  }
   const instead = url
     ? `Run the same command with --json instead.`
     : `Open ${MCP_SESSION_PAGE} and drop ${target} onto the page, or run is-mcp-ok ${target} --json.`;

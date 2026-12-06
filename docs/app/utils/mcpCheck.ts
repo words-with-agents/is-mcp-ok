@@ -304,9 +304,8 @@ async function openStep(deps: McpCheckDeps, state: CheckState, id: number) {
   const server = state.url.value;
   if (!check || !state.canSample.value) return;
   state.step.value = "reading";
-  // A restart or a skip during either await leaves this read behind; a function keeps TypeScript from narrowing the ref.
-  const stale = () => id !== state.run || state.step.value !== "reading";
   const controller = new AbortController();
+  const stale = () => id !== state.run || state.sampleController !== controller;
   state.sampleController = controller;
   const module = await deps.local().catch(() => undefined);
   const headers = await headersFor(deps, check, server);
@@ -407,14 +406,18 @@ export function useMcpCheck(deps: McpCheckDeps, initialUrl: string) {
       reset(state);
     },
     sample: (picked: McpSampleCall[]) => sample(deps, state, picked),
-    /** Leaves the step for the report without calling anything; `reopenStep` brings the same drafts back. */
+    /** Leaves the step for the report without calling anything. */
     skipStep: () => {
+      if (!state.step.value) return;
       state.sampleController?.abort();
       state.sampleController = undefined;
       state.step.value = undefined;
     },
     reopenStep: () => {
-      if (state.samplePreview.value?.length && !state.sampling.value) state.step.value = "open";
+      if (state.step.value || state.sampling.value || !state.canSample.value) return;
+      if (state.samplePreview.value?.length) state.step.value = "open";
+      else if (!state.samplePreview.value && !state.sampleFailed.value)
+        void openStep(deps, state, state.run);
     },
     startSignIn: () => startSignIn(deps, state),
     returned: (params: URLSearchParams) => returned(deps, state, params),

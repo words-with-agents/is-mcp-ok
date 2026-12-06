@@ -46,4 +46,13 @@ describe("the agent's session guide, docs/public/mcp-session.md", () => {
       expect(guide).toContain(`\`${field}\``);
     expect(guide).toContain(`{ ${CALL.map((field) => `"${field}"`).join(", ")} }`);
   });
+
+  it("offers a local drop before hosted validation and requires explicit permission to upload", () => {
+    expect(guide).toMatch(
+      /Without Node, offer the local file drop first[\s\S]*explicit permission[\s\S]*curl /u,
+    );
+    expect(read("../docs/app/lib/mcp.ts")).toContain(
+      "Don't upload the session or link without my explicit approval.",
+    );
+  });
 });

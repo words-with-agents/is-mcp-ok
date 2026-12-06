@@ -85,4 +85,11 @@ describe("a session link", () => {
     const read = await readMcpSessionLink(`#s=${code(" ".repeat(17 * 1024 * 1024))}`);
     expect(read).toEqual({ ok: false, errors: ["The session inflates past 16 MiB."] });
   });
+
+  it("does not encode a compressible session that would inflate past 16 MiB", async () => {
+    const session = { tools: [{ name: "search", description: "é".repeat(9 * 1024 * 1024) }] };
+    expect(await mcpSessionLink(session)).toEqual({
+      tooLargeBytes: Buffer.byteLength(JSON.stringify(session)),
+    });
+  });
 });

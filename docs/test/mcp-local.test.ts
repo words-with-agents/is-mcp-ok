@@ -104,6 +104,15 @@ describe("sample calls from the tab", () => {
     expect(net.called).toEqual([{ name: "search_orders", arguments: { query: "" } }]);
   });
 
+  test("marks a schema example that can violate an assertion for review", async () => {
+    const net = listed([tool(withRequired({ type: "integer", minimum: 1, examples: [0, 10] }))]);
+    const preview = await previewMcp(FIXTURE, net);
+    expect(preview).toMatchObject({
+      state: "ready",
+      calls: [{ name: "search_orders", arguments: { query: 0 }, review: true }],
+    });
+  });
+
   test("dispatches the arguments as the visitor edited them", async () => {
     const net = listed([tool(withRequired({ type: "string" }))]);
     const edited = [{ name: "search_orders", arguments: { query: "blue mug", limit: 5 } }];
@@ -404,6 +413,36 @@ describe("sample calls from the tab", () => {
     expect(check.step.value).toBeUndefined();
     expect(check.result.value?.ci).toBe("npx is-mcp-ok x");
     expect(check.refused.value).toEqual([{ name: "cancel_order", reason: "not-read-only" }]);
+  });
+
+  test("reopens a skipped pending preview without rescanning or calling tools", async () => {
+    const net = fixtureFetch();
+    const local = () => import("../app/utils/mcpLocal.ts");
+    const first = Promise.withResolvers<Awaited<ReturnType<typeof local>>>();
+    const scan = vi.fn(async () => ({ ...mcpReport(session()), ci: "npx is-mcp-ok x" }));
+    vi.stubGlobal("fetch", net.fetch);
+    const check = useMcpCheck(
+      {
+        scan: scan as McpCheckDeps["scan"],
+        load: vi.fn(),
+        local: vi.fn(local).mockReturnValueOnce(first.promise),
+        env: () => ({ origin: "https://ismcpok.dev", storage: sessionStorage }),
+        replaceQuery: () => {},
+        assign: () => {},
+      },
+      "",
+    );
+    await check.scan(FIXTURE);
+    expect(check.step.value).toBe("reading");
+    check.skipStep();
+    expect(check.step.value).toBeUndefined();
+    expect(check.result.value?.ci).toBe("npx is-mcp-ok x");
+    check.reopenStep();
+    expect(check.step.value).toBe("reading");
+    first.resolve(await local());
+    await vi.waitFor(() => expect(check.step.value).toBe("open"));
+    expect(scan).toHaveBeenCalledOnce();
+    expect(net.called).toEqual([]);
   });
 
   test("goes straight to the report, with the reason, when the tab can't read the tools", async () => {

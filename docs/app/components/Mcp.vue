@@ -71,6 +71,7 @@ const props = defineProps<{
   sampling?: boolean;
   step?: "reading" | "open";
   samplePreview?: McpSamplePreview[];
+  sessionLink?: string;
   previewRefused?: McpRefusedCall[];
   sampleFailed?: { reason: string; status?: number };
   session?: boolean;
@@ -149,10 +150,11 @@ onMounted(() => {
 });
 /** Puts an anchor in the address bar and copies the whole link, the server's URL with it. */
 function link(anchor: string) {
+  if (props.session && !props.sessionLink) return;
   // A session's fragment is the session itself, so its link goes out whole, without the anchor.
   if (!props.session) history.replaceState(history.state, "", mcpHash(anchor));
   target.value = mcpTarget(problems.value, anchor);
-  copy(location.href, "Link copied", `link:${anchor}`);
+  copy(props.sessionLink ?? location.href, "Link copied", `link:${anchor}`);
 }
 /** Shows the problem an anchor names, as a shared link would, without copying anything. */
 function go(anchor: string) {
@@ -320,6 +322,7 @@ const ask = computed(() =>
                   :labels="labels"
                   :tools="r.toolCount"
                   :target="target?.problem === p ? target : undefined"
+                  :no-copy="session && !sessionLink"
                   @link="link"
                 />
               </ol>
@@ -335,6 +338,7 @@ const ask = computed(() =>
                     :labels="labels"
                     :tools="r.toolCount"
                     :target="target?.problem === p ? target : undefined"
+                    :no-copy="session && !sessionLink"
                     @link="link"
                   />
                 </ol>
@@ -350,7 +354,7 @@ const ask = computed(() =>
                 :url="url ?? ''"
                 :sampled="sampled"
                 :refused="refused"
-                :can-reopen="canSample && !!samplePreview?.length"
+                :can-reopen="canSample && (samplePreview ? !!samplePreview.length : !sampleFailed)"
                 :sampling="sampling"
                 :failed="sampleFailed"
                 :no-read-only="!!samplePreview && !samplePreview.length"

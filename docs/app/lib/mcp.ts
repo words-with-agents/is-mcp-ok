@@ -145,6 +145,7 @@ export interface McpSamplePreview {
   arguments: Record<string, unknown>;
   /** False when a required value couldn't be made up and is left `null` for the visitor to fill in. */
   complete?: boolean;
+  review?: boolean;
 }
 
 /**
@@ -436,7 +437,7 @@ export const MCP_SESSION_GUIDE = "https://ismcpok.dev/mcp-session.md";
 */
 export function mcpSessionPrompt(url?: string): string {
   const server = url ? `the MCP server at ${url}` : "an MCP server you're connected to";
-  return `Read ${MCP_SESSION_GUIDE} and follow it to measure what the answers of ${server} cost in tokens.`;
+  return `Follow ${MCP_SESSION_GUIDE} to measure answer tokens for ${server}. Don't upload the session or link without my explicit approval.`;
 }
 
 /**

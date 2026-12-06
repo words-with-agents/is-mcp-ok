@@ -46,6 +46,15 @@ describe("the step before the report", () => {
     ]);
   });
 
+  it("leaves schema annotation suggestions unchecked", () => {
+    const root = mount(McpStep, {
+      url: "https://mcp.example.com/mcp",
+      preview: [{ name: "search", arguments: { count: 0 }, complete: true, review: true }],
+    });
+    expect(root.querySelector<HTMLInputElement>("input[type=checkbox]")?.checked).toBe(false);
+    expect(root.textContent).toContain("check the suggested arguments");
+  });
+
   it("holds the calls while a picked draft isn't a JSON object", async () => {
     const call = vi.fn();
     const root = mount(McpStep, { url: "https://mcp.example.com/mcp", preview, onCall: call });

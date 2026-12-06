@@ -89,7 +89,7 @@ npx is-mcp-ok mcp-session.json --web
 npx is-mcp-ok https://mcp.example.com/mcp --call samples.json --web
 ```
 
-It prints `https://ismcpok.dev/session#s=…`, with the session compressed into the part after `#`. A browser never sends that part to a server, so ismcpok.dev serves a plain page and your tab builds the report. The link holds the server's real answers: share it only with people who may see them. A session over 32 KiB compressed is too long for a link; open [ismcpok.dev/session](https://ismcpok.dev/session) and drop `mcp-session.json` onto the page, which reads it in the tab.
+It prints `https://ismcpok.dev/session#s=…`, with the session compressed into the part after `#`. A browser never sends that part to a server, so ismcpok.dev serves a plain page and your tab builds the report. The link holds the server's real answers: share it only with people who may see them. If the link is too long, open [ismcpok.dev/session](https://ismcpok.dev/session) and drop `mcp-session.json` onto the page, which reads it in the tab. For files over 16 MiB, use `is-mcp-ok mcp-session.json --json` instead.
 
 ### Validate a session
 

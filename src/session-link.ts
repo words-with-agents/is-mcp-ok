@@ -22,15 +22,14 @@ const MAX_INFLATED_BYTES = 16 * 1024 * 1024;
 
 const PARAM = "s";
 
-/** A link that opens `session` on `page`, or its length when that passes `max`. */
+/** A link that opens `session` on `page`, or the size that prevents the session from fitting. */
 export async function mcpSessionLink(
   session: McpSession,
   { page = MCP_SESSION_PAGE, max = MCP_SESSION_LINK_MAX } = {},
-): Promise<{ link: string } | { tooLong: number }> {
-  const bytes = await pipe(
-    new TextEncoder().encode(JSON.stringify(session)),
-    new CompressionStream("deflate-raw"),
-  );
+): Promise<{ link: string } | { tooLong: number } | { tooLargeBytes: number }> {
+  const json = new TextEncoder().encode(JSON.stringify(session));
+  if (json.byteLength > MAX_INFLATED_BYTES) return { tooLargeBytes: json.byteLength };
+  const bytes = await pipe(json, new CompressionStream("deflate-raw"));
   const link = `${page}#${PARAM}=${base64url(bytes)}`;
   return link.length > max ? { tooLong: link.length } : { link };
 }
