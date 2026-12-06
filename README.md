@@ -37,7 +37,7 @@ warn  MCP0001  test/fixtures/deepwiki.json  ask_wiki_question: no annotations.ti
 
 It exits `1` on a list error or an answer's client warning, so it can fail CI; `--max-warnings 0` fails on list warnings too. Headers and tokens are never printed, and the output names only the server's origin.
 
-To check what a server's answers cost, have your coding agent record a session with the prompt in [docs/mcp-session-prompt.md](https://github.com/words-with-agents/is-mcp-ok/blob/main/docs/mcp-session-prompt.md).
+To check what a server's answers cost, have your coding agent record a session by pasting this into it: `Read https://ismcpok.dev/mcp-session.md and follow it to measure what the answers of the MCP server at <url> cost in tokens.` The page tells it to call only read-only tools, record the session, and give you a link to the report on ismcpok.dev or the report itself.
 
 ## In your tests
 

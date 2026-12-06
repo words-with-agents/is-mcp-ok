@@ -3,6 +3,7 @@ import type {
   McpCheck,
   McpCheckError,
   McpRefusedCall,
+  McpSampleCall,
   McpSamplePreview,
   McpSignIn,
 } from "../lib/mcp";
@@ -58,6 +59,8 @@ interface CheckState {
   signIn: Ref<McpSignIn | undefined>;
   refused: Ref<McpRefusedCall[] | undefined>;
   sampling: Ref<boolean>;
+  /** The step between the tools list and the report: the tab reading the tools, or the visitor picking calls. */
+  step: Ref<"reading" | "open" | undefined>;
   samplePreview: Ref<McpSamplePreview[] | undefined>;
   previewRefused: Ref<McpRefusedCall[] | undefined>;
   sampleFailed: Ref<{ reason: string; status?: number } | undefined>;
@@ -83,6 +86,7 @@ function createState(initialUrl: string): CheckState {
     signIn: ref(),
     refused: ref(),
     sampling: ref(false),
+    step: ref(),
     samplePreview: ref(),
     previewRefused: ref(),
     sampleFailed: ref(),
@@ -112,7 +116,8 @@ function envOf(deps: McpCheckDeps) {
 
 const loadModule = (deps: McpCheckDeps) => deps.load().catch(() => undefined);
 
-function cancelSample(state: CheckState) {
+function clearSample(state: CheckState) {
+  state.step.value = undefined;
   state.samplePreview.value = undefined;
   state.previewRefused.value = undefined;
 }
@@ -120,7 +125,7 @@ function cancelSample(state: CheckState) {
 /** Clears the report and everything that came with it, for a new check. */
 function reset(state: CheckState) {
   state.sampleController?.abort();
-  cancelSample(state);
+  clearSample(state);
   state.result.value = state.error.value = state.signIn.value = state.discovery = undefined;
   state.refused.value = state.sampleFailed.value = undefined;
   state.sampleable.value = state.sampling.value = false;
@@ -147,8 +152,9 @@ async function scan(deps: McpCheckDeps, state: CheckState, next: string) {
   try {
     const r = await deps.scan(next);
     if (id !== state.run) return;
-    // Sampling calls a third party's tools from this tab, so it waits for the visitor to sign in.
     state.result.value = r;
+    state.sampleable.value = true;
+    void openStep(deps, state, id);
   } catch (e) {
     if (id !== state.run) return;
     // `$fetch` rejects with a FetchError, which carries the response's status and body.
@@ -246,6 +252,7 @@ async function finish(
     state.result.value = outcome.report;
     state.sampleable.value = true;
     module?.countSignIn("oauth-done");
+    void openStep(deps, state, id);
     return;
   }
   if (outcome.state === "manual-token" && stored.tokenCommand) {
@@ -281,35 +288,75 @@ async function finish(
   await probe(deps, state, id, stored.url);
 }
 
-/** Read a preview without calling tools, or use it once to dispatch only selected calls. */
-async function sample(deps: McpCheckDeps, state: CheckState, selected?: string[]) {
+/** The sign-in's header when the report came from one; `undefined` from a module that won't load. */
+async function headersFor(deps: McpCheckDeps, check: McpCheck, server: string) {
+  if (!check.signedIn) return {};
+  return (await loadModule(deps))?.signedInHeaders(server);
+}
+
+/**
+  The step after a report lands: this tab reads the tools list itself and drafts a call per read-only tool, calling
+  nothing. With calls to offer, the step opens before the report. A tab that can't reach the server, or a server with
+  no read-only tool, goes straight to the report, which says why and offers the agent path.
+*/
+async function openStep(deps: McpCheckDeps, state: CheckState, id: number) {
+  const check = state.result.value;
+  const server = state.url.value;
+  if (!check || !state.canSample.value) return;
+  state.step.value = "reading";
+  // A restart or a skip during either await leaves this read behind; a function keeps TypeScript from narrowing the ref.
+  const stale = () => id !== state.run || state.step.value !== "reading";
+  const controller = new AbortController();
+  state.sampleController = controller;
+  const module = await deps.local().catch(() => undefined);
+  const headers = await headersFor(deps, check, server);
+  if (stale()) return;
+  const outcome =
+    module && headers
+      ? await module
+          .previewMcp(server, { headers, signal: controller.signal })
+          .catch(() => undefined)
+      : undefined;
+  if (stale()) return;
+  state.sampleController = undefined;
+  if (!outcome || outcome.state === "failed") {
+    state.step.value = undefined;
+    state.sampleFailed.value = outcome
+      ? { reason: outcome.reason, ...(outcome.status ? { status: outcome.status } : {}) }
+      : { reason: "unknown" };
+    return;
+  }
+  state.samplePreview.value = outcome.calls;
+  state.previewRefused.value = outcome.refused;
+  state.step.value = outcome.calls.length ? "open" : undefined;
+}
+
+/** Calls the tools the visitor picked, with their edited arguments, from this tab, then reports with the answers. */
+async function sample(deps: McpCheckDeps, state: CheckState, picked: McpSampleCall[]) {
   const before = state.result.value;
-  if (!before || !state.canSample.value || state.sampling.value) return;
-  if (selected && !state.samplePreview.value) return;
-  const approved = state.samplePreview.value?.filter((call) => selected?.includes(call.name));
-  if (selected && !approved?.length) return;
-  const declined: McpRefusedCall[] = (state.samplePreview.value ?? [])
-    .filter((call) => selected && !selected.includes(call.name))
+  const offered = state.samplePreview.value;
+  if (!before || !offered || !state.canSample.value || state.sampling.value || !picked.length)
+    return;
+  const names = new Set(picked.map((call) => call.name));
+  const declined: McpRefusedCall[] = offered
+    .filter((call) => !names.has(call.name))
     .map(({ name }) => ({ name, reason: "not-selected" }));
   const skipped = state.previewRefused.value ?? [];
-  cancelSample(state);
   const id = state.run;
   const server = state.url.value;
+  state.step.value = undefined;
   state.sampling.value = true;
   state.sampleFailed.value = undefined;
   const controller = new AbortController();
   state.sampleController = controller;
   const module = await deps.local().catch(() => undefined);
-  const headers = before.signedIn ? (await loadModule(deps))?.signedInHeaders(server) : undefined;
+  const headers = await headersFor(deps, before, server);
   if (id !== state.run) return;
-  const options = { headers, signal: controller.signal };
   const outcome =
     module && headers
-      ? await (
-          approved?.length
-            ? module.sampleMcp(server, approved, options)
-            : module.previewMcp(server, options)
-        ).catch(() => undefined)
+      ? await module
+          .sampleMcp(server, picked, { headers, signal: controller.signal })
+          .catch(() => undefined)
       : undefined;
   if (id !== state.run) return;
   state.sampleController = undefined;
@@ -318,11 +365,6 @@ async function sample(deps: McpCheckDeps, state: CheckState, selected?: string[]
     state.sampleFailed.value = outcome
       ? { reason: outcome.reason, ...(outcome.status ? { status: outcome.status } : {}) }
       : { reason: "unknown" };
-    return;
-  }
-  if (outcome.state === "ready") {
-    state.samplePreview.value = outcome.calls;
-    state.previewRefused.value = outcome.refused;
     return;
   }
   state.result.value = {
@@ -336,7 +378,8 @@ async function sample(deps: McpCheckDeps, state: CheckState, selected?: string[]
 /**
   The MCP check page's state and steps. Every step takes a run id, and a step that finishes after a newer check started
   touches nothing, so a late sign-in result never overwrites the URL, the query or the report of the check after it.
-  Sample calls go from the tab to the server, with the sign-in's token when the report came from one; that token never
+  Once a report lands, the tab reads the tools itself and offers the read-only ones as calls with editable arguments;
+  sample calls go from the tab to the server, with the sign-in's token when the report came from one; that token never
   leaves `mcpSignIn.ts` except as that header.
 */
 export function useMcpCheck(deps: McpCheckDeps, initialUrl: string) {
@@ -350,6 +393,7 @@ export function useMcpCheck(deps: McpCheckDeps, initialUrl: string) {
     signIn: state.signIn,
     refused: state.refused,
     sampling: state.sampling,
+    step: state.step,
     samplePreview: state.samplePreview,
     previewRefused: state.previewRefused,
     sampleFailed: state.sampleFailed,
@@ -362,8 +406,16 @@ export function useMcpCheck(deps: McpCheckDeps, initialUrl: string) {
       state.pending.value = undefined;
       reset(state);
     },
-    sample: (selected?: string[]) => sample(deps, state, selected),
-    cancelSample: () => cancelSample(state),
+    sample: (picked: McpSampleCall[]) => sample(deps, state, picked),
+    /** Leaves the step for the report without calling anything; `reopenStep` brings the same drafts back. */
+    skipStep: () => {
+      state.sampleController?.abort();
+      state.sampleController = undefined;
+      state.step.value = undefined;
+    },
+    reopenStep: () => {
+      if (state.samplePreview.value?.length && !state.sampling.value) state.step.value = "open";
+    },
     startSignIn: () => startSignIn(deps, state),
     returned: (params: URLSearchParams) => returned(deps, state, params),
     /** Back from the authorization server through the browser's Back button, with the page restored as it was left. */

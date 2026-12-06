@@ -125,7 +125,7 @@ describe("the MCP check page's own advice", () => {
       ],
     });
     const text = section(html, "Sample calls");
-    expect(text).toContain("Preview sample calls");
+    expect(text).not.toContain("Copy prompt for your agent");
     expect(text).toMatch(/Called search_orders get_order unlisted_tool Not called/);
     expect(text).toContain("delete_order Not marked read-only, so never called");
     expect(text).toContain("nope Not in tools/list");
@@ -135,11 +135,11 @@ describe("the MCP check page's own advice", () => {
       await render({ result: { ...result, answers: [] }, canSample: true }),
       "Sample calls",
     );
-    expect(fresh).toContain("Preview sample calls");
+    expect(fresh).toContain("Copy prompt for your agent");
     expect(fresh).not.toContain("Called");
     expect(
       section(await render({ result, sampling: true, canSample: true }), "Sample calls"),
-    ).toContain("Working…");
+    ).toContain("Calling from this tab…");
   });
 });
 
@@ -172,8 +172,8 @@ describe("the MCP check's reading of its own advice", () => {
       "The call failed (timeout)",
     );
     expect(refusalText({ name: "t", reason: "failed" })).toBe("The call failed");
-    expect(refusalText({ name: "t", reason: "no-arguments" })).toBe(
-      "Needs arguments is-mcp-ok can't make up, so never called",
+    expect(refusalText({ name: "t", reason: "arguments-too-large" })).toBe(
+      "Arguments over 16 KB, so never called",
     );
   });
 });

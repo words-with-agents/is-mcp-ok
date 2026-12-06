@@ -62,16 +62,17 @@ Use the preview CLI for the positional file or `-` syntax. With 0.1.1, use `chec
 
 0.1.1 supports text and `--json`. The other output flags below require the preview CLI.
 
-| Option                  | What it does                                                                                                                                 |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--json`                | Print the result as JSON, the shape `POST /api/mcp` on ismcpok.dev answers. With `--tool`, one entry of its `answers`.                       |
-| `--format <name>`       | `text`, `agent`, `json` or `jsonl`. Without it, is-mcp-ok picks one for its reader.                                                          |
-| `--summary <file>`      | Also append the result as Markdown to `<file>`, such as `"$GITHUB_STEP_SUMMARY"`. See [Run in CI](/docs/guide/ci#show-the-result-on-github). |
-| `--full`                | Print every finding with its docs link, past any limit.                                                                                      |
-| `--max-chars <n>`       | Cut the `agent` output at `<n>` characters instead of 8,000.                                                                                 |
-| `--quiet`               | Leave the info findings, the budget and the answers out of the text output.                                                                  |
-| `--verbose`             | Print on stderr why each output setting was picked.                                                                                          |
-| `--color`, `--no-color` | Color the text, or don't.                                                                                                                    |
+| Option                  | What it does                                                                                                                                                                                        |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--web`                 | Print a link that opens the report on ismcpok.dev: the session file, or the session `--call` records, compressed into the link's fragment. See [On ismcpok.dev](/docs/guide/answers#on-ismcpokdev). |
+| `--json`                | Print the result as JSON, the shape `POST /api/mcp` on ismcpok.dev answers. With `--tool`, one entry of its `answers`.                                                                              |
+| `--format <name>`       | `text`, `agent`, `json` or `jsonl`. Without it, is-mcp-ok picks one for its reader.                                                                                                                 |
+| `--summary <file>`      | Also append the result as Markdown to `<file>`, such as `"$GITHUB_STEP_SUMMARY"`. See [Run in CI](/docs/guide/ci#show-the-result-on-github).                                                        |
+| `--full`                | Print every finding with its docs link, past any limit.                                                                                                                                             |
+| `--max-chars <n>`       | Cut the `agent` output at `<n>` characters instead of 8,000.                                                                                                                                        |
+| `--quiet`               | Leave the info findings, the budget and the answers out of the text output.                                                                                                                         |
+| `--verbose`             | Print on stderr why each output setting was picked.                                                                                                                                                 |
+| `--color`, `--no-color` | Color the text, or don't.                                                                                                                                                                           |
 
 ## Output formats
 

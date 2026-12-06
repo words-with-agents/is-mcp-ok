@@ -56,7 +56,7 @@
     {
       "ruleId": "design-system/no-unknown-classes",
       "file": "docs/app/components/McpSamples.vue",
-      "fingerprint": "42aebed6e7b98b5a87edbbbc07d55637f9cd5b03e9b5e14fedafa6f69548d2a3"
+      "fingerprint": "75c7d4acc08687f28846ce45987b94b4612d74fccd706e4b2e8cc04bc2a50f77"
     },
     {
       "ruleId": "design-system/no-unknown-classes",
@@ -259,6 +259,11 @@
       "fingerprint": "5e61715b0e9443b94c0d51aea4f0446d1190f9fdeea83f5849744ea6a7930f9e"
     },
     {
+      "ruleId": "nuxt/imports/no-explicit-auto-import",
+      "file": "docs/app/components/McpStep.vue",
+      "fingerprint": "e7ab742fe71be7424e42699904826c032e8defb0a619ff177966a06a64274bd5"
+    },
+    {
       "ruleId": "nuxt/routing/prefer-nuxtlink",
       "file": "docs/app/components/Mcp.vue",
       "fingerprint": "3b1fa4f317facd023ce5dc541a292747558c88f9d8aadb64d13ce0052678afa5"
@@ -441,17 +446,7 @@
     {
       "ruleId": "vue/template/prefer-same-name-prop-shorthand",
       "file": "docs/app/components/Mcp.vue",
-      "fingerprint": "1463689501da216fd5f33571ba26eef9d36889d6515d5b96025e316f557bd704"
-    },
-    {
-      "ruleId": "vue/template/prefer-same-name-prop-shorthand",
-      "file": "docs/app/components/Mcp.vue",
       "fingerprint": "3e60e08d352b954b6fd54bfae7e685a51de17b956d2a0799e816620aa994e67c"
-    },
-    {
-      "ruleId": "vue/template/prefer-same-name-prop-shorthand",
-      "file": "docs/app/components/Mcp.vue",
-      "fingerprint": "40eecce8837a7a597b2f9284067914fc7806cee67e34367dc09709d1d49b8661"
     },
     {
       "ruleId": "vue/template/prefer-same-name-prop-shorthand",

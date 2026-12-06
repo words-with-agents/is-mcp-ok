@@ -23,12 +23,19 @@ Some fixes only the server's author can decide, such as whether a tool only read
 
 ## Record a session
 
-Your agent is already connected to the server, so it can record what its answers cost with its own client. Paste it the prompt in [`docs/mcp-session-prompt.md`](https://github.com/words-with-agents/is-mcp-ok/blob/main/docs/mcp-session-prompt.md). The agent:
+Your agent is already connected to the server, so it can record what its answers cost with its own client. Paste it this, or copy it from the report on ismcpok.dev:
 
-- writes `mcp-session.json` from what its client received, never invented,
-- calls only tools marked `readOnlyHint: true`, and one lookup with an id that doesn't exist, to see an error answer,
-- runs `npx is-mcp-ok mcp-session.json --json` and walks you through the [answers](/docs/guide/answers),
-- offers fixes one at a time and applies only those you accept.
+```text
+Read https://ismcpok.dev/mcp-session.md and follow it to measure what the answers of the MCP server at <url> cost in tokens.
+```
+
+The [guide it reads](https://ismcpok.dev/mcp-session.md) has the agent:
+
+- call only tools marked `readOnlyHint: true`, with arguments that look like real use, and one lookup with an id that doesn't exist, to see an error answer,
+- write `mcp-session.json` from what its client received, never invented,
+- check it with `npx is-mcp-ok mcp-session.json --web`, which lists every problem or prints a [link to the report](/docs/guide/answers#a-session-link),
+- give you that link, or run `--json` and walk you through the [answers](/docs/guide/answers) here,
+- offer fixes one at a time and apply only those you accept.
 
 The session holds real answers. Keep it out of commits.
 

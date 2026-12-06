@@ -60,7 +60,7 @@ export class McpScanError extends Error {
 }
 
 /** The largest request body, and the most bytes read from an MCP server across one scan. */
-export const MCP_MAX_BYTES = 4 * 1024 * 1024;
+const MCP_MAX_BYTES = 4 * 1024 * 1024;
 /** One scan, every request to the server together. */
 const DEADLINE_MS = 15_000;
 /**
@@ -350,4 +350,32 @@ export function clientKey(event: H3Event): string {
     getRequestIP(event, { xForwardedFor: true }) ??
     "unknown"
   );
+}
+
+/** The request body as JSON, read up to `MCP_MAX_BYTES`. */
+export async function readJson(event: H3Event): Promise<unknown> {
+  const tooLarge = () =>
+    new McpScanError("too-large", `The request body passed ${MCP_MAX_BYTES / 1024 / 1024} MiB.`);
+  if (Number(event.req.headers.get("content-length")) > MCP_MAX_BYTES) throw tooLarge();
+  const reader = event.req.body?.getReader();
+  if (!reader)
+    throw new McpScanError("invalid-input", "Send a JSON body: { url } or { toolList }.");
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MCP_MAX_BYTES) {
+      void reader.cancel().catch(() => {});
+      throw tooLarge();
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  try {
+    return JSON.parse(text + decoder.decode());
+  } catch {
+    throw new McpScanError("invalid-input", "The request body isn't JSON.");
+  }
 }

@@ -33,7 +33,7 @@ A session is a `tools/list` file with the calls a client made:
 npx is-mcp-ok mcp-session.json
 ```
 
-`initialize` and `arguments` are optional. Keep each `result` exactly as it came back, or the JSON-RPC response that carries it. Reformatted text changes what the checks measure.
+`initialize` and `arguments` are optional. Keep each `result` exactly as it came back, or the JSON-RPC response that carries it. Reformatted text changes what the checks measure. A file that isn't a session exits `2` with every problem in it, each with its JSON path and without its values.
 
 Your coding agent is already connected to the server, so it can record the session with its own client. See [Coding agents](/docs/guide/agents#record-a-session).
 
@@ -74,9 +74,26 @@ It exits `1` when a client check warns on the result, and `0` when none does.
 
 ## On ismcpok.dev
 
-ismcpok.dev doesn't take a recorded session; check one with the CLI. Without sign-in, it reads only `tools/list` and never calls a tool.
+### Calls from your tab
 
-After you [sign in](/docs/guide/servers#on-ismcpokdev) to a server, **Preview sample calls** shows the tool names and generated arguments without calling anything. Read-only is the server's claim, not a guarantee, so select only the calls you trust, then choose **Call selected tools**. The calls run from your tab and the answers are checked there. They never reach ismcpok.dev.
+After ismcpok.dev reads a server's `tools/list`, a step before the report lists the tools marked `readOnlyHint: true`, each with arguments drafted from its input schema: the schema's first example, its default, its first `enum` value, or else the least value it allows. Edit them to look like real use; a `null` marks a value is-mcp-ok couldn't make up. Read-only is the server's claim, not a guarantee, so pick only the calls you trust, then choose **Call**. Nothing is called before that, so opening a shared link calls no tool. After a [sign-in](/docs/guide/servers#on-ismcpokdev), the calls use your account, and none starts picked.
+
+The calls run from your tab and the answers are checked there; they never reach ismcpok.dev. **Skip** shows the report without answers, which can't say what they cost. A server that doesn't let web pages call it, such as one without CORS headers, can't be reached from the tab; the report says so and offers your coding agent's prompt instead.
+
+### A session link
+
+`--web` turns a session into a link to the report:
+
+```sh
+npx is-mcp-ok mcp-session.json --web
+npx is-mcp-ok https://mcp.example.com/mcp --call samples.json --web
+```
+
+It prints `https://ismcpok.dev/session#s=…`, with the session compressed into the part after `#`. A browser never sends that part to a server, so ismcpok.dev serves a plain page and your tab builds the report. The link holds the server's real answers: share it only with people who may see them. A session over 32 KiB compressed is too long for a link; open [ismcpok.dev/session](https://ismcpok.dev/session) and drop `mcp-session.json` onto the page, which reads it in the tab.
+
+### Validate a session
+
+An agent that can run neither the CLI nor a browser can send a session to `POST https://ismcpok.dev/api/mcp/session`, or `{ "link": "…" }` with a session link. It answers `{ "ok": true, "tools", "calls" }`, or `422` with `{ "ok": false, "errors" }`, the same errors `is-mcp-ok <file>` prints. This is the one route that receives answers: it parses the session, answers, and discards it, storing nothing and logging nothing, and its counter holds only whether the check passed. `is-mcp-ok <file>`, `--web` and the session page run the same check without sending anything.
 
 ## What an answer reports
 

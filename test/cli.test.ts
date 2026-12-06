@@ -8,7 +8,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { answerCauseTools } from "./support/answers/causes.fixtures.ts";
-import { checkMcpToolList, mcpDocsUrl, mcpReport, normalizeSession } from "../src/index.ts";
+import {
+  checkMcpToolList,
+  mcpDocsUrl,
+  mcpReport,
+  normalizeSession,
+  readMcpSessionLink,
+} from "../src/index.ts";
 import { MCP_SESSION_SENTINEL, mcpSessionFixtures } from "./support/session-fixtures.ts";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
@@ -660,6 +666,38 @@ describe("is-mcp-ok with recorded calls", () => {
     expect(result.stderr).toContain("is not a tools/list or session: not valid JSON");
     expect(result.stderr).not.toContain(S);
   });
+
+  it("--web prints only a link to ismcpok.dev that carries the session in its fragment", async () => {
+    const result = await run(await writeList("session-web", session), "--web");
+    expect(result.status).toBe(0);
+    const link = result.stdout.trim();
+    expect(link).toMatch(/^https:\/\/ismcpok\.dev\/session#s=[\w-]+$/u);
+    expect(result.stderr).toContain("The link holds the server's answers.");
+    expect(await readMcpSessionLink(link)).toEqual({
+      ok: true,
+      session: normalizeSession(session),
+    });
+  });
+
+  it("--web lists every problem in a broken session, quoting none of its values", async () => {
+    const file = await writeList("session-web-broken", {
+      tools: [{ description: S }, { name: 1 }],
+      calls: [{ name: S, result: S }],
+    });
+    const result = await run(file, "--web");
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("tools[0] is not an MCP tool");
+    expect(result.stderr).toContain("tools[1] is not an MCP tool");
+    expect(result.stderr).toContain("calls[0].result:");
+    expect(result.stderr).not.toContain(S);
+  });
+
+  it("--web refuses the flags of a report", async () => {
+    const result = await run(await writeList("session-web-save", session), "--web", "--save", "x");
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("--web prints a link, not a report; drop --save");
+  });
 });
 
 describe("is-mcp-ok --call", () => {
@@ -741,6 +779,17 @@ describe("is-mcp-ok --call", () => {
     expect(result.stdout + result.stderr).not.toContain(S);
     // The calls are info: the exit code is the one the list alone gets.
     expect(result.status).toBe((await run(url)).status);
+  });
+
+  it("--web links the session it recorded, with only the read-only calls", async () => {
+    called.length = 0;
+    const result = await run(url, "--call", await writeList("samples-web", samples), "--web");
+    expect(result.status).toBe(0);
+    expect(called).toEqual([{ name: "search_orders", arguments: { query: S } }]);
+    const read = await readMcpSessionLink(result.stdout.trim());
+    if (!read.ok) throw new Error(read.errors.join(" "));
+    expect(read.session.calls?.map((call) => call.name)).toEqual(["search_orders"]);
+    expect((await run(url, "--web")).stderr).toContain("add --call <samples.json>");
   });
 
   it("--json adds the refused calls next to the answers", async () => {

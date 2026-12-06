@@ -69,7 +69,9 @@ const ratio = computed(() => props.budget.ratio.toLocaleString("en-US"));
             <td class="r num mc-na">–</td>
           </tr>
           <tr v-for="t in shown" :key="t.tool">
-            <td><span class="mc-tn">{{ t.tool }}</span></td>
+            <td>
+              <span class="mc-tn">{{ t.tool }}</span>
+            </td>
             <td class="r">
               <TableBar
                 :value="t.description"

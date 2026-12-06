@@ -117,17 +117,15 @@ export interface McpCheck {
 
 /**
   A sample call that wasn't made or gave no answer, as `fetchMcpSession` names it: the tool isn't listed, isn't marked
-  read-only, or the call failed, with the failure's reason and HTTP status. ismcpok.dev adds `no-arguments` for a
-  read-only tool whose required arguments it can't make up from the input schema.
+  read-only, or the call failed, with the failure's reason and HTTP status. ismcpok.dev adds `arguments-too-large` for
+  arguments past its size budget and `not-selected` for a tool the visitor left out.
 */
 export interface McpRefusedCall {
   name: string;
   reason:
     | "not-listed"
     | "not-read-only"
-    | "no-arguments"
     | "arguments-too-large"
-    | "arguments-changed"
     | "not-selected"
     | "budget-exhausted"
     | "failed";
@@ -135,9 +133,18 @@ export interface McpRefusedCall {
   status?: number;
 }
 
+/** A call the visitor approved, with the arguments as they left them. */
+export interface McpSampleCall {
+  name: string;
+  arguments: Record<string, unknown>;
+}
+
+/** A drafted call: arguments from the tool's input schema, which the visitor can edit before anything is called. */
 export interface McpSamplePreview {
   name: string;
   arguments: Record<string, unknown>;
+  /** False when a required value couldn't be made up and is left `null` for the visitor to fill in. */
+  complete?: boolean;
 }
 
 /**
@@ -420,6 +427,18 @@ export function mcpAuthPrompt(command: string, host: string, login = false): str
     : `Run \`${command}\` with my token for ${host} in TOKEN, then fix what it reports in my MCP server's tools/list.`;
 }
 
+/** The hosted instructions an agent follows to record a session and measure its answers. */
+export const MCP_SESSION_GUIDE = "https://ismcpok.dev/mcp-session.md";
+
+/**
+  The short prompt that hands answer measuring to the visitor's agent: it reads the hosted instructions, picks
+  realistic arguments for the read-only tools, and comes back with a report or a link to one.
+*/
+export function mcpSessionPrompt(url?: string): string {
+  const server = url ? `the MCP server at ${url}` : "an MCP server you're connected to";
+  return `Read ${MCP_SESSION_GUIDE} and follow it to measure what the answers of ${server} cost in tokens.`;
+}
+
 /**
   A failed check in plain words: `local` when running the check on your machine gets past it, and `said`, what the API
   answered, when it tells the reader more than the line does.
@@ -564,12 +583,8 @@ export function refusalText(r: McpRefusedCall): string {
       return "Not marked read-only, so never called";
     case "not-listed":
       return "Not in tools/list";
-    case "no-arguments":
-      return "Needs arguments is-mcp-ok can't make up, so never called";
     case "arguments-too-large":
-      return "Sample arguments exceed the size budget";
-    case "arguments-changed":
-      return "The confirmed arguments could not be verified against the current schema; preview again";
+      return "Arguments over 16 KB, so never called";
     case "not-selected":
       return "Not selected";
     case "budget-exhausted":
@@ -588,6 +603,7 @@ export function refusalText(r: McpRefusedCall): string {
 export function sampleFailureText(f: { reason: string; status?: number }): string {
   if (f.reason === "network")
     return "This tab couldn't reach the server; it may not let web pages call it.";
+  if (f.reason === "no-calls") return "Every call's arguments were over 16 KB, so none was made.";
   if (f.status !== undefined) return `The server answered HTTP ${f.status}.`;
   return `The calls couldn't be made (${f.reason}).`;
 }

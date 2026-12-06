@@ -17,7 +17,10 @@ import {
   mcpDocsUrl,
   mcpEndpointLabel,
   mcpReport,
-  normalizeSession,
+  MCP_SESSION_LINK_MAX,
+  MCP_SESSION_PAGE,
+  mcpSessionLink,
+  checkMcpSession,
   normalizeToolResult,
   parseMcpEndpoint,
   type McpAnswer,
@@ -108,6 +111,11 @@ One result:
                           such as whether a UUID can be sent back. Without it, those are skipped
 
 Output:
+  --web                   Print a link that opens the report on ismcpok.dev instead of the report:
+                          the session read from <file>, or from <url> with --call, compressed into
+                          the link's fragment, which the browser never sends to ismcpok.dev. The
+                          link holds the server's real answers. A session too long for a link
+                          (over ${MCP_SESSION_LINK_MAX} characters) prints where to drop the file instead
   --json                  Print the result as JSON: the shape ismcpok.dev's POST /api/mcp answers,
                           or with --tool one entry of its answers
   --summary <file>        Without --tool: also append the report as Markdown to <file>, such as
@@ -167,6 +175,7 @@ function parseCheckArgs(argv: string[]) {
         summary: { type: "string" },
         tool: { type: "string" },
         tools: { type: "string" },
+        web: { type: "boolean" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
       },
@@ -199,6 +208,7 @@ async function check(out: Out<Report | McpAnswer>, argv: string[]): Promise<numb
   if (values.tool !== undefined)
     return out.end(await checkResult(out, values, positionals, argv, values.tool));
   if (values.tools !== undefined) fail("--tools goes with --tool, to check one tools/call result");
+  if (values.web) return printLink(values, positionals);
   const { status, verdict, markdown } = await checkReport(out, values, positionals, argv).catch(
     async (error: unknown) => {
       if (values.summary !== undefined)
@@ -318,6 +328,8 @@ async function checkReport(
       rerunWith(argv, "--call <samples.json>"),
       "calls the read-only tools in samples.json and checks their answers",
     );
+  if (!url && list.calls?.length)
+    out.next(rerunWith(argv, "--web"), "prints a link that opens this report on ismcpok.dev");
 
   const errors = report.diagnostics.filter((d) => d.severity === "error").length;
   const warnings = report.diagnostics.filter((d) => d.severity === "warn").length;
@@ -589,11 +601,55 @@ function renderBudgetDiff(diff: McpBudgetDiff, baseline: string): string[] {
 /** A tools/list or session file, as `is-mcp-ok <file>` reads it. */
 async function readSession(path: string, flag?: string): Promise<McpSession> {
   const named = flag ? `${flag} ${path}` : path;
-  return parseInput(
+  const checked = parseInput(
     await readInputFile(path, named),
     (message) => fail(`${named} is not a tools/list or session: ${message}`),
-    normalizeSession,
+    checkMcpSession,
   );
+  if (!checked.ok) fail(`${named} is not a tools/list or session: ${checked.errors.join(" ")}`);
+  return checked.session;
+}
+
+/**
+  `--web`: the session as a link to ismcpok.dev, from a file or from a server read with `--call`. It prints the link
+  alone on stdout, so an agent can hand it on, and never opens a browser.
+*/
+async function printLink(values: Values, positionals: string[]): Promise<number> {
+  const [target] = positionals;
+  if (positionals.length !== 1 || target === undefined)
+    fail(`Expected one session file, or a URL with --call, got ${positionals.length}`);
+  for (const flag of [
+    "save",
+    "baseline",
+    "summary",
+    "max-increase",
+    "max-tokens",
+    "max-warnings",
+  ] as const)
+    if (values[flag] !== undefined) fail(`--web prints a link, not a report; drop --${flag}`);
+  const url = isUrl(target);
+  if (url && values.call === undefined)
+    fail("--web links a session with answers: add --call <samples.json>, or pass a session file");
+  if (!url && (values.header || values.login || values.call !== undefined))
+    fail("--header, --login and --call read a server; a file has its session already");
+  const session = url
+    ? (await readServer(target, mcpEndpointLabel(target), parseHeaders(values), values)).session
+    : await readSession(target);
+  const made = await mcpSessionLink(session);
+  if ("link" in made) {
+    process.stdout.write(`${made.link}\n`);
+    process.stderr.write(
+      "The link holds the server's answers. Share it only with people who may see them.\n",
+    );
+    return 0;
+  }
+  const instead = url
+    ? `Run the same command with --json instead.`
+    : `Open ${MCP_SESSION_PAGE} and drop ${target} onto the page, or run is-mcp-ok ${target} --json.`;
+  process.stdout.write(
+    `The session is too long for a link: ${made.tooLong} characters, over ${MCP_SESSION_LINK_MAX}. ${instead}\n`,
+  );
+  return 0;
 }
 
 async function readInputFile(path: string, named = path, unreadable?: string): Promise<string> {

@@ -93,13 +93,22 @@ describe("sample calls from the tab", () => {
   test.each([
     "http://json-schema.org/draft-07/schema#",
     "https://json-schema.org/draft/2020-12/schema",
-  ])("previews and dispatches the same arguments with root dialect %s", async ($schema) => {
+  ])("drafts and dispatches the same arguments with root dialect %s", async ($schema) => {
     const net = listed([tool({ $schema, ...withRequired({ type: "string" }) })]);
     const preview = await previewMcp(FIXTURE, net);
     if (preview.state !== "ready") throw new Error("expected preview");
-    expect(preview.calls).toEqual([{ name: "search_orders", arguments: { query: "" } }]);
+    expect(preview.calls).toEqual([
+      { name: "search_orders", arguments: { query: "" }, complete: true },
+    ]);
     expect(await sampleMcp(FIXTURE, preview.calls, net)).toMatchObject({ state: "done" });
-    expect(net.called).toEqual(preview.calls);
+    expect(net.called).toEqual([{ name: "search_orders", arguments: { query: "" } }]);
+  });
+
+  test("dispatches the arguments as the visitor edited them", async () => {
+    const net = listed([tool(withRequired({ type: "string" }))]);
+    const edited = [{ name: "search_orders", arguments: { query: "blue mug", limit: 5 } }];
+    expect(await sampleMcp(FIXTURE, edited, net)).toMatchObject({ state: "done" });
+    expect(net.called).toEqual(edited);
   });
 
   test("rejects unknown dialects, unsupported assertions and references crossing a nested resource", () => {
@@ -130,18 +139,20 @@ describe("sample calls from the tab", () => {
     ).toBeUndefined();
   });
 
-  test("skips oversized arguments during preview and dispatch without truncation", async () => {
+  test("leaves an oversized value for the visitor, and never sends oversized arguments", async () => {
     const repeated = withRequired({
       type: "array",
       items: { const: "a".repeat(8192) },
       minItems: 128,
     });
     const net = listed([tool(repeated)]);
-    const refusal = [{ name: "search_orders", reason: "arguments-too-large" }];
-    expect(await previewMcp(FIXTURE, net)).toEqual({ state: "ready", calls: [], refused: refusal });
-    expect(
-      await sampleMcp(FIXTURE, [{ name: "search_orders", arguments: { query: [] } }], net),
-    ).toMatchObject({ state: "done", refused: refusal });
+    expect(await previewMcp(FIXTURE, net)).toEqual({
+      state: "ready",
+      calls: [{ name: "search_orders", arguments: { query: null }, complete: false }],
+      refused: [],
+    });
+    const huge = [{ name: "search_orders", arguments: { query: "a".repeat(20_000) } }];
+    expect(await sampleMcp(FIXTURE, huge, net)).toEqual({ state: "failed", reason: "no-calls" });
     expect(net.called).toEqual([]);
   });
 
@@ -151,35 +162,30 @@ describe("sample calls from the tab", () => {
       tool(withRequired({ anyOf: [oversized, { type: "null" }] })),
       tool(withRequired({ anyOf: [oversized, { type: "string", pattern: "^yes$" }] }), "no_fit"),
     ]);
-    const refusal = [{ name: "no_fit", reason: "arguments-too-large" }];
-    const approved = [{ name: "search_orders", arguments: { query: null } }];
     expect(await previewMcp(FIXTURE, net)).toEqual({
       state: "ready",
-      calls: approved,
-      refused: refusal,
+      calls: [
+        { name: "search_orders", arguments: { query: null }, complete: true },
+        { name: "no_fit", arguments: { query: null }, complete: false },
+      ],
+      refused: [],
     });
-    expect(
-      await sampleMcp(FIXTURE, [...approved, { name: "no_fit", arguments: { query: null } }], net),
-    ).toMatchObject({ state: "done", refused: refusal });
-    expect(net.called).toEqual(approved);
+    expect(net.called).toEqual([]);
   });
 
-  test("bounds the combined encoded preview and dispatch arguments", async () => {
+  test("bounds the combined encoded arguments of one batch", async () => {
     const query = "é".repeat(4000);
     const names = Array.from({ length: 10 }, (_, index) => `tool_${index}`);
     const net = listed(names.map((name) => tool(withRequired({ enum: [query] }), name)));
     const approved = names.map((name) => ({ name, arguments: { query } }));
     const preview = await previewMcp(FIXTURE, net);
     if (preview.state !== "ready") throw new Error("expected preview");
-    expect(preview.calls).toEqual(approved.slice(0, 8));
-    expect(preview.refused).toEqual(
-      names.slice(8).map((name) => ({ name, reason: "arguments-too-large" })),
-    );
+    expect(preview.calls).toEqual(approved.map((call) => ({ ...call, complete: true })));
     expect(await sampleMcp(FIXTURE, approved, net)).toMatchObject({
       state: "done",
-      refused: preview.refused,
+      refused: names.slice(8).map((name) => ({ name, reason: "arguments-too-large" })),
     });
-    expect(net.called).toEqual(preview.calls);
+    expect(net.called).toEqual(approved.slice(0, 8));
   });
 
   test("call search_orders on the served fixture and refuse cancel_order by name", async () => {
@@ -195,7 +201,23 @@ describe("sample calls from the tab", () => {
     expect(preview.refused).toEqual([{ name: "cancel_order", reason: "not-read-only" }]);
   });
 
-  test("refuse a read-only tool whose required arguments can't be made up", async () => {
+  test("fill a required value from the schema's examples or default before its least value", () => {
+    const tool = (query: Record<string, unknown>) => ({
+      name: "t",
+      inputSchema: { type: "object", properties: { query }, required: ["query"] },
+    });
+    expect(sampleArguments(tool({ type: "string", examples: ["blue mug", "red"] }))).toEqual({
+      query: "blue mug",
+    });
+    expect(sampleArguments(tool({ type: "integer", default: 20, minimum: 1 }))).toEqual({
+      query: 20,
+    });
+    expect(sampleArguments(tool({ enum: ["open", "closed"], default: "closed" }))).toEqual({
+      query: "closed",
+    });
+  });
+
+  test("draft a read-only tool whose required arguments can't be made up, for the visitor to fill in", async () => {
     const tool = (inputSchema: Record<string, unknown>) => ({ name: "t", inputSchema });
     expect(
       sampleArguments(tool({ type: "object", properties: { q: { type: "string" } } })),
@@ -268,12 +290,16 @@ describe("sample calls from the tab", () => {
     };
     const preview = await previewMcp(FIXTURE, { fetch });
     if (preview.state !== "ready") throw new Error("expected preview");
-    const outcome = await sampleMcp(FIXTURE, preview.calls, { fetch });
+    expect(preview.refused).toEqual([{ name: "cancel_order", reason: "not-read-only" }]);
+    expect(preview.calls.find((call) => call.name === "find_sku")).toEqual({
+      name: "find_sku",
+      arguments: { sku: null },
+      complete: false,
+    });
+    expect(bodies.filter((body) => body.includes('"tools/call"'))).toHaveLength(0);
+    const complete = preview.calls.filter((call) => call.complete);
+    const outcome = await sampleMcp(FIXTURE, complete, { fetch });
     if (outcome.state !== "done") throw new Error(`expected done, got ${outcome.state}`);
-    expect(preview.refused).toEqual([
-      { name: "cancel_order", reason: "not-read-only" },
-      { name: "find_sku", reason: "no-arguments" },
-    ]);
     expect(bodies.filter((body) => body.includes('"tools/call"'))).toHaveLength(1);
     expect(outcome.report.answers.map((a) => a.tool)).toEqual(["search_orders"]);
   });
@@ -310,16 +336,16 @@ describe("sample calls from the tab", () => {
     expect(outcome).toEqual({ state: "failed", reason: "network" });
   });
 
-  test("refuses an approved sample if its arguments don't match the calling session", async () => {
+  test("never calls a tool that stopped being read-only after the visitor picked it", async () => {
     const fixture = findMcpFixture("answers")!;
     const called: string[] = [];
     const network =
-      (type: string): typeof globalThis.fetch =>
+      (readOnlyHint: boolean): typeof globalThis.fetch =>
       async (input, init) => {
         const request = new Request(href(input), init);
         if (request.method === "POST") {
           const message = (await request.clone().json()) as { method: string };
-          if (message.method === "tools/call") called.push(type);
+          if (message.method === "tools/call") called.push(String(readOnlyHint));
         }
         return answerMcpFixture(
           {
@@ -327,11 +353,11 @@ describe("sample calls from the tab", () => {
             tools: [
               {
                 name: "search_orders",
-                annotations: { readOnlyHint: true },
+                annotations: { readOnlyHint },
                 inputSchema: {
                   type: "object",
                   required: ["query"],
-                  properties: { query: { type } },
+                  properties: { query: { type: "string" } },
                 },
               },
             ],
@@ -339,18 +365,17 @@ describe("sample calls from the tab", () => {
           request,
         );
       };
-    const preview = await previewMcp(FIXTURE, { fetch: network("string") });
+    const preview = await previewMcp(FIXTURE, { fetch: network(true) });
     if (preview.state !== "ready") throw new Error("expected preview");
-    expect(preview.calls).toEqual([{ name: "search_orders", arguments: { query: "" } }]);
-    const outcome = await sampleMcp(FIXTURE, preview.calls, { fetch: network("integer") });
+    const outcome = await sampleMcp(FIXTURE, preview.calls, { fetch: network(false) });
     expect(outcome).toMatchObject({
       state: "done",
-      refused: [{ name: "search_orders", reason: "arguments-changed" }],
+      refused: [{ name: "search_orders", reason: "not-read-only" }],
     });
     expect(called).toEqual([]);
   });
 
-  test("offers no sampling after a check without sign-in, so a shared link calls no tool", async () => {
+  test("reads the tools after a check but calls none until the visitor picks, so a shared link calls no tool", async () => {
     const net = fixtureFetch();
     vi.stubGlobal("fetch", net.fetch);
     const scan = vi.fn(async () => ({ ...mcpReport(session()), ci: "npx is-mcp-ok x" }));
@@ -367,10 +392,36 @@ describe("sample calls from the tab", () => {
     );
     await check.scan(FIXTURE);
     expect(check.result.value?.ci).toBe("npx is-mcp-ok x");
-    expect(check.canSample.value).toBe(false);
-    await check.sample();
+    await vi.waitFor(() => expect(check.step.value).toBe("open"));
+    expect(check.samplePreview.value?.map(({ name }) => name)).toEqual(["search_orders"]);
     expect(net.called).toEqual([]);
-    expect(check.refused.value).toBeUndefined();
+    check.skipStep();
+    expect(check.step.value).toBeUndefined();
+    check.reopenStep();
+    expect(check.step.value).toBe("open");
+    await check.sample([{ name: "search_orders", arguments: { query: "blue mug" } }]);
+    expect(net.called).toEqual(["search_orders"]);
+    expect(check.step.value).toBeUndefined();
+    expect(check.result.value?.ci).toBe("npx is-mcp-ok x");
+    expect(check.refused.value).toEqual([{ name: "cancel_order", reason: "not-read-only" }]);
+  });
+
+  test("goes straight to the report, with the reason, when the tab can't read the tools", async () => {
+    vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("Failed to fetch")));
+    const check = useMcpCheck(
+      {
+        scan: (async () => mcpReport(session())) as McpCheckDeps["scan"],
+        load: vi.fn(),
+        local: () => import("../app/utils/mcpLocal.ts"),
+        env: () => ({ origin: "https://ismcpok.dev", storage: sessionStorage }),
+        replaceQuery: () => {},
+        assign: () => {},
+      },
+      "",
+    );
+    await check.scan(FIXTURE);
+    await vi.waitFor(() => expect(check.sampleFailed.value).toEqual({ reason: "network" }));
+    expect(check.step.value).toBeUndefined();
   });
 });
 
@@ -444,29 +495,25 @@ describe("the sign-in's token", () => {
     );
     await vi.waitFor(() => expect(after.result.value?.signedIn).toBe(true));
     expect(after.canSample.value).toBe(true);
-    await after.sample();
+    await vi.waitFor(() => expect(after.step.value).toBe("open"));
     expect(mcp.called).toEqual([]);
-    expect(after.samplePreview.value?.map(({ name }) => name)).toEqual(["search_orders"]);
-    await after.sample(["search_orders"]);
+    const drafts = after.samplePreview.value!;
+    expect(drafts.map(({ name }) => name)).toEqual(["search_orders"]);
+    const picked = drafts.map(({ name, arguments: args }) => ({ name, arguments: args }));
+    await after.sample(picked);
     await settle();
 
     expect(mcp.called).toEqual(["search_orders"]);
     expect(after.refused.value).toEqual([{ name: "cancel_order", reason: "not-read-only" }]);
     expect((after.result.value as McpCheck).signedIn).toBe(true);
-    const completed = after.result.value;
     mcp.fixture.tools = [
       { ...mcp.fixture.tools[0]!, name: "search_orders", annotations: { readOnlyHint: false } },
     ];
-    await after.sample();
-    expect(after.refused.value).toEqual([{ name: "cancel_order", reason: "not-read-only" }]);
-    expect(after.previewRefused.value).toEqual([
-      { name: "search_orders", reason: "not-read-only" },
-    ]);
-    expect(after.result.value).toBe(completed);
-    after.cancelSample();
-    expect(after.previewRefused.value).toBeUndefined();
-    expect(after.result.value).toBe(completed);
-    expect(after.refused.value).toEqual([{ name: "cancel_order", reason: "not-read-only" }]);
+    after.reopenStep();
+    expect(after.step.value).toBe("open");
+    await after.sample(picked);
+    expect(after.refused.value).toContainEqual({ name: "search_orders", reason: "not-read-only" });
+    expect((after.result.value as McpCheck).signedIn).toBe(true);
     expect(mcp.called).toEqual(["search_orders"]);
     // The sign-in read and the sampling session both carried the token from tab memory.
     expect(mcp.auths.filter((auth) => auth === `Bearer ${TOKEN}`).length).toBeGreaterThan(3);

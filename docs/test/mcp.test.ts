@@ -1,8 +1,9 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { checkMcpToolList, mcpObservations } from "is-mcp-ok";
+import { checkMcpToolList, mcpObservations, mcpSessionLink } from "is-mcp-ok";
 import { H3 } from "nitro/h3";
 import { describe, expect, test, vi } from "vite-plus/test";
 import mcpScan from "../server/api/mcp.post.ts";
+import mcpSession from "../server/api/mcp/session.post.ts";
 import {
   MCP_SIGN_IN_EVENTS,
   McpScanError,
@@ -134,6 +135,80 @@ describe("a session with calls", () => {
       kind: "json",
       toolList: { tools: [] },
     });
+  });
+});
+
+describe("a session to validate", () => {
+  const SECRET = "PRIVATE_ANSWER_VALUE";
+  const api = new H3().post("/api/mcp/session", mcpSession);
+  const post = (body: string) =>
+    api.fetch(
+      new Request("https://ismcpok.dev/api/mcp/session", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      }),
+    );
+  const session = {
+    tools: [
+      { name: "search", annotations: { readOnlyHint: true }, inputSchema: { type: "object" } },
+    ],
+    calls: [
+      {
+        name: "search",
+        arguments: { q: SECRET },
+        result: { content: [{ type: "text", text: SECRET }] },
+      },
+    ],
+  };
+  const counted = async (run: () => Promise<Response>) => {
+    inserted.length = 0;
+    const response = await run();
+    return { response, events: inserted.map((row) => (row as { event: string }).event) };
+  };
+
+  test("answers ok with counts, never the session, and counts the outcome alone", async () => {
+    const { response, events } = await counted(() => post(JSON.stringify(session)));
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    expect(JSON.parse(text)).toEqual({ ok: true, tools: 1, calls: 1 });
+    expect(text).not.toContain(SECRET);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(events).toEqual(["session-ok"]);
+    expect(JSON.stringify(inserted)).not.toContain(SECRET);
+  });
+
+  test("reads a session link the same way", async () => {
+    const made = await mcpSessionLink(session);
+    if (!("link" in made)) throw new Error("too long");
+    const response = await post(JSON.stringify({ link: made.link }));
+    expect(await response.json()).toEqual({ ok: true, tools: 1, calls: 1 });
+    const cut = await post(JSON.stringify({ link: made.link.slice(0, -20) }));
+    expect(cut.status).toBe(422);
+  });
+
+  test("answers 422 with every problem, quoting no value", async () => {
+    const broken = { tools: [{ description: SECRET }], calls: [{ name: SECRET, result: SECRET }] };
+    const { response, events } = await counted(() => post(JSON.stringify(broken)));
+    expect(response.status).toBe(422);
+    const text = await response.text();
+    expect(JSON.parse(text)).toEqual({
+      ok: false,
+      errors: [
+        "tools[0] is not an MCP tool with a string `name`.",
+        "calls[0].result: Expected a tools/call result or a JSON-RPC tools/call response.",
+      ],
+    });
+    expect(text).not.toContain(SECRET);
+    expect(events).toEqual(["session-invalid"]);
+  });
+
+  test("names a body that isn't JSON without quoting it", async () => {
+    const response = await post(`{"tools": [${SECRET}`);
+    expect(response.status).toBe(400);
+    const text = await response.text();
+    expect(JSON.parse(text)).toMatchObject({ ok: false });
+    expect(text).not.toContain(SECRET);
   });
 });
 

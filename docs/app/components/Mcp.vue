@@ -12,12 +12,14 @@ import McpHome from "./McpHome.vue";
 import McpProblem from "./McpProblem.vue";
 import McpSamples from "./McpSamples.vue";
 import McpServerMark from "./McpServerMark.vue";
+import McpStep from "./McpStep.vue";
 import SiteTop from "./SiteTop.vue";
 import {
   type McpCheck,
   type McpCheckError,
   type McpProblem as McpProblemGroup,
   type McpRefusedCall,
+  type McpSampleCall,
   type McpSamplePreview,
   type McpSignIn,
   HOME_CLIENTS,
@@ -47,9 +49,15 @@ import { MCP_CLIENTS, MCP_CLIENT_LABELS } from "is-mcp-ok";
   (`error.oauth`), the host says through `signIn` whether this browser can do it, and gets `signIn` when the visitor
   presses the button. A URL fragment such as `#MCP0001-get-blog-post` (`mcpAnchor()`) scrolls to that diagnostic once
   the result is on screen and marks it. Under the problems sit the checker's advice on the tools list, the tokens it costs
-  before any call, and each recorded call's answer, when `result` has them. When the host can call tools from this tab
-  (`canSample`) or has tried (`refused`), the sample calls follow; the view emits `sample` when the visitor asks for
-  them, and the host passes `sampling` while it calls, then `sampleFailed` when it couldn't call at all.
+  before any call, and each recorded call's answer, when `result` has them.
+
+  Between the tools list and the report sits a `step` (`McpStep.vue`): while the host reads the tools from this tab and
+  while the visitor picks calls from `samplePreview`, it shows instead of the report. The view emits `sample` with the
+  calls to make, `skipStep` to see the report without them and `reopenStep` to pick again; the host passes `sampling`
+  while it calls, then `sampleFailed` when it couldn't read or call at all, which offers the agent's prompt instead.
+
+  With `session`, the report comes from a recorded session the host read in this tab: `url` is the server's name, the
+  form never shows, and anchors scroll without touching the fragment, which holds the session.
 */
 const props = defineProps<{
   url?: string;
@@ -61,16 +69,19 @@ const props = defineProps<{
   refused?: McpRefusedCall[];
   canSample?: boolean;
   sampling?: boolean;
+  step?: "reading" | "open";
   samplePreview?: McpSamplePreview[];
   previewRefused?: McpRefusedCall[];
   sampleFailed?: { reason: string; status?: number };
+  session?: boolean;
 }>();
 const emit = defineEmits<{
   check: [url: string];
   restart: [];
   signIn: [];
-  sample: [selected?: string[]];
-  cancelSample: [];
+  sample: [calls: McpSampleCall[]];
+  skipStep: [];
+  reopenStep: [];
 }>();
 
 const TRY = ["https://mcp.deepwiki.com/mcp", "https://nuxt.com/mcp", "https://mcp.linear.app/mcp"];
@@ -97,7 +108,9 @@ const notes = computed(() => problems.value.filter((p) => p.severity === "info")
 const verdict = computed(() => (r.value ? mcpVerdict(r.value) : undefined));
 const sampled = computed(() => r.value?.answers.map((a) => a.tool) ?? []);
 const prompt = computed(() =>
-  r.value && props.url ? mcpFixPrompt(r.value, props.url, problems.value) : "",
+  r.value && props.url
+    ? mcpFixPrompt(r.value, props.session ? "mcp-session.json" : props.url, problems.value)
+    : "",
 );
 const serverLine = computed(() => {
   const s = r.value?.server;
@@ -116,8 +129,8 @@ const cardIds = computed(() => {
 });
 const motion = usePreferredReducedMotion();
 const reportMain = useTemplateRef<HTMLElement>("reportMain");
-async function aim(focus = false) {
-  target.value = r.value ? mcpTarget(problems.value, anchorOf(location.hash)) : undefined;
+async function aim(focus = false, anchor = props.session ? "" : anchorOf(location.hash)) {
+  target.value = r.value ? mcpTarget(problems.value, anchor) : undefined;
   if (!target.value) return;
   await nextTick();
   const el =
@@ -136,12 +149,17 @@ onMounted(() => {
 });
 /** Puts an anchor in the address bar and copies the whole link, the server's URL with it. */
 function link(anchor: string) {
-  history.replaceState(history.state, "", mcpHash(anchor));
+  // A session's fragment is the session itself, so its link goes out whole, without the anchor.
+  if (!props.session) history.replaceState(history.state, "", mcpHash(anchor));
   target.value = mcpTarget(problems.value, anchor);
   copy(location.href, "Link copied", `link:${anchor}`);
 }
 /** Shows the problem an anchor names, as a shared link would, without copying anything. */
 function go(anchor: string) {
+  if (props.session) {
+    target.value = mcpTarget(problems.value, anchor);
+    return void aim(true, anchor);
+  }
   history.replaceState(history.state, "", mcpHash(anchor));
   void aim(true);
 }
@@ -173,7 +191,10 @@ const ask = computed(() =>
             <p v-if="r" class="mc-srv">{{ serverLine }}</p>
           </div>
           <button type="button" data-slot="button" data-variant="ghost" @click="emit('restart')">
-            <span aria-hidden="true">←</span><span class="mc-again">Check another server</span>
+            <span aria-hidden="true">←</span
+            ><span class="mc-again">{{
+              session ? "Open another session" : "Check another server"
+            }}</span>
           </button>
         </div>
         <template v-else>
@@ -238,6 +259,17 @@ const ask = computed(() =>
             </p>
           </div>
 
+          <McpStep
+            v-else-if="r && step"
+            :url="url ?? ''"
+            :reading="step === 'reading'"
+            :preview="samplePreview"
+            :refused="previewRefused"
+            :signed-in="r.signedIn"
+            @call="emit('sample', $event)"
+            @skip="emit('skipStep')"
+          />
+
           <div v-else-if="r && verdict" class="mc-res">
             <div class="mc-verdict">
               <h2 class="px" :class="verdict.status !== 'ok' && `s-${verdict.status}`">
@@ -255,6 +287,10 @@ const ask = computed(() =>
               </button>
               <p v-if="r.signedIn" class="mc-small mc-wide">
                 Read in this tab with your sign-in. Nothing was sent to ismcpok.dev.
+              </p>
+              <p v-if="session" class="mc-small mc-wide">
+                Read from a recorded session in this tab. Its link carries the server's real
+                answers, so share it only with people who may see them.
               </p>
               <details v-if="r.ci" class="mc-fold mc-wide">
                 <summary>Run in CI</summary>
@@ -310,17 +346,15 @@ const ask = computed(() =>
               <McpBudget v-if="r.budget.tools.length" :budget="r.budget" />
               <McpAnswers v-if="r.answers.length" :answers="r.answers" :labels="labels" />
               <McpSamples
-                v-if="canSample || refused"
+                v-if="!session && (canSample || refused)"
+                :url="url ?? ''"
                 :sampled="sampled"
                 :refused="refused"
-                :can-sample="canSample"
+                :can-reopen="canSample && !!samplePreview?.length"
                 :sampling="sampling"
-                :preview="samplePreview"
-                :preview-refused="previewRefused"
                 :failed="sampleFailed"
-                :signed-in="r.signedIn"
-                @sample="emit('sample', $event)"
-                @cancel="emit('cancelSample')"
+                :no-read-only="!!samplePreview && !samplePreview.length"
+                @reopen="emit('reopenStep')"
               />
             </div>
           </div>
