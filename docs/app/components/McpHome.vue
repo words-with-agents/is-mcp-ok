@@ -121,8 +121,9 @@ Error: Process completed with exit code 1.`;
         <details>
           <summary>Does it call my tools?</summary>
           <p>
-            No. It reads <code>tools/list</code> once. Optional sample calls run from your tab,
-            read-only tools only.
+            Only the ones you pick. It reads <code>tools/list</code>, then offers the read-only
+            tools with arguments you can edit. The calls you confirm run from your tab, never from
+            ismcpok.dev.
           </p>
         </details>
         <details>

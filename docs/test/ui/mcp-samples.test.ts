@@ -3,7 +3,8 @@ import { createApp, h, nextTick } from "vue";
 import { describe, expect, it, vi } from "vite-plus/test";
 import McpBudget from "../../app/components/McpBudget.vue";
 import McpSamples from "../../app/components/McpSamples.vue";
-import type { McpCheckBudget } from "../../app/lib/mcp";
+import McpStep from "../../app/components/McpStep.vue";
+import { MCP_SESSION_GUIDE, mcpSessionPrompt, type McpCheckBudget } from "../../app/lib/mcp";
 
 function mount(component: unknown, props: Record<string, unknown>) {
   const root = document.createElement("div");
@@ -12,73 +13,117 @@ function mount(component: unknown, props: Record<string, unknown>) {
   return root;
 }
 
-describe("the MCP check's sample calls and budget in the browser", () => {
-  it("asks the host to preview without selecting tools", () => {
-    const asked: (string[] | undefined)[] = [];
-    const root = mount(McpSamples, {
-      sampled: [],
-      canSample: true,
-      onSample: (selected?: string[]) => asked.push(selected),
-    });
-    const button = root.querySelector<HTMLButtonElement>("button")!;
-    expect(button.textContent!.trim()).toBe("Preview sample calls");
-    button.click();
-    expect(asked).toEqual([undefined]);
+describe("the step before the report", () => {
+  it("copies a prompt short enough to paste, pointing at the hosted guide", () => {
+    const prompt = mcpSessionPrompt("https://mcp.example.com/mcp");
+    expect(prompt).toContain(MCP_SESSION_GUIDE);
+    expect(prompt).toContain("https://mcp.example.com/mcp");
+    expect(prompt.length).toBeLessThan(200);
+    expect(mcpSessionPrompt()).toContain("an MCP server you're connected to");
   });
 
-  it("shows arguments and sends only selected tools after confirmation", async () => {
-    const asked = vi.fn();
-    const root = mount(McpSamples, {
-      sampled: [],
-      canSample: true,
-      signedIn: true,
-      onSample: asked,
-      preview: [
-        { name: "search", arguments: { query: "a" } },
-        { name: "list", arguments: {} },
-      ],
-    });
-    expect(root.textContent).toContain('"query":"a"');
-    expect(root.textContent).toContain("could change your data");
-    const submit = root.querySelector<HTMLButtonElement>("form button")!;
-    expect(submit.disabled).toBe(true);
-    root.querySelectorAll<HTMLInputElement>("input")[1]!.click();
-    await nextTick();
-    expect(submit.disabled).toBe(false);
-    expect(asked).not.toHaveBeenCalled();
+  const preview = [
+    { name: "search", arguments: { query: "a" }, complete: true },
+    { name: "find_sku", arguments: { sku: null }, complete: false },
+  ];
+  const submit = (root: HTMLElement) =>
     root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
-    expect(asked).toHaveBeenCalledExactlyOnceWith(["list"]);
+
+  it("picks every complete draft and sends the arguments as edited", async () => {
+    const call = vi.fn();
+    const root = mount(McpStep, { url: "https://mcp.example.com/mcp", preview, onCall: call });
+    const boxes = root.querySelectorAll<HTMLInputElement>("input[type=checkbox]");
+    expect([...boxes].map((box) => box.checked)).toEqual([true, false]);
+    expect(root.textContent).toContain("fill in the nulls");
+    const area = root.querySelector<HTMLTextAreaElement>("textarea")!;
+    area.value = '{ "query": "blue mug" }';
+    area.dispatchEvent(new Event("input"));
+    await nextTick();
+    expect(root.querySelector("form button")!.textContent).toContain("Call 1 tool");
+    submit(root);
+    expect(call).toHaveBeenCalledExactlyOnceWith([
+      { name: "search", arguments: { query: "blue mug" } },
+    ]);
   });
 
-  it("says why when the host couldn't call at all", () => {
+  it("leaves schema annotation suggestions unchecked", () => {
+    const root = mount(McpStep, {
+      url: "https://mcp.example.com/mcp",
+      preview: [{ name: "search", arguments: { count: 0 }, complete: true, review: true }],
+    });
+    expect(root.querySelector<HTMLInputElement>("input[type=checkbox]")?.checked).toBe(false);
+    expect(root.textContent).toContain("check the suggested arguments");
+  });
+
+  it("holds the calls while a picked draft isn't a JSON object", async () => {
+    const call = vi.fn();
+    const root = mount(McpStep, { url: "https://mcp.example.com/mcp", preview, onCall: call });
+    const area = root.querySelector<HTMLTextAreaElement>("textarea")!;
+    area.value = "[1]";
+    area.dispatchEvent(new Event("input"));
+    await nextTick();
+    expect(root.textContent).toContain("Arguments are a JSON object");
+    expect(root.querySelector<HTMLButtonElement>("form button")!.disabled).toBe(true);
+    submit(root);
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("picks nothing for a signed-in visitor, whose account the calls would use", () => {
+    const root = mount(McpStep, {
+      url: "https://mcp.example.com/mcp",
+      preview,
+      signedIn: true,
+      refused: [{ name: "delete", reason: "not-read-only" }],
+    });
+    const boxes = root.querySelectorAll<HTMLInputElement>("input[type=checkbox]");
+    expect([...boxes].some((box) => box.checked)).toBe(false);
+    expect(root.textContent).toContain("the calls use your sign-in");
+    expect(root.textContent).toContain("1 tool not marked read-only, never called");
+  });
+
+  it("skips to the report, marked as not recommended, even while reading", () => {
+    const skip = vi.fn();
+    const root = mount(McpStep, {
+      url: "https://mcp.example.com/mcp",
+      reading: true,
+      onSkip: skip,
+    });
+    expect(root.querySelector("form")).toBeNull();
+    expect(root.textContent).toContain("Not recommended");
+    expect(root.textContent).toContain("Copy prompt for your agent");
+    [...root.querySelectorAll("button")].find((b) => b.textContent!.includes("Skip"))!.click();
+    expect(skip).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the MCP check's sample calls and budget in the browser", () => {
+  it("lists what was called and what wasn't, and offers the step again", () => {
+    const reopen = vi.fn();
     const root = mount(McpSamples, {
+      url: "https://mcp.example.com/mcp",
+      sampled: ["search", "search"],
+      refused: [{ name: "write", reason: "not-read-only" }],
+      canReopen: true,
+      onReopen: reopen,
+    });
+    expect(root.querySelector(".mc-called")!.textContent!.trim()).toBe("search");
+    expect(root.querySelector(".mc-per")!.textContent).toContain("Not marked read-only");
+    expect(root.textContent).not.toContain("Copy prompt");
+    const button = root.querySelector<HTMLButtonElement>("button")!;
+    expect(button.textContent!.trim()).toBe("Change the calls");
+    button.click();
+    expect(reopen).toHaveBeenCalledOnce();
+  });
+
+  it("says why when the host couldn't call at all, and hands over to the agent", () => {
+    const root = mount(McpSamples, {
+      url: "https://mcp.example.com/mcp",
       sampled: [],
-      canSample: true,
       failed: { reason: "network" },
     });
     expect(root.textContent).toContain("This tab couldn't reach the server");
-    expect(root.textContent).not.toContain("with your sign-in");
-  });
-
-  it("distinguishes preview skips from the completed sample batch", () => {
-    const cancel = vi.fn();
-    const root = mount(McpSamples, {
-      sampled: ["search"],
-      refused: [{ name: "write", reason: "not-read-only" }],
-      canSample: true,
-      preview: [],
-      previewRefused: [{ name: "search", reason: "arguments-too-large" }],
-      onCancel: cancel,
-    });
-    expect(root.querySelector("form")?.textContent).toContain("Skipped in this preview");
-    expect(root.querySelector("form")?.textContent).toContain(
-      "Sample arguments exceed the size budget",
-    );
-    expect(root.querySelector("form")?.textContent).not.toContain("write");
-    expect(root.textContent).toContain("Called in the last run");
-    expect(root.textContent).toContain("Not called in the last run");
-    root.querySelector<HTMLButtonElement>("form button")!.click();
-    expect(cancel).toHaveBeenCalledOnce();
+    expect(root.textContent).toContain("Copy prompt for your agent");
+    expect(root.textContent).not.toContain("Pick tools to call");
   });
 
   it("opens the rest of the budget and keeps the button below it as Show less", async () => {

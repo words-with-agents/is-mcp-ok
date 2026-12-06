@@ -1661,3 +1661,82 @@
     font-size: 16px;
   }
 }
+
+/* ─── The step between the tools list and the report: the calls to make, then the agent's prompt ─── */
+:where(.ismcpok) .mc-step {
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+  padding-top: 28px;
+}
+:where(.ismcpok) .mc-step h2 {
+  font-size: 26px;
+}
+:where(.ismcpok) .mc-step form {
+  display: grid;
+  gap: 14px;
+}
+:where(.ismcpok) .mc-calls {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:where(.ismcpok) .mc-calls li {
+  display: grid;
+  gap: 6px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+:where(.ismcpok) .mc-calls label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+:where(.ismcpok) .mc-args {
+  height: auto;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+:where(.ismcpok) .mc-args[aria-invalid="true"] {
+  border-color: var(--s-error);
+}
+:where(.ismcpok) .mc-bad {
+  color: var(--s-error);
+}
+:where(.ismcpok) :is(.mc-step-go, .mc-step-skip) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+:where(.ismcpok) .mc-agent {
+  display: grid;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+/* ─── The session page: a dropped file or a link's session ─── */
+:where(.ismcpok) .mc-drop {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 40px 20px;
+  border: 1px dashed var(--input);
+  border-radius: 10px;
+  text-align: center;
+}
+:where(.ismcpok) .mc-drop[data-over] {
+  border-color: var(--acc);
+  background: var(--acc-tint);
+}
+:where(.ismcpok) .mc-errors {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  font: 400 12.5px var(--font-mono);
+}

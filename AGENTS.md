@@ -9,7 +9,7 @@ Checks a remote MCP server's `tools/list` (and, when asked, its read-only tool a
 - The library has no runtime dependencies. The CLI's own dependencies, such as readerly, are devDependencies that `vp pack` bundles into `dist`. Only the CLI parses argv, and its `bin` is separate from the entry that runs in Workers.
 - `fetch` never follows redirects, in the library, the CLI and the site's server.
 - A report holds counts, rule ids, pointers and key names, never a tool argument, an answer's value or error text. Tokens, URLs, hosts and tool names never reach a log or a counter; counters hold one count per UTC day and outcome.
-- The server never calls a tool and rejects a body with `calls`. Sample calls run from the visitor's tab or the CLI, with `readOnlyHint: true` tools only.
+- The server never calls a tool. `POST /api/mcp` rejects a body with `calls`. `POST /api/mcp/session` is the one route that receives a session's answers: it parses the session, answers `ok` or the parse errors (JSON paths and value-free messages), and discards it, with no storage, no log line and a counter of the outcome alone. The CLI (`is-mcp-ok <file>`, `--web`) and the session page run the same `checkMcpSession` locally, so nothing needs the route. Sample calls run from the visitor's tab or the CLI, with `readOnlyHint: true` tools only, and only the calls the visitor or the user picked.
 - Each client rule cites its source. Observations record what a real client did with the rule's fixture. The fixtures the site serves are public and hold invented data only.
 - There is one site and one deploy; Workers Builds deploys `main`. Staging copies are not part of the setup.
 

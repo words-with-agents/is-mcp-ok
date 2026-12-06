@@ -16,8 +16,8 @@ import { useMcpCheck } from "~/utils/mcpCheck";
   server here. Nothing about that read, neither the URL nor the tool list nor the token, goes to `/api/mcp`. The token
   stays in that module's memory for the page's life, so the visitor can sample calls with it.
 
-  Sample calls to a checked server's read-only tools go from this tab too (`utils/mcpLocal.ts`); the Worker never
-  calls a tool.
+  Once a report lands, this tab reads the server's tools itself and offers the read-only ones, with arguments to edit,
+  before the report (`utils/mcpLocal.ts`); the calls go from this tab too, and the Worker never calls a tool.
 */
 const route = useRoute();
 const requestUrl = useRequestURL();
@@ -35,6 +35,7 @@ const {
   signIn,
   refused,
   sampling,
+  step,
   samplePreview,
   previewRefused,
   sampleFailed,
@@ -42,7 +43,8 @@ const {
   scan,
   clear,
   sample,
-  cancelSample,
+  skipStep,
+  reopenStep,
   startSignIn,
   returned,
   pageShown,
@@ -125,6 +127,7 @@ function restart() {
     :refused="refused"
     :can-sample="canSample"
     :sampling="sampling"
+    :step="step"
     :sample-preview="samplePreview"
     :preview-refused="previewRefused"
     :sample-failed="sampleFailed"
@@ -132,6 +135,7 @@ function restart() {
     @restart="restart"
     @sign-in="startSignIn"
     @sample="sample"
-    @cancel-sample="cancelSample"
+    @skip-step="skipStep"
+    @reopen-step="reopenStep"
   />
 </template>

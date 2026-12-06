@@ -17,7 +17,13 @@ export {
   type McpRefusedCall,
   type McpSampleCall,
 } from "./fetch.ts";
-export { normalizeSession, normalizeToolList, normalizeToolResult } from "./input.ts";
+export {
+  checkMcpSession,
+  normalizeSession,
+  normalizeToolList,
+  normalizeToolResult,
+  type McpSessionCheck,
+} from "./input.ts";
 export { listAdvice } from "./list-rules.ts";
 export { MCP_CLIENT_VARIANTS, mcpObservations } from "./observations.ts";
 export {
@@ -47,6 +53,12 @@ export {
   type McpReport,
   type McpReportOptions,
 } from "./report.ts";
+export {
+  MCP_SESSION_LINK_MAX,
+  MCP_SESSION_PAGE,
+  mcpSessionLink,
+  readMcpSessionLink,
+} from "./session-link.ts";
 export { checkMcpToolResult, type CheckMcpToolResultOptions } from "./result.ts";
 export { walkSchema, type SchemaNode } from "./schema.ts";
 export { claudeTokens, MCP_CHARS_PER_TOKEN } from "./tokens.ts";

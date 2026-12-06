@@ -31,6 +31,7 @@ const props = defineProps<{
   tools?: number;
   target?: { anchor: string };
   first?: boolean;
+  noCopy?: boolean;
 }>();
 const emit = defineEmits<{ link: [anchor: string] }>();
 
@@ -164,6 +165,7 @@ async function showAll(index: number, event: MouseEvent) {
           problem.code
         }}</a>
         <button
+          v-if="!noCopy"
           type="button"
           data-slot="button"
           data-size="sm"
@@ -199,7 +201,7 @@ async function showAll(index: number, event: MouseEvent) {
             :tabindex="d.tool === undefined || on(d, n) !== undefined ? -1 : undefined"
           >
             <a
-              v-if="d.tool !== undefined"
+              v-if="d.tool !== undefined && !noCopy"
               class="mc-tn"
               :href="mcpHash(mcpAnchor(d))"
               :aria-describedby="sec.tip ? exactId(d) : undefined"
@@ -207,7 +209,7 @@ async function showAll(index: number, event: MouseEvent) {
               @mouseenter="sec.tip && tipUnder($event, md(d.fix))"
               @mouseleave="hideTip"
               >{{ d.tool }}</a
-            ><span v-else class="mc-tn">server</span>
+            ><span v-else class="mc-tn">{{ d.tool ?? "server" }}</span>
             <template v-if="sec.tip">
               <button
                 type="button"

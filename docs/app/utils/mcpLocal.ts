@@ -4,6 +4,7 @@ import {
   McpFetchError,
   mcpReport,
   type McpFetchErrorReason,
+  type McpSampleCall,
   type McpTool,
 } from "is-mcp-ok";
 import type { McpCheck, McpRefusedCall, McpSamplePreview } from "../lib/mcp";
@@ -19,7 +20,12 @@ type McpSampleOutcome =
   | { state: "done"; report: McpCheck; refused: McpRefusedCall[] }
   | SampleFailure;
 
-type SampleFailure = { state: "failed"; reason: McpFetchErrorReason; status?: number };
+type SampleFailure = {
+  state: "failed";
+  /** `no-calls` when every approved call was over the size budget. */
+  reason: McpFetchErrorReason | "no-calls";
+  status?: number;
+};
 
 interface SampleMcpOptions {
   /** Sent with every request, such as the signed-in tab's `authorization`. */
@@ -28,6 +34,11 @@ interface SampleMcpOptions {
   signal?: AbortSignal;
 }
 
+/**
+  Reads the server's tools from this tab and drafts one call per read-only tool, without calling any: arguments filled
+  from each input schema (`sampleArguments`), or, when a required value can't be made up, a draft with `null` where the
+  visitor has to fill it in, marked `complete: false`. Every other tool is in `refused`.
+*/
 export async function previewMcp(
   url: string,
   options: SampleMcpOptions = {},
@@ -38,18 +49,17 @@ export async function previewMcp(
     const list = await fetchMcpToolList(url, { clientInfo: CLIENT_INFO, ...options });
     const calls: McpSamplePreview[] = [];
     const refused: McpRefusedCall[] = [];
-    let remaining = MAX_PREVIEW_BYTES - 2;
     for (const [name, tools] of groupTools(list.tools)) {
       if (!tools.every((tool) => tool.annotations?.readOnlyHint === true)) {
         refused.push({ name, reason: "not-read-only" });
         continue;
       }
-      const candidate = groupCandidate(name, tools, remaining);
-      if (typeof candidate === "string") refused.push({ name, reason: candidate });
-      else {
-        calls.push(candidate.call);
-        remaining -= candidate.bytes;
-      }
+      const candidate = groupCandidate(name, tools, MAX_CANDIDATE_BYTES);
+      calls.push(
+        typeof candidate === "string"
+          ? { name, arguments: draftArguments(tools[0]!), complete: false }
+          : { ...candidate.call, complete: true },
+      );
     }
     return { state: "ready", calls, refused };
   } catch (error) {
@@ -57,38 +67,33 @@ export async function previewMcp(
   }
 }
 
-/** Dispatch only approved arguments that the calling session can still derive from its own list. */
+/**
+  Calls the tools the visitor approved, with the arguments as they left them, from this tab. The session re-reads
+  tools/list first, and `fetchMcpSession` calls only those still listed with `readOnlyHint: true`. Arguments past the
+  size budget are refused before any request.
+*/
 export async function sampleMcp(
   url: string,
-  approved: readonly McpSamplePreview[],
+  approved: readonly McpSampleCall[],
   options: SampleMcpOptions = {},
 ): Promise<McpSampleOutcome> {
+  const skipped: McpRefusedCall[] = [];
+  let remaining = MAX_PREVIEW_BYTES;
+  const calls = approved.filter((call) => {
+    const bytes = encoder.encode(JSON.stringify(call)).length;
+    if (bytes > MAX_CANDIDATE_BYTES || bytes > remaining) {
+      skipped.push({ name: call.name, reason: "arguments-too-large" });
+      return false;
+    }
+    remaining -= bytes;
+    return true;
+  });
+  if (!calls.length) return { state: "failed", reason: "no-calls" };
   try {
-    const skipped: McpRefusedCall[] = [];
     const { session, refused } = await fetchMcpSession(url, {
       clientInfo: CLIENT_INFO,
       ...options,
-      calls: (list) => {
-        const groups = groupTools(list.tools);
-        let remaining = MAX_PREVIEW_BYTES - 2;
-        return approved.flatMap((call) => {
-          const tools = groups.get(call.name);
-          if (!tools || !tools.every((tool) => tool.annotations?.readOnlyHint === true))
-            return [call];
-          const candidate = groupCandidate(call.name, tools, remaining);
-          if (typeof candidate !== "string") {
-            if (JSON.stringify(candidate.call.arguments) === JSON.stringify(call.arguments)) {
-              remaining -= candidate.bytes;
-              return [candidate.call];
-            }
-          }
-          skipped.push({
-            name: call.name,
-            reason: candidate === "arguments-too-large" ? candidate : "arguments-changed",
-          });
-          return [];
-        });
-      },
+      calls: calls.map(({ name, arguments: args }) => ({ name, arguments: args })),
       timeout: 30_000,
       deadline: 120_000,
     });
@@ -127,7 +132,7 @@ function groupCandidate(
   remaining: number,
 ): { call: McpSamplePreview; bytes: number } | "no-arguments" | "arguments-too-large" {
   try {
-    const budget = { left: MAX_LENGTH, bytes: MAX_CANDIDATE_BYTES };
+    const budget: SampleBudget = { left: MAX_LENGTH, bytes: MAX_CANDIDATE_BYTES };
     charge(budget, '{"name":,"arguments":},'.length);
     chargeScalar(budget, name);
     const start = budget.bytes;
@@ -145,7 +150,9 @@ function groupCandidate(
       bytes = MAX_CANDIDATE_BYTES - budget.bytes;
     }
     if (bytes > remaining) return "arguments-too-large";
-    return args ? { call: { name, arguments: args }, bytes } : "no-arguments";
+    return args
+      ? { call: { name, arguments: args, ...(budget.review ? { review: true } : {}) }, bytes }
+      : "no-arguments";
   } catch (error) {
     if (error instanceof SampleTooLarge) return "arguments-too-large";
     throw error;
@@ -174,12 +181,34 @@ const DIALECTS = new Set([
 ]);
 
 /**
-  The smallest arguments `tool`'s input schema accepts: its required properties only, each with the least value its
-  schema allows. Undefined when a required value can't be made up, such as a string with a `pattern`.
+  Arguments `tool`'s input schema accepts: its required properties only, each with the value its schema suggests (the
+  first of its `examples`, its `default`, its first `enum` value) or else the least value it allows. Undefined when a
+  required value can't be made up, such as a string with a `pattern` and no example.
 */
 export function sampleArguments(tool: McpTool): Record<string, unknown> | undefined {
   const candidate = groupCandidate(tool.name, [tool], MAX_PREVIEW_BYTES);
   return typeof candidate === "string" ? undefined : candidate.call.arguments;
+}
+
+/** The required properties, each filled as `sampleArguments` would or left `null` for the visitor to fill in. */
+function draftArguments(tool: McpTool): Record<string, unknown> {
+  const schema = tool.inputSchema;
+  if (!schema) return {};
+  const properties = isObject(schema.properties) ? schema.properties : {};
+  const required = Array.isArray(schema.required) ? schema.required : [];
+  const draft: Record<string, unknown> = {};
+  for (const name of required) {
+    if (typeof name !== "string") continue;
+    const budget = { left: MAX_LENGTH, bytes: MAX_CANDIDATE_BYTES };
+    let value: unknown = MISSING;
+    try {
+      if (Object.hasOwn(properties, name)) value = sampleValue(properties[name], schema, 1, budget);
+    } catch (error) {
+      if (!(error instanceof SampleTooLarge)) throw error;
+    }
+    draft[name] = value === MISSING ? null : value;
+  }
+  return draft;
 }
 
 function makeArguments(tool: McpTool, budget: SampleBudget): Record<string, unknown> | undefined {
@@ -193,7 +222,7 @@ function makeArguments(tool: McpTool, budget: SampleBudget): Record<string, unkn
 /** What the sample functions return when no value fits. */
 const MISSING = Symbol("missing");
 
-type SampleBudget = { left: number; bytes: number };
+type SampleBudget = { left: number; bytes: number; review?: boolean };
 class SampleTooLarge extends Error {}
 
 function charge(budget: SampleBudget, bytes: number) {
@@ -270,6 +299,17 @@ function generateValue(
   if ("const" in node && only(node, root, "const")) {
     chargeLiteral(budget, node.const, depth);
     return node.const;
+  }
+  // The schema's own realistic value: its first example, then its default.
+  if (Array.isArray(node.examples) && node.examples.length) {
+    chargeLiteral(budget, node.examples[0], depth);
+    budget.review = true;
+    return node.examples[0];
+  }
+  if ("default" in node) {
+    chargeLiteral(budget, node.default, depth);
+    budget.review = true;
+    return node.default;
   }
   if (Array.isArray(node.enum) && only(node, root, "enum") && node.enum.length) {
     chargeLiteral(budget, node.enum[0], depth);

@@ -13,31 +13,97 @@ import type {
  * `tools/list` response, so callers can pass whatever their MCP client or test captured.
  */
 export function normalizeToolList(input: unknown): McpToolList {
-  if (Array.isArray(input)) return { tools: validateTools(input) };
-  if (isRecord(input)) {
-    rejectJsonRpcError(input, "tools/list");
-    if (Array.isArray(input.tools)) {
-      const initialize =
-        input.initialize === undefined ? undefined : validateInitialize(input.initialize);
-      return { ...(initialize ? { initialize } : {}), tools: validateTools(input.tools) };
-    }
-    if ("jsonrpc" in input && isRecord(input.result) && Array.isArray(input.result.tools))
-      return { tools: validateTools(input.result.tools) };
-  }
-  throw new TypeError(
-    "Expected a tools array, `{ tools }`, `{ initialize, tools }`, or a JSON-RPC tools/list response.",
-  );
+  return orThrow((errors) => readToolList(input, errors));
 }
 
 /**
  * Accepts what `normalizeToolList` accepts, plus `calls: [{ name, arguments?, result }]` on an
  * object, where each `result` may be a `tools/call` result or the JSON-RPC response carrying it.
+ * Throws one TypeError that names every problem `checkMcpSession` finds.
  */
 export function normalizeSession(input: unknown): McpSession {
-  const list = normalizeToolList(input);
-  if (!isRecord(input) || input.calls === undefined) return list;
-  if (!Array.isArray(input.calls)) throw new TypeError("`calls` must be an array.");
-  return { ...list, calls: input.calls.map(validateCall) };
+  return orThrow((errors) => readSession(input, errors));
+}
+
+/** What `checkMcpSession` finds: the session, or every problem with it. */
+export type McpSessionCheck = { ok: true; session: McpSession } | { ok: false; errors: string[] };
+
+/** The most problems `checkMcpSession` lists; past it, a last line counts the rest. */
+const MAX_ERRORS = 20;
+
+/**
+ * `normalizeSession` without throwing: the session, or every problem it has, each a JSON path and
+ * what is wrong there. A message never quotes a value from the input, so it is safe to print, send
+ * back from an API or show beside a shared session.
+ */
+export function checkMcpSession(input: unknown): McpSessionCheck {
+  const errors: string[] = [];
+  const session = readSession(input, errors);
+  if (!errors.length && session) return { ok: true, session };
+  const shown = errors.slice(0, MAX_ERRORS);
+  if (errors.length > MAX_ERRORS) shown.push(`…and ${errors.length - MAX_ERRORS} more.`);
+  return { ok: false, errors: shown };
+}
+
+function orThrow<T>(read: (errors: string[]) => T | undefined): T {
+  const errors: string[] = [];
+  const value = read(errors);
+  if (errors.length || value === undefined) throw new TypeError(errors.join(" "));
+  return value;
+}
+
+/** Runs one validator, adding its TypeError to `errors` instead of throwing. */
+function attempt<T>(errors: string[], validate: () => T): T | undefined {
+  try {
+    return validate();
+  } catch (error) {
+    // The validators here throw only TypeErrors.
+    if (!(error instanceof TypeError)) throw error;
+    errors.push(error.message);
+    return undefined;
+  }
+}
+
+function readToolList(input: unknown, errors: string[]): McpToolList | undefined {
+  if (Array.isArray(input)) return { tools: readTools(input, errors) };
+  if (isRecord(input)) {
+    const before = errors.length;
+    attempt(errors, () => rejectJsonRpcError(input, "tools/list"));
+    if (errors.length > before) return undefined;
+    if (Array.isArray(input.tools)) {
+      const initialize =
+        input.initialize === undefined
+          ? undefined
+          : attempt(errors, () => validateInitialize(input.initialize));
+      return { ...(initialize ? { initialize } : {}), tools: readTools(input.tools, errors) };
+    }
+    if ("jsonrpc" in input && isRecord(input.result) && Array.isArray(input.result.tools))
+      return { tools: readTools(input.result.tools, errors) };
+  }
+  errors.push(
+    "Expected a tools array, `{ tools }`, `{ initialize, tools }`, or a JSON-RPC tools/list response.",
+  );
+  return undefined;
+}
+
+function readSession(input: unknown, errors: string[]): McpSession | undefined {
+  const list = readToolList(input, errors);
+  if (!list || !isRecord(input) || input.calls === undefined) return list;
+  if (!Array.isArray(input.calls)) {
+    errors.push("`calls` must be an array.");
+    return undefined;
+  }
+  const calls = input.calls.map((call, index) => attempt(errors, () => validateCall(call, index)));
+  return { ...list, calls: calls.filter((call) => call !== undefined) };
+}
+
+function readTools(tools: unknown[], errors: string[]): McpTool[] {
+  const valid: McpTool[] = [];
+  for (const [index, tool] of tools.entries()) {
+    if (isMcpTool(tool)) valid.push(tool);
+    else errors.push(`tools[${index}] is not an MCP tool with a string \`name\`.`);
+  }
+  return valid;
 }
 
 function validateCall(call: unknown, index: number): McpCall {
@@ -109,11 +175,5 @@ function isMcpTool(tool: unknown): tool is McpTool {
 }
 
 export function validateTools(tools: unknown[]): McpTool[] {
-  const valid: McpTool[] = [];
-  for (const [index, tool] of tools.entries()) {
-    if (!isMcpTool(tool))
-      throw new TypeError(`tools[${index}] is not an MCP tool with a string \`name\`.`);
-    valid.push(tool);
-  }
-  return valid;
+  return orThrow((errors) => readTools(tools, errors));
 }

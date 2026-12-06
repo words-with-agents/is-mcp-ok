@@ -1,11 +1,11 @@
-import { HTTPError, defineHandler, type H3Event } from "nitro/h3";
+import { HTTPError, defineHandler } from "nitro/h3";
 import { requireRateLimit } from "vite-hub/rate-limit";
 import {
-  MCP_MAX_BYTES,
   McpScanError,
   clientKey,
   countMcpEvent,
   parseMcpScanInput,
+  readJson,
   scanEvent,
   scanMcp,
   type McpScanInput,
@@ -43,30 +43,3 @@ export default defineHandler(async (event) => {
     });
   }
 });
-
-async function readJson(event: H3Event): Promise<unknown> {
-  const tooLarge = () =>
-    new McpScanError("too-large", `The request body passed ${MCP_MAX_BYTES / 1024 / 1024} MiB.`);
-  if (Number(event.req.headers.get("content-length")) > MCP_MAX_BYTES) throw tooLarge();
-  const reader = event.req.body?.getReader();
-  if (!reader)
-    throw new McpScanError("invalid-input", "Send a JSON body: { url } or { toolList }.");
-  const decoder = new TextDecoder();
-  let text = "";
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MCP_MAX_BYTES) {
-      void reader.cancel().catch(() => {});
-      throw tooLarge();
-    }
-    text += decoder.decode(value, { stream: true });
-  }
-  try {
-    return JSON.parse(text + decoder.decode());
-  } catch {
-    throw new McpScanError("invalid-input", "The request body isn't JSON.");
-  }
-}
