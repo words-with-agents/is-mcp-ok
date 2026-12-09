@@ -8,6 +8,11 @@ const fixtures = listRuleFixtures(MCP_SESSION_SENTINEL);
 
 const RULES = [
   "list/description-no-when",
+  "list/description-short",
+  "list/description-shouts",
+  "list/description-example",
+  "list/parameter-no-description",
+  "list/too-many-tools",
   "list/output-dotted-keys",
   "list/output-mixed-keys",
   "list/output-open-object",
@@ -61,7 +66,7 @@ test.each([
 });
 
 test.each([
-  "Finds invoices.",
+  "Finds invoices for one customer, newest first.",
   "Ask any question about a repository and get an answer.",
   "You must call find_invoices first to get an id.",
   "",
@@ -70,8 +75,84 @@ test.each([
   expect(rules(described(description))).toEqual(["list/description-no-when"]);
 });
 
+test.each([
+  ["Use this to list invoices.", true],
+  ["  Use this to list invoices.   ", true],
+  ["Use this to list a customer's invoices, newest first.", false],
+])("description-short on %j is %s", (description, fires) => {
+  expect(rules(described(description)).includes("list/description-short")).toBe(fires);
+});
+
+test("description-short leaves a missing description to description-no-when", () => {
+  expect(rules(described(undefined))).toEqual(["list/description-no-when"]);
+  expect(rules(described(""))).toEqual(["list/description-no-when"]);
+});
+
+test.each([
+  ["Use this to read a file. NEVER guess the path.", true],
+  ["IMPORTANT: use this to read a file, never a directory.", true],
+  ["Use this to read a file. It is ALWAYS UTF-8.", true],
+  ["Use this to read a file. Never guess the path; MUSTARD is not a word here.", false],
+  ["Use this to read a file, and it is important to pass a path.", false],
+])("description-shouts on %j is %s", (description, fires) => {
+  expect(rules(described(description)).includes("list/description-shouts")).toBe(fires);
+});
+
+test.each([
+  ["Use this to read a file.\nExample: t(path='a.txt')", true],
+  ["Use this to read a file. Example call: path a.txt", true],
+  ["Use this to read a file, such as:\n```\nt path=a.txt\n```", true],
+  ["Use this to read a file. Called as t({ path: 'a.txt' }).", true],
+  ["Use this to read a file; for example a log or a config.", false],
+  ["Use this to read a file. It is not a counterexample: nothing here.", false],
+])("description-example on %j is %s", (description, fires) => {
+  expect(rules(described(description)).includes("list/description-example")).toBe(fires);
+});
+
+test("parameter-no-description names the bare parameters, counted, on the properties", () => {
+  const list: McpToolList = {
+    tools: [
+      {
+        name: "t",
+        description: "Use this when testing the list rules here.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            id: { type: "string", description: "The id." },
+            limit: { type: "integer" },
+            cursor: { type: "string", description: "  " },
+          },
+        },
+      },
+    ],
+  };
+  expect(listAdvice(list)).toEqual([
+    expect.objectContaining({
+      rule: "list/parameter-no-description",
+      tool: "t",
+      pointer: "/inputSchema/properties",
+      keys: ["cursor", "limit"],
+      count: 2,
+    }),
+  ]);
+});
+
+test("too-many-tools fires above 30 and reports the count, not a tool", () => {
+  const tools = (n: number): McpToolList => ({
+    tools: Array.from({ length: n }, (_, i) => ({
+      name: `t${i}`,
+      description: "Use this when testing the list rules here.",
+    })),
+  });
+  expect(rules(tools(30))).toEqual([]);
+  expect(listAdvice(tools(31))).toEqual([
+    expect.objectContaining({ rule: "list/too-many-tools", count: 31 }),
+  ]);
+  expect(listAdvice(tools(31))[0]).not.toHaveProperty("tool");
+});
+
 const withOutput = (outputSchema: McpTool["outputSchema"]): McpToolList => ({
-  tools: [{ name: "t", description: "Use this when testing.", outputSchema }],
+  tools: [{ name: "t", description: "Use this when testing the list rules here.", outputSchema }],
 });
 
 test("output-dotted-keys reports the dotted names, nested ones too", () => {
@@ -165,11 +246,19 @@ test.each([
   expect(rules(withOutput(schema))).toEqual([]);
 });
 
-const inputs = (...tools: Record<string, unknown>[]): McpToolList => ({
+const inputs = (...tools: Record<string, Record<string, unknown>>[]): McpToolList => ({
   tools: tools.map((properties, index) => ({
     name: `tool_${index}`,
-    description: "Use this when testing.",
-    inputSchema: { type: "object", properties },
+    description: "Use this when testing the list rules here.",
+    inputSchema: {
+      type: "object",
+      properties: Object.fromEntries(
+        Object.entries(properties).map(([key, schema]) => [
+          key,
+          { description: "A parameter.", ...schema },
+        ]),
+      ),
+    },
   })),
 });
 
@@ -205,7 +294,7 @@ test("concept-spellings leaves abbreviations alone", () => {
 });
 
 test("no-instructions fires only when the server sent initialize", () => {
-  const tools = [{ name: "t", description: "Use this when testing." }];
+  const tools = [{ name: "t", description: "Use this when testing the list rules here." }];
   expect(rules({ tools })).toEqual([]);
   expect(rules({ initialize: {}, tools })).toEqual(["list/no-instructions"]);
   expect(rules({ initialize: { instructions: "  \n" }, tools })).toEqual(["list/no-instructions"]);

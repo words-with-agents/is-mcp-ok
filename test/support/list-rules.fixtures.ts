@@ -6,7 +6,10 @@ const findInvoices = {
   annotations: { readOnlyHint: true },
   inputSchema: {
     type: "object",
-    properties: { customerId: { type: "string" }, limit: { type: "integer" } },
+    properties: {
+      customerId: { type: "string", description: "The customer's id." },
+      limit: { type: "integer", description: "How many invoices to return." },
+    },
     required: ["customerId"],
   },
   outputSchema: {
@@ -30,7 +33,10 @@ const getInvoice = {
   annotations: { readOnlyHint: true },
   inputSchema: {
     type: "object",
-    properties: { customerId: { type: "string" }, invoiceId: { type: "string" } },
+    properties: {
+      customerId: { type: "string", description: "The customer's id." },
+      invoiceId: { type: "string", description: "The invoice's id." },
+    },
     required: ["customerId", "invoiceId"],
   },
 } satisfies McpTool;
@@ -86,6 +92,19 @@ function invoices(
   };
 }
 
+/** The session with extra tools, each described and with documented parameters, up to `count` tools in all. */
+function withTools(session: McpSession, count: number): McpSession {
+  const extra = Array.from({ length: count - session.tools.length }, (_, i): McpTool => ({
+    name: `tool_${i}`,
+    description: `Use this when you need report number ${i}. Returns the report as text.`,
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string", description: "The report's id." } },
+    },
+  }));
+  return { ...session, tools: [...session.tools, ...extra] };
+}
+
 /**
  * A failing and a passing session for each `list/*` rule, keyed `<rule> fail` and `<rule> pass`.
  * Each failing one trips only its rule, and no passing one trips any. Takes the privacy sentinel
@@ -95,7 +114,10 @@ export function listRuleFixtures(sentinel: string): Record<string, McpSession> {
   const S = sentinel;
   return {
     "list/description-no-when fail": invoices(S, {
-      find: { ...findInvoices, description: "Finds a customer's invoices." },
+      find: {
+        ...findInvoices,
+        description: "Finds a customer's invoices, newest first, with totals.",
+      },
     }),
     "list/description-no-when pass": invoices(S, {
       find: {
@@ -104,6 +126,52 @@ export function listRuleFixtures(sentinel: string): Record<string, McpSession> {
           "Finds a customer's invoices. Use it before get_invoice, which needs an invoice id.",
       },
     }),
+    "list/description-short fail": invoices(S, {
+      find: { ...findInvoices, description: "Use this to list invoices." },
+    }),
+    "list/description-short pass": invoices(S, {
+      find: {
+        ...findInvoices,
+        description: "Use this to list invoices. Takes a customer id.",
+      },
+    }),
+    "list/description-shouts fail": invoices(S, {
+      find: {
+        ...findInvoices,
+        description: "Use this to find a customer's invoices. You MUST pass customerId.",
+      },
+    }),
+    "list/description-shouts pass": invoices(S, {
+      find: {
+        ...findInvoices,
+        description: "Use this to find a customer's invoices. Pass the customerId, not a name.",
+      },
+    }),
+    "list/description-example fail": invoices(S, {
+      find: {
+        ...findInvoices,
+        description:
+          'Use this to find a customer\'s invoices.\nExample: find_invoices(customerId="c1")',
+      },
+    }),
+    "list/description-example pass": invoices(S, {
+      find: {
+        ...findInvoices,
+        description: "Use this to find a customer's invoices, for instance the unpaid ones.",
+      },
+    }),
+    "list/parameter-no-description fail": invoices(S, {
+      get: {
+        ...getInvoice,
+        inputSchema: {
+          type: "object",
+          properties: { customerId: { type: "string" }, invoiceId: { type: "string" } },
+        },
+      },
+    }),
+    "list/parameter-no-description pass": invoices(S),
+    "list/too-many-tools fail": withTools(invoices(S), 31),
+    "list/too-many-tools pass": withTools(invoices(S), 30),
     "list/output-dotted-keys fail": invoices(S, {
       find: output({ "invoice.id": { type: "string" }, "invoice.total": { type: "number" } }),
     }),
@@ -146,7 +214,10 @@ export function listRuleFixtures(sentinel: string): Record<string, McpSession> {
         ...getInvoice,
         inputSchema: {
           type: "object",
-          properties: { customer_id: { type: "string" }, invoiceId: { type: "string" } },
+          properties: {
+            customer_id: { type: "string", description: "The customer's id." },
+            invoiceId: { type: "string", description: "The invoice's id." },
+          },
         },
       },
     }),
@@ -156,7 +227,10 @@ export function listRuleFixtures(sentinel: string): Record<string, McpSession> {
         inputSchema: {
           type: "object",
           // `custId` is the same concept abbreviated, which this rule leaves alone.
-          properties: { custId: { type: "string" }, invoiceId: { type: "string" } },
+          properties: {
+            custId: { type: "string", description: "The customer's id." },
+            invoiceId: { type: "string", description: "The invoice's id." },
+          },
         },
       },
     }),

@@ -530,6 +530,11 @@ export const placesOf = (count = 0) => plural(count, "place");
 const RULES: Record<string, string> = {
   "list/no-instructions": "The server gives no instructions",
   "list/description-no-when": "Descriptions don't say when to use the tool",
+  "list/description-short": "Descriptions too short to guide the model",
+  "list/description-shouts": "Descriptions that shout in capitals",
+  "list/description-example": "Descriptions with example calls",
+  "list/parameter-no-description": "Parameters with no description",
+  "list/too-many-tools": "More than 30 tools",
   "list/output-dotted-keys": "Output keys joined with dots",
   "list/output-mixed-keys": "Output keys mix casing styles",
   "list/output-open-object": "Output objects with no shape",

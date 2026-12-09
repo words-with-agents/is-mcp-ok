@@ -588,7 +588,7 @@ describe("is-mcp-ok with recorded calls", () => {
     expect((await run(await writeList("session-list", listOnly))).status).toBe(errors ? 1 : 0);
     expect((await run(file, "--max-warnings", "100")).status).toBe(1);
     const out = result.stdout;
-    expect(out).toMatch(/\n✖ 5 warnings, 5 infos for MCP server orders-fixture 1 at /u);
+    expect(out).toMatch(/\n✖ 5 warnings, 7 infos for MCP server orders-fixture 1 at /u);
     expect(out).toMatch(
       /^budget: 205 Claude tokens for the tools list at 2\.4 characters a token, plus 22 for the instructions\n/u,
     );
