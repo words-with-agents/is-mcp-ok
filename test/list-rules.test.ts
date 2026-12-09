@@ -1,6 +1,8 @@
 import { expect, test } from "vite-plus/test";
 import { listRuleFixtures } from "./support/list-rules.fixtures.ts";
+import { normalizeToolList } from "../src/input.ts";
 import { listAdvice } from "../src/list-rules.ts";
+import { mcpReport } from "../src/report.ts";
 import { MCP_SESSION_SENTINEL } from "./support/session-fixtures.ts";
 import type { McpTool, McpToolList } from "../src/types.ts";
 
@@ -21,6 +23,23 @@ const RULES = [
 ];
 
 const rules = (list: McpToolList) => [...new Set(listAdvice(list).map((advice) => advice.rule))];
+
+test("a non-string description does not suppress report advice for other tools", () => {
+  const list = normalizeToolList({
+    tools: [
+      { name: "invalid", description: 42, inputSchema: { type: "object" } },
+      { name: "lookup", description: "Find a record.", inputSchema: { type: "object" } },
+    ],
+  });
+  const report = mcpReport(list);
+  expect(report.toolCount).toBe(2);
+  expect(report.advice.filter(({ tool }) => tool === "invalid")).toEqual([
+    expect.objectContaining({ rule: "list/description-no-when" }),
+  ]);
+  expect(report.advice).toContainEqual(
+    expect.objectContaining({ rule: "list/description-short", tool: "lookup" }),
+  );
+});
 
 test("every list rule has a failing and a passing fixture, and nothing else is there", () => {
   expect(Object.keys(fixtures).sort()).toEqual(
@@ -107,6 +126,17 @@ test.each([
   ["Use this to read a file. It is not a counterexample: nothing here.", false],
 ])("description-example on %j is %s", (description, fires) => {
   expect(rules(described(description)).includes("list/description-example")).toBe(fires);
+});
+
+test.each([
+  ["lookup", "Use this when other-lookup() returns no results.", false],
+  ["lookup", "Use this when other.lookup() returns no results.", false],
+  ["-lookup", "Use this when you need to call -lookup().", true],
+  ["other.lookup", "Use this when you need to call other.lookup().", true],
+])("description-example checks calls to %s in %j", (name, description, fires) => {
+  expect(rules({ tools: [{ name, description }] }).includes("list/description-example")).toBe(
+    fires,
+  );
 });
 
 test("parameter-no-description names the bare parameters, counted, on the properties", () => {

@@ -13,7 +13,7 @@ const WHEN =
 /** Below this many characters a description has no room for what the tool does and when to use it. */
 const SHORT_DESCRIPTION = 40;
 
-/** More tools than this and every request carries a catalog the model has to choose from. */
+/** Above this many tools, clients that load the full catalog up front carry more schemas. */
 const MAX_TOOLS = 30;
 
 /** Capitals the model reads as pressure: the boosters written for models that under-triggered. */
@@ -28,15 +28,18 @@ export function listAdvice(list: McpToolList): McpAdvice[] {
   return [
     ...noInstructions(list),
     ...tooManyTools(list.tools),
-    ...list.tools.flatMap((tool) => [
-      ...descriptionNoWhen(tool),
-      ...descriptionShort(tool),
-      ...descriptionShouts(tool),
-      ...descriptionExample(tool),
-      ...parameterNoDescription(tool),
-      ...outputKeyAdvice(tool),
-      ...outputOpenObject(tool),
-    ]),
+    ...list.tools.flatMap((tool) => {
+      const description = typeof tool.description === "string" ? tool.description : "";
+      return [
+        ...descriptionNoWhen(tool, description),
+        ...descriptionShort(tool, description),
+        ...descriptionShouts(tool, description),
+        ...descriptionExample(tool, description),
+        ...parameterNoDescription(tool),
+        ...outputKeyAdvice(tool),
+        ...outputOpenObject(tool),
+      ];
+    }),
     ...conceptSpellings(list.tools),
   ];
 }
@@ -53,8 +56,8 @@ function noInstructions(list: McpToolList): McpAdvice[] {
   ];
 }
 
-function descriptionNoWhen(tool: McpTool): McpAdvice[] {
-  if (WHEN.test(tool.description ?? "")) return [];
+function descriptionNoWhen(tool: McpTool, description: string): McpAdvice[] {
+  if (WHEN.test(description)) return [];
   return [
     {
       rule: "list/description-no-when",
@@ -67,10 +70,10 @@ function descriptionNoWhen(tool: McpTool): McpAdvice[] {
   ];
 }
 
-function descriptionShort(tool: McpTool): McpAdvice[] {
-  const description = tool.description?.trim() ?? "";
+function descriptionShort(tool: McpTool, description: string): McpAdvice[] {
+  const length = description.trim().length;
   // A missing description is `list/description-no-when`'s and the client rules' to report.
-  if (description.length === 0 || description.length >= SHORT_DESCRIPTION) return [];
+  if (length === 0 || length >= SHORT_DESCRIPTION) return [];
   return [
     {
       rule: "list/description-short",
@@ -83,8 +86,8 @@ function descriptionShort(tool: McpTool): McpAdvice[] {
   ];
 }
 
-function descriptionShouts(tool: McpTool): McpAdvice[] {
-  if (!SHOUTS.test(tool.description ?? "")) return [];
+function descriptionShouts(tool: McpTool, description: string): McpAdvice[] {
+  if (!SHOUTS.test(description)) return [];
   return [
     {
       rule: "list/description-shouts",
@@ -98,10 +101,11 @@ function descriptionShouts(tool: McpTool): McpAdvice[] {
   ];
 }
 
-function descriptionExample(tool: McpTool): McpAdvice[] {
-  const description = tool.description ?? "";
-  const call = new RegExp(`\\b${escapeRegExp(tool.name)}\\s*\\(`);
-  if (!EXAMPLE.test(description) && !call.test(description)) return [];
+function descriptionExample(tool: McpTool, description: string): McpAdvice[] {
+  const ownCall =
+    tool.name !== "" &&
+    new RegExp(`(?<![\\w.-])${escapeRegExp(tool.name)}\\s*\\(`).test(description);
+  if (!EXAMPLE.test(description) && !ownCall) return [];
   return [
     {
       rule: "list/description-example",
@@ -109,7 +113,7 @@ function descriptionExample(tool: McpTool): McpAdvice[] {
       tool: tool.name,
       pointer: "/description",
       message:
-        "The description has an example call, which the model copies literally and which costs tokens in every request.",
+        "The description has an example call, which the model copies literally and which costs tokens when the description is loaded.",
       fix: "Describe each parameter in its schema, and use enums or formats that carry the intent, instead of showing a call.",
     },
   ];
