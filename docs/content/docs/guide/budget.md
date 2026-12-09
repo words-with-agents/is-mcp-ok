@@ -57,4 +57,4 @@ Tool rows are rounded one by one, while the total is rounded after adding up cha
 
 ## List advice
 
-`advice` holds rules on the list that cost tokens or calls without failing anything: no server instructions, a description that never says when to use the tool, output keys in mixed styles, or one parameter spelled two ways across tools. [List advice](/docs/reference/mcp#list-advice) has each rule and its fix. Advice is `info` and never changes the exit code.
+`advice` holds rules on the list that cost tokens or calls without failing anything: no server instructions, descriptions that never say when to use the tool, are too short, shout or carry example calls, parameters without a description, more than 30 tools, output keys in mixed styles, or one parameter spelled two ways across tools. [List advice](/docs/reference/mcp#list-advice) has each rule and its fix. Advice is `info` and never changes the exit code.

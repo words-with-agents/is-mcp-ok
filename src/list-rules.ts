@@ -10,15 +10,36 @@ import type { McpAdvice, McpJsonSchema, McpTool, McpToolList } from "./types.ts"
 const WHEN =
   /\bwhen to use\b|^(use (this|it|when|to|for)|call (this|when|it)|when |if you|for (questions|requests|when)|best for|prefer)|\b(use|call) (this|it)( tool| function)? (when|to|for|before|after|instead|if|first)\b|\buse when\b|\b(must|should) (call|use) (this|it)( tool| function)? (before|after|first|when)\b|\bmust call\b[^.]{0,80}\bbefore\b|\buse [^.]{1,40} (instead|first)\b|\bif you need\b|\bwhen (you|the user|users) (need|want|ask)/i;
 
+/** Below this many characters a description has no room for what the tool does and when to use it. */
+const SHORT_DESCRIPTION = 40;
+
+/** Above this many tools, clients that load the full catalog up front carry more schemas. */
+const MAX_TOOLS = 30;
+
+/** Capitals the model reads as pressure: the boosters written for models that under-triggered. */
+const SHOUTS = /\b(MUST|NEVER|ALWAYS|IMPORTANT|CRITICAL)\b/;
+
+/** An example block, or a call written out, which the model copies literally. */
+const EXAMPLE =
+  /<example|```|^\s*(example|examples|usage|sample)( calls?| invocations?| usage)?\s*:|\bexample (calls?|invocations?|usage)\b/im;
+
 /** The `list/*` rules on a server's `initialize` and `tools/list`, such as `list/description-no-when`. */
 export function listAdvice(list: McpToolList): McpAdvice[] {
   return [
     ...noInstructions(list),
-    ...list.tools.flatMap((tool) => [
-      ...descriptionNoWhen(tool),
-      ...outputKeyAdvice(tool),
-      ...outputOpenObject(tool),
-    ]),
+    ...tooManyTools(list.tools),
+    ...list.tools.flatMap((tool) => {
+      const description = typeof tool.description === "string" ? tool.description : "";
+      return [
+        ...descriptionNoWhen(tool, description),
+        ...descriptionShort(tool, description),
+        ...descriptionShouts(tool, description),
+        ...descriptionExample(tool, description),
+        ...parameterNoDescription(tool),
+        ...outputKeyAdvice(tool),
+        ...outputOpenObject(tool),
+      ];
+    }),
     ...conceptSpellings(list.tools),
   ];
 }
@@ -35,8 +56,8 @@ function noInstructions(list: McpToolList): McpAdvice[] {
   ];
 }
 
-function descriptionNoWhen(tool: McpTool): McpAdvice[] {
-  if (WHEN.test(tool.description ?? "")) return [];
+function descriptionNoWhen(tool: McpTool, description: string): McpAdvice[] {
+  if (WHEN.test(description)) return [];
   return [
     {
       rule: "list/description-no-when",
@@ -45,6 +66,98 @@ function descriptionNoWhen(tool: McpTool): McpAdvice[] {
       pointer: "/description",
       message: "The description never says when to use the tool.",
       fix: 'Add a sentence such as "Use this when …" naming the request or the step it fits, and the tool to call before or after it.',
+    },
+  ];
+}
+
+function descriptionShort(tool: McpTool, description: string): McpAdvice[] {
+  const length = description.trim().length;
+  // A missing description is `list/description-no-when`'s and the client rules' to report.
+  if (length === 0 || length >= SHORT_DESCRIPTION) return [];
+  return [
+    {
+      rule: "list/description-short",
+      severity: "info",
+      tool: tool.name,
+      pointer: "/description",
+      message: `The description is under ${SHORT_DESCRIPTION} characters, too short to say what the tool does and when to use it.`,
+      fix: "Write a few sentences: what the tool does, when to use it and when not to, what it returns, and what its limits are.",
+    },
+  ];
+}
+
+function descriptionShouts(tool: McpTool, description: string): McpAdvice[] {
+  if (!SHOUTS.test(description)) return [];
+  return [
+    {
+      rule: "list/description-shouts",
+      severity: "info",
+      tool: tool.name,
+      pointer: "/description",
+      message:
+        "The description uses capitals for emphasis, such as MUST or NEVER, which makes current models over-apply it.",
+      fix: "State the rule once in plain case, with the reason, or drop it when the tool's behavior already enforces it.",
+    },
+  ];
+}
+
+function descriptionExample(tool: McpTool, description: string): McpAdvice[] {
+  const ownCall =
+    tool.name !== "" &&
+    new RegExp(`(?<![\\w.-])${escapeRegExp(tool.name)}\\s*\\(`).test(description);
+  if (!EXAMPLE.test(description) && !ownCall) return [];
+  return [
+    {
+      rule: "list/description-example",
+      severity: "info",
+      tool: tool.name,
+      pointer: "/description",
+      message:
+        "The description has an example call, which the model copies literally and which costs tokens when the description is loaded.",
+      fix: "Describe each parameter in its schema, and use enums or formats that carry the intent, instead of showing a call.",
+    },
+  ];
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function parameterNoDescription(tool: McpTool): McpAdvice[] {
+  const properties = tool.inputSchema?.properties;
+  if (!isRecord(properties)) return [];
+  const bare = Object.entries(properties)
+    .filter(
+      ([, schema]) =>
+        !isRecord(schema) || typeof schema.description !== "string" || !schema.description.trim(),
+    )
+    .map(([name]) => name);
+  if (bare.length === 0) return [];
+  return [
+    {
+      rule: "list/parameter-no-description",
+      severity: "info",
+      tool: tool.name,
+      pointer: "/inputSchema/properties",
+      message:
+        bare.length === 1
+          ? "An input parameter has no description."
+          : `${bare.length} input parameters have no description.`,
+      fix: "Add a `description` to each parameter: what it means, its format or unit, and what happens when it is left out.",
+      ...keyFields(bare),
+    },
+  ];
+}
+
+function tooManyTools(tools: readonly McpTool[]): McpAdvice[] {
+  if (tools.length <= MAX_TOOLS) return [];
+  return [
+    {
+      rule: "list/too-many-tools",
+      severity: "info",
+      message: `The server lists ${tools.length} tools, more than ${MAX_TOOLS}.`,
+      fix: "Merge tools that overlap, or split the server by task, so each client loads fewer than 30 tools.",
+      count: tools.length,
     },
   ];
 }
