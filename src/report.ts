@@ -128,6 +128,7 @@ type Counts = Record<"error" | "warn" | "info", number>;
 
 /** A report's counts for clients to read: no tool name, URL, argument or answer value. */
 export interface McpClientSummary {
+  /** Distinct tool names, the same unit used for call coverage and client counts. */
   toolCount: number;
   /** Tools with at least one recorded call, and tools whose answers were never measured. */
   calls: { sampled: number; untested: number };
@@ -154,7 +155,7 @@ export function mcpClientSummary(report: McpReport): McpClientSummary {
   const sampled = new Set(report.answers.map((answer) => answer.tool));
   const unbacked = report.diagnostics.filter((diagnostic) => diagnostic.findings.length === 0);
   return {
-    toolCount: report.toolCount,
+    toolCount: report.matrix.tools.length,
     calls: {
       sampled: report.matrix.tools.filter((row) => sampled.has(row.tool)).length,
       untested: report.matrix.tools.filter((row) => !sampled.has(row.tool)).length,

@@ -56,6 +56,29 @@ test("the summary counts sampled and untested tools", () => {
   });
 });
 
+test("duplicate names occupy one row in the summary and its call counts", () => {
+  const tool = { name: "read" };
+  const report = mcpReport({ tools: [tool, tool], calls: [{ name: "read", result: {} }] });
+  expect(report.toolCount).toBe(2);
+  expect(mcpClientSummary(report)).toMatchObject({
+    toolCount: 1,
+    calls: { sampled: 1, untested: 0 },
+  });
+});
+
+test("an oversized answer raises the client status even with a clean tool list", () => {
+  const result = { content: [{ type: "text", text: "x".repeat(150_001) }] };
+  const report = mcpReport(
+    { tools: [{ name: "read" }], calls: [{ name: "read", result }] },
+    { clients: ["claude"] },
+  );
+  expect(report.matrix.tools[0]!.clients.claude!.status).toBe("ok");
+  expect(mcpClientSummary(report).clients[0]).toMatchObject({
+    status: "warn",
+    answers: { error: 0, warn: 1, info: 0 },
+  });
+});
+
 test("the summary names only the clients the report checked", () => {
   const summary = mcpClientSummary(mcpReport(session, { clients: ["codex"] }));
   expect(summary.clients.map((client) => client.id)).toEqual(["codex"]);
