@@ -45,9 +45,11 @@ export {
 } from "./oauth.ts";
 export {
   checkMcpAnswer,
+  mcpClientSummary,
   mcpDocsUrl,
   mcpReport,
   type CheckMcpAnswerOptions,
+  type McpClientSummary,
   type McpCellStatus,
   type McpMatrixCell,
   type McpReport,

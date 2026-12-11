@@ -124,6 +124,80 @@ export function mcpReport(list: McpSession, options: McpReportOptions = {}): Mcp
   };
 }
 
+type Counts = Record<"error" | "warn" | "info", number>;
+
+/** A report's counts for clients to read: no tool name, URL, argument or answer value. */
+export interface McpClientSummary {
+  toolCount: number;
+  /** Tools with at least one recorded call, and tools whose answers were never measured. */
+  calls: { sampled: number; untested: number };
+  /** Findings no client limit backs, such as MCP0010: the tools and codes, never against a client. */
+  protocol: { tools: number; codes: McpCode[] };
+  clients: {
+    id: McpClient;
+    label: string;
+    /** The worst of the server, tool and answer findings the report holds for this client. */
+    status: McpCellStatus;
+    /** Tools by the status of their cell; tools at `ok` are not counted. */
+    tools: Counts;
+    /** Calls by their worst finding for this client; calls without one are not counted. */
+    answers: Counts;
+    codes: McpCode[];
+  }[];
+}
+
+/**
+ * Projects a report to counts per client. `matrix` stays the per-tool evidence; this adds what it
+ * can't show: protocol-level findings apart from clients, and which tools have a measured answer.
+ */
+export function mcpClientSummary(report: McpReport): McpClientSummary {
+  const sampled = new Set(report.answers.map((answer) => answer.tool));
+  const unbacked = report.diagnostics.filter((diagnostic) => diagnostic.findings.length === 0);
+  return {
+    toolCount: report.toolCount,
+    calls: {
+      sampled: report.matrix.tools.filter((row) => sampled.has(row.tool)).length,
+      untested: report.matrix.tools.filter((row) => !sampled.has(row.tool)).length,
+    },
+    protocol: {
+      tools: new Set(unbacked.map((diagnostic) => diagnostic.tool)).size,
+      codes: [...new Set(unbacked.map((diagnostic) => diagnostic.code))],
+    },
+    clients: report.clients.map(({ id, label }) => {
+      const toolCells = report.matrix.tools.flatMap((row) => row.clients[id] ?? []);
+      const serverCell = report.matrix.server[id];
+      const cells = serverCell ? [...toolCells, serverCell] : toolCells;
+      const tools: Counts = { error: 0, warn: 0, info: 0 };
+      const answers: Counts = { error: 0, warn: 0, info: 0 };
+      let status: McpCellStatus = "ok";
+      const raise = (next: McpCellStatus) => {
+        if (RANK[next] > RANK[status]) status = next;
+      };
+      for (const cell of toolCells) if (cell.status !== "ok") tools[cell.status]++;
+      for (const cell of cells) raise(cell.status);
+      for (const answer of report.answers) {
+        const worst = answer.clientFindings
+          .filter((finding) => finding.client === id)
+          .reduce<McpFinding["severity"] | undefined>(
+            (acc, finding) => (acc && RANK[acc] >= RANK[finding.severity] ? acc : finding.severity),
+            undefined,
+          );
+        if (!worst) continue;
+        answers[worst]++;
+        raise(worst);
+      }
+      return {
+        id,
+        label,
+        status,
+        tools,
+        answers,
+        codes: [...new Set(cells.flatMap((cell) => cell.codes))],
+      };
+    }),
+  };
+}
+
 export interface CheckMcpAnswerOptions {
   /** The call's index in its session's `calls`. @default 0 */
   index?: number;
