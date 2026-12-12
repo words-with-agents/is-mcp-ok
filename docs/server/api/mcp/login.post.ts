@@ -72,7 +72,33 @@ export default defineHandler(async (event): Promise<LoginResponse> => {
       }) satisfies typeof globalThis.fetch,
     };
     // Rediscover on return so a caller cannot choose where the Worker sends the code or verifier.
-    const { resource, authorizationServer, scopes } = await discoverMcpAuthorization(url, options);
+    const challenge = await options.fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+      },
+      signal: options.signal,
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-11-25",
+          capabilities: {},
+          clientInfo: { name: "ismcpok.dev", version: "1" },
+        },
+      }),
+    });
+    const wwwAuthenticate =
+      challenge.status === 401 || challenge.status === 403
+        ? challenge.headers.get("www-authenticate")
+        : null;
+    void challenge.body?.cancel().catch(() => {});
+    const { resource, authorizationServer, scopes } = await discoverMcpAuthorization(url, {
+      ...options,
+      ...(wwwAuthenticate ? { wwwAuthenticate } : {}),
+    });
     const {
       issuer,
       authorization_endpoint,

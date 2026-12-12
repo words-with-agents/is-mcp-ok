@@ -57,7 +57,7 @@ async function hostedLogin(body: object, fetch = globalThis.fetch): Promise<Logi
 }
 
 /** Only a network failure changes where discovery runs. The visitor still chooses whether to sign in. */
-async function probeHosted(url: string, env: SignInEnv): Promise<SignInProbe> {
+export async function probeHosted(url: string, env: SignInEnv): Promise<SignInProbe> {
   if (env.origin !== SITE_ORIGIN) return { state: "blocked" };
   const result = await hostedLogin({ url }, env.fetch);
   return "discovery" in result
@@ -138,6 +138,7 @@ export async function beginSignIn(
 export type SignInOutcome =
   | { state: "done"; report: McpCheck }
   | { state: "ready"; message: string }
+  | { state: "network" }
   | { state: "manual-token"; message: string }
   | { state: "blocked"; message?: string };
 
@@ -176,6 +177,12 @@ export async function finishSignIn(
       report: { ...mcpReport(list, { url: stored.url }), signedIn: "browser" },
     };
   } catch (error) {
+    if (
+      !stored.hosted &&
+      ((error instanceof McpAuthError && error.code === "network") ||
+        (error instanceof McpFetchError && error.reason === "network"))
+    )
+      return { state: "network" };
     if (error instanceof McpAuthError) {
       if (error.code === "issuer-mismatch")
         return {

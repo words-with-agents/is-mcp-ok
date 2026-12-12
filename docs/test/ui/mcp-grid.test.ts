@@ -86,59 +86,72 @@ function mount(onGo: (anchor: string) => void = () => {}, result = check) {
 }
 
 describe("the MCP check's grid", () => {
-  it("gives each client a column and each tool a client with a problem touches a row, server first, then worst first", () => {
+  it("shows all client findings, server first, then worst first", () => {
     const grid = mcpGrid(check);
     expect(grid.clients.map((c) => c.id)).toEqual(["claude-code", "vscode", "codex"]);
-    expect(grid.fine.map((c) => c.id)).toEqual(["codex"]);
-    expect(grid.rows.map((r) => r.tool)).toEqual([undefined, "run_query", "summarize"]);
-    // get-page has a finding only in Codex, which has no column, so it counts as unlisted with search.
-    expect(grid.unlisted).toBe(2);
+    expect(grid.rows.map((r) => r.tool)).toEqual([undefined, "run_query", "summarize", "get-page"]);
+    expect(grid.unlisted).toBe(1);
   });
 
-  it("starts on the worst cell, and a picked cell says why with a link to its fix", async () => {
+  it("only opens a finding when picked and closes it on a second click", async () => {
     const went: string[] = [];
     const root = mount((anchor) => went.push(anchor));
-    const pressed = () =>
-      [...root.querySelectorAll('[aria-pressed="true"]')].map((b) => b.getAttribute("aria-label"));
-    expect(pressed()).toEqual(["left out: run_query in Claude Code"]);
-    expect(root.querySelector(".mc-gd")!.textContent).toContain("Claude Code · run_query");
-
-    root.querySelector<HTMLButtonElement>('[aria-label="cut: summarize in VS Code"]')!.click();
+    expect(root.querySelector(".mc-gd")).toBeNull();
+    const cell = root.querySelector<HTMLButtonElement>(
+      '[aria-label="Warning: summarize in VS Code (cut)"]',
+    )!;
+    cell.click();
     await nextTick();
-    expect(pressed()).toEqual(["cut: summarize in VS Code"]);
+    expect(cell.getAttribute("aria-expanded")).toBe("true");
     const detail = root.querySelector(".mc-gd")!;
-    expect(detail.textContent).toContain("VS Code · summarize");
-    expect(detail.textContent).toContain("cut. Cut at 1,024.");
+    expect(detail.closest("tbody")?.querySelector("th")?.textContent).toBe("summarize");
+    expect(detail.textContent).toContain("VS Code · Cut at 1,024.");
     const link = detail.querySelector("a")!;
     expect(link.getAttribute("href")).toBe("#MCP0006-summarize");
     link.click();
     expect(went).toEqual(["MCP0006-summarize"]);
+    cell.click();
+    await nextTick();
+    expect(cell.getAttribute("aria-expanded")).toBe("false");
+    expect(root.querySelector(".mc-gd")).toBeNull();
   });
 
-  it("checks a cell with no problem, down the whole column of a client without one", () => {
+  it("keeps a note in a client with no warnings or errors", async () => {
+    const root = mount();
+    root
+      .querySelector<HTMLButtonElement>('[aria-label="Note: get-page in Codex (rewritten)"]')!
+      .click();
+    await nextTick();
+    expect(root.querySelector(".mc-gd")?.textContent).toContain("Codex · Renamed.");
+    expect(root.querySelector(".mc-gd a")?.getAttribute("href")).toBe("#MCP0007-get-page");
+  });
+
+  it("distinguishes a checked tool from one that might not load", () => {
     const root = mount();
     expect(root.querySelectorAll("tbody td.ok button")).toHaveLength(0);
     expect(root.querySelector("tbody")!.textContent).toContain("No problem with this row");
     // Claude Code leaves run_query out, which can take the whole list with it, so its other rows get a dot.
-    const claude = [...root.querySelectorAll("tbody tr")].map((tr) => tr.children[1]!.className);
-    expect(claude).toEqual(["", "s-error", "s-warn"]);
+    const claude = [...root.querySelectorAll("tbody tr:first-child")].map(
+      (tr) => tr.children[1]!.className,
+    );
+    expect(claude).toEqual(["", "s-error", "s-warn", ""]);
     expect(root.querySelector("tbody")!.textContent).toContain("No finding for this row");
-    // Codex's column: the server, run_query and summarize, all kept.
     expect(
-      [...root.querySelectorAll("tbody tr")].map((tr) => tr.lastElementChild!.className),
-    ).toEqual(["ok", "ok", "ok"]);
-    expect(root.textContent).toContain("2 other tools have no tool-specific findings");
-    expect(root.querySelector(".mc-fine")).toBeNull();
+      [...root.querySelectorAll("tbody tr:first-child")].map(
+        (tr) => tr.lastElementChild!.className,
+      ),
+    ).toEqual(["ok", "ok", "ok", "s-info"]);
+    expect(root.textContent).toContain("1 other tool has no tool-specific findings");
   });
 
-  it("names the clients as marks when no row has a problem", () => {
+  it("names the clients when there are no findings", () => {
     const root = mount(undefined, { ...check, diagnostics: [], matrix: { server: {}, tools: [] } });
     expect(root.querySelector("table")).toBeNull();
-    expect(root.querySelectorAll(".mc-fine li")).toHaveLength(3);
-    expect(root.querySelector(".mc-fine")!.textContent).not.toContain("Fine in");
+    expect(root.querySelectorAll(".mc-keyline li")).toHaveLength(3);
+    expect(root.querySelector<HTMLDetailsElement>(".mc-keyline details")?.open).toBe(true);
   });
 
-  it("does not claim the other tool works when Claude Code rejects the whole list", () => {
+  it("does not claim the other tool works when Claude Code rejects the whole list", async () => {
     const report = mcpReport(
       {
         tools: [
@@ -149,6 +162,8 @@ describe("the MCP check's grid", () => {
       { clients: ["claude-code"] },
     );
     const root = mount(undefined, report);
+    root.querySelector<HTMLButtonElement>("td.s-error button")!.click();
+    await nextTick();
     expect(root.textContent).toContain("none of them load");
     expect(root.textContent).not.toContain("works in these clients");
     expect(root.textContent).toContain("1 other tool has no tool-specific findings");
@@ -164,16 +179,18 @@ describe("the MCP check's grid", () => {
     };
     const root = mount(undefined, result);
     const more = root.querySelector<HTMLButtonElement>(".mc-grid > button")!;
-    expect(root.querySelectorAll("tbody tr")).toHaveLength(5);
+    expect(root.querySelectorAll("tbody tr:first-child")).toHaveLength(5);
+    root.querySelector<HTMLButtonElement>("td.s-error button")!.click();
+    await nextTick();
     more.focus();
     more.click();
     await nextTick();
-    expect(root.querySelectorAll("tbody tr")).toHaveLength(9);
+    expect(root.querySelectorAll("tbody tr:first-child")).toHaveLength(9);
     expect(document.activeElement).toBe(
-      root.querySelector('[aria-label="left out: tool_5 in Claude Code"]'),
+      root.querySelector('[aria-label="Error: tool_5 in Claude Code (left out)"]'),
     );
-    expect(root.querySelector('[aria-pressed="true"]')?.getAttribute("aria-label")).toBe(
-      "left out: tool_0 in Claude Code",
+    expect(root.querySelector('[aria-expanded="true"]')?.getAttribute("aria-label")).toBe(
+      "Error: tool_0 in Claude Code (left out)",
     );
   });
 
@@ -185,6 +202,8 @@ describe("the MCP check's grid", () => {
         diagnostics: [diag("MCP0005", tool, check.diagnostics[1]!.findings)],
       };
       const root = mountReport(() => h(Mcp, { result }));
+      root.querySelector<HTMLButtonElement>("td.s-error button")!.click();
+      await nextTick();
       const link = root.querySelector<HTMLAnchorElement>(".mc-gd a")!;
       link.focus();
       link.click();

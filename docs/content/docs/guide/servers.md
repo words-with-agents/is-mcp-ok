@@ -59,7 +59,7 @@ The token covers that one run: the read, and with `--call` the calls in the same
 Before you choose **Sign in**, the page tells you who will read the tools list.
 
 - **Your browser** tries first. When the server allows requests from the page, the tab exchanges the code and checks the tools list itself. The token stays in the tab’s memory until you leave or reload. You can use it for [sample calls](/docs/guide/answers#sample-calls).
-- **ismcpok.dev** can run the check when the browser can’t reach the server or read its OAuth metadata. This requires the MCP server and its OAuth endpoints to share an HTTPS origin and support the web client’s metadata document. If you choose this option, ismcpok.dev exchanges the code, reads the tools list once and returns the report. It never saves the token or calls a tool.
+- **ismcpok.dev** can run the check when the browser can’t reach the server, read its OAuth metadata, exchange the code, or read the signed-in tools list. This requires the MCP server and its OAuth endpoints to share an HTTPS origin and support the web client’s metadata document. If you choose this option, you start a fresh sign-in. ismcpok.dev exchanges the new code, reads the tools list once and returns the report. It never saves the token or calls a tool.
 
 The tab keeps the pending sign-in in session storage for up to 10 minutes. It clears the matching entry and removes the code from the address bar before the exchange. If neither option is available, or if you want to keep the token on your machine, use the CLI.
 

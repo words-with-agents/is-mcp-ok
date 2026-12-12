@@ -17,6 +17,10 @@ const token = "test-only-access-token";
 afterEach(() => vi.restoreAllMocks());
 
 function world() {
+  return worldWithChallenge();
+}
+
+function worldWithChallenge(challengeMetadata?: string) {
   const requests: string[] = [];
   const server = {
     issuer,
@@ -30,8 +34,30 @@ function world() {
     const req = new Request(input, init);
     expect(req.redirect).toBe("manual");
     requests.push(req.url);
+    if (req.url === url && !req.headers.has("authorization")) {
+      expect(req.method).toBe("POST");
+      expect(await req.json()).toMatchObject({ method: "initialize" });
+      return new Response(null, {
+        status: 401,
+        headers: {
+          "www-authenticate": challengeMetadata
+            ? `Bearer resource_metadata="${challengeMetadata}", scope="tools:read"`
+            : "Bearer",
+        },
+      });
+    }
     if (req.url === `${host}/.well-known/oauth-protected-resource/mcp`)
-      return Response.json({ resource: url, authorization_servers: [issuer] });
+      return challengeMetadata
+        ? new Response(null, { status: 404 })
+        : Response.json({ resource: url, authorization_servers: [issuer] });
+    if (req.url === `${host}/.well-known/oauth-protected-resource`)
+      return new Response(null, { status: 404 });
+    if (req.url === `${host}/resource-metadata`)
+      return Response.json({
+        resource: url,
+        authorization_servers: [issuer],
+        scopes_supported: ["tools:read", "tools:write"],
+      });
     if (req.url === `${host}/.well-known/oauth-authorization-server/api/auth`)
       return Response.json(server);
     if (req.url === `${issuer}/token`) {
@@ -88,6 +114,7 @@ async function start() {
   expect(probe.discovery.hosted).toBe(true);
   expect(net.items.size).toBe(0);
   expect(net.requests).toEqual([
+    url,
     `${host}/.well-known/oauth-protected-resource/mcp`,
     `${host}/.well-known/oauth-authorization-server/api/auth`,
   ]);
@@ -117,6 +144,29 @@ test("a server without browser access can sign in online for one tools list", as
   ]);
   expect(items.size).toBe(0);
   expect(signedInHeaders(url)).toBeUndefined();
+});
+
+test("uses the Bearer challenge metadata and scope on discovery and return", async () => {
+  const metadata = `${host}/resource-metadata`;
+  const { env, requests } = worldWithChallenge(metadata);
+  const probe = await probeSignIn(url, env);
+  if (probe.state !== "ready") throw new Error("expected hosted sign-in");
+  const begun = await beginSignIn(url, "command", probe.discovery, env);
+  if (begun.state !== "redirect") throw new Error("expected a redirect");
+  const auth = new URL(begun.url);
+  expect(auth.searchParams.get("scope")).toBe("tools:read");
+  const state = auth.searchParams.get("state")!;
+  const stored = takeSignIn(env.storage, state)!;
+  const params = new URLSearchParams({ state, iss: issuer, code: "one-use" });
+  expect(await finishSignIn(stored, params, env)).toMatchObject({ state: "done" });
+  const discovery = [url, metadata, `${host}/.well-known/oauth-authorization-server/api/auth`];
+  expect(requests.slice(0, 7)).toEqual([...discovery, ...discovery, `${issuer}/token`]);
+});
+
+test("never follows a third-party Bearer challenge metadata URL", async () => {
+  const { env, requests } = worldWithChallenge("https://other.example.com/resource-metadata");
+  expect(await probeSignIn(url, env)).toEqual({ state: "blocked" });
+  expect(requests).toEqual([url]);
 });
 
 test("refuses a different issuer before exchanging the code", async () => {

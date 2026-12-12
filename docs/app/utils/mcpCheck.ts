@@ -14,7 +14,7 @@ import { takeSignIn, type SignInStorage, type StoredSignIn } from "./mcpSignInSt
 /** The parts of `mcpSignIn.ts` the page calls, once its chunk has loaded. */
 export type SignInModule = Pick<
   typeof import("./mcpSignIn"),
-  "beginSignIn" | "countSignIn" | "finishSignIn" | "probeSignIn" | "signedInHeaders"
+  "beginSignIn" | "countSignIn" | "finishSignIn" | "probeHosted" | "probeSignIn" | "signedInHeaders"
 >;
 
 /** The parts of `mcpLocal.ts` the page calls: previewing and sampling calls in the tab. */
@@ -167,13 +167,21 @@ async function scan(deps: McpCheckDeps, state: CheckState, next: string) {
 }
 
 /** Show who will read the list before the visitor chooses whether to sign in. */
-async function probe(deps: McpCheckDeps, state: CheckState, id: number, server: string) {
+async function probe(
+  deps: McpCheckDeps,
+  state: CheckState,
+  id: number,
+  server: string,
+  hostedOnly = false,
+) {
   state.signIn.value = "checking";
   const module = await loadModule(deps);
   const signInEnv = module && envOf(deps);
   const found: SignInProbe =
     module && signInEnv
-      ? await module.probeSignIn(server, signInEnv).catch(() => BLOCKED)
+      ? await (hostedOnly ? module.probeHosted : module.probeSignIn)(server, signInEnv).catch(
+          () => BLOCKED,
+        )
       : BLOCKED;
   if (id !== state.run) return;
   const tokenCommand = state.error.value?.tokenCommand;
@@ -283,10 +291,10 @@ async function finish(
     command: stored.command,
     ...(stored.tokenCommand ? { tokenCommand: stored.tokenCommand } : {}),
     oauth: true,
-    message: outcome.message,
+    ...(outcome.state === "ready" ? { message: outcome.message } : {}),
   };
   module?.countSignIn("oauth-failed");
-  await probe(deps, state, id, stored.url);
+  await probe(deps, state, id, stored.url, outcome.state === "network");
 }
 
 /** The sign-in's header when the report came from one; `undefined` from a module that won't load. */

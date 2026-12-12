@@ -319,7 +319,7 @@ describe("coming back from the authorization server", () => {
     expect(JSON.stringify(outcome)).not.toContain(TOKEN);
   });
 
-  test("is blocked when CORS stops the token request", async () => {
+  test("reports a network failure when CORS stops the token request", async () => {
     const { mem, net, authorize } = await signedInFlow(SITE);
     const stored = takeSignIn(mem.storage, state(authorize))!;
     const fetch: typeof globalThis.fetch = (input, init) =>
@@ -327,12 +327,12 @@ describe("coming back from the authorization server", () => {
         ? Promise.reject(new TypeError("Failed to fetch"))
         : net.fetch(input, init);
     expect(await finishSignIn(stored, callback(authorize), { fetch })).toEqual({
-      state: "blocked",
+      state: "network",
     });
     expect(net.seen).not.toContain("/api/mcp/login");
   });
 
-  test("is blocked when CORS stops the signed-in read", async () => {
+  test("reports a network failure when CORS stops the signed-in read", async () => {
     const { mem, net, authorize } = await signedInFlow(SITE);
     const stored = takeSignIn(mem.storage, state(authorize))!;
     const fetch: typeof globalThis.fetch = (input, init) =>
@@ -340,7 +340,7 @@ describe("coming back from the authorization server", () => {
         ? Promise.reject(new TypeError("Failed to fetch"))
         : net.fetch(input, init);
     expect(await finishSignIn(stored, callback(authorize), { fetch })).toEqual({
-      state: "blocked",
+      state: "network",
     });
     expect(net.seen).not.toContain("/api/mcp/login");
   });

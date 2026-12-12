@@ -1,14 +1,11 @@
 <script setup lang="ts">
+import { useMediaQuery } from "@vueuse/core";
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
 import McpClientMark from "./McpClientMark.vue";
-import { type McpGridRow, andList, effectLabel, mcpGrid, mcpHash, mcpMd, plural } from "../lib/mcp";
-import { esc, hideTip, tipUnder } from "../lib/ui";
+import McpStatusIcon from "./McpStatusIcon.vue";
+import { type McpGridRow, effectLabel, mcpGrid, mcpHash, mcpMd, plural } from "../lib/mcp";
 
-/**
-  What each client does to each tool, as `mcpGrid()` lays it out: a row per tool, a column per client, each cell the
-  worst effect or a check. Picking a cell says why under the grid, with a link that asks the view (`go`) to show the
-  problem's fix. The worst cell starts picked. With no row to show, the clients follow as marks.
-*/
+/** A finding opens next to its tool. On small screens the whole row opens all its findings in one tap. */
 const props = defineProps<{ grid: ReturnType<typeof mcpGrid> }>();
 const emit = defineEmits<{ go: [anchor: string] }>();
 
@@ -24,11 +21,8 @@ const table = useTemplateRef<HTMLTableElement>("table");
 async function showAll() {
   open.value = true;
   await nextTick();
-  table.value
-    ?.querySelector<HTMLButtonElement>(`tbody > tr:nth-child(${FIRST + 1}) button`)
-    ?.focus();
+  table.value?.querySelector<HTMLButtonElement>(`tbody:nth-of-type(${FIRST + 1}) button`)?.focus();
 }
-const label = (id: string) => props.grid.clients.find((c) => c.id === id)?.label ?? id;
 const name = (row: McpGridRow) => row.tool ?? "server";
 // An error in one row can drop the whole list ("none of them load"), so a client with one gets no check anywhere.
 const listed = computed(() => {
@@ -44,27 +38,30 @@ const listed = computed(() => {
 const cellsOf = (row: McpGridRow) =>
   props.grid.clients.map((c) => ({ c, finding: row.cells[c.id]?.[0], ok: listed.value.has(c.id) }));
 
-type Pick = { row: McpGridRow; client: string };
-// Shallow, so a picked row stays the very object `grid.rows` holds.
-const chosen = shallowRef<Pick>();
-watch(
-  () => props.grid,
-  () => (chosen.value = undefined),
-);
-// The first cell with the grid's worst finding; rows come worst first, after the server's.
-const worst = computed<Pick | undefined>(() => {
-  const top =
-    shown.value.find((row) => row.worst === "error") ??
-    shown.value.find((row) => row.worst === "warn");
-  const client =
-    top && props.grid.clients.find((c) => top.cells[c.id]?.[0]?.severity === top.worst);
-  return top && client && { row: top, client: client.id };
-});
-const picked = computed(() => chosen.value ?? worst.value);
-const isPicked = (row: McpGridRow, client: string) =>
+const narrow = useMediaQuery("(max-width: 459px)");
+const picked = shallowRef<{ row: McpGridRow; client?: string }>();
+watch([() => props.grid, narrow], () => (picked.value = undefined));
+const isPicked = (row: McpGridRow, client?: string) =>
   picked.value?.row === row && picked.value.client === client;
-
-const fineText = computed(() => `Fine in ${andList(props.grid.fine.map((c) => c.label))}.`);
+function pick(row: McpGridRow, client?: string) {
+  picked.value = isPicked(row, client) ? undefined : { row, client };
+}
+const legend = { error: "Error", warn: "Warning", info: "Note" };
+const statuses = computed(
+  () =>
+    new Set(
+      props.grid.rows.flatMap((row) => Object.values(row.cells).map((cell) => cell[0]?.severity)),
+    ),
+);
+const details = computed(() => {
+  const selection = picked.value;
+  if (!selection) return [];
+  return props.grid.clients.flatMap(({ id, label }) =>
+    selection.client && selection.client !== id
+      ? []
+      : (selection.row.cells[id] ?? []).map((f) => ({ ...f, label })),
+  );
+});
 const unlistedText = computed(() => {
   const { rows, unlisted } = props.grid;
   const noun = rows.some((row) => row.tool !== undefined) ? "other tool" : "tool";
@@ -74,85 +71,83 @@ const unlistedText = computed(() => {
 
 <template>
   <section class="mc-grid" aria-label="What each client does to each tool">
+    <div class="mc-keyline">
+      <details :open="!grid.rows.length">
+        <summary>{{ plural(grid.clients.length, "client") }}</summary>
+        <ul>
+          <li v-for="c in grid.clients" :key="c.id">
+            <McpClientMark :id="c.id" :label="c.label" />{{ c.label }}
+          </li>
+        </ul>
+      </details>
+      <template v-for="(label, status) in legend" :key="status">
+        <span v-if="statuses.has(status)"><McpStatusIcon :status="status" />{{ label }}</span>
+      </template>
+    </div>
     <template v-if="grid.rows.length">
-      <div class="mc-gw">
-        <table ref="table" class="mc-gt">
-          <thead>
-            <tr>
-              <th scope="col"><span class="sr">Tool</span></th>
-              <th v-for="c in grid.clients" :key="c.id" scope="col">
-                <span data-slot="avatar" aria-hidden="true"
-                  ><McpClientMark :id="c.id" :label="c.label"
-                /></span>
-                {{ c.label }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in shown" :key="name(row)">
-              <th scope="row" class="mono" :title="name(row)">{{ name(row) }}</th>
-              <td
-                v-for="{ c, finding, ok } in cellsOf(row)"
-                :key="c.id"
-                :class="finding ? `s-${finding.severity}` : ok && 'ok'"
+      <table ref="table" class="mc-gt" :style="{ '--clients': grid.clients.length }">
+        <thead>
+          <tr>
+            <th scope="col">Tool</th>
+            <th v-for="c in grid.clients" :key="c.id" scope="col" :title="c.label">
+              <McpClientMark :id="c.id" :label="c.label" />
+              <span class="sr">{{ c.label }}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody v-for="row in shown" :key="row.tool ?? 0">
+          <tr>
+            <th scope="row" class="mono">
+              <button v-if="narrow" type="button" :aria-expanded="isPicked(row)" @click="pick(row)">
+                {{ name(row) }}
+              </button>
+              <template v-else>{{ name(row) }}</template>
+            </th>
+            <td
+              v-for="{ c, finding, ok } in cellsOf(row)"
+              :key="c.id"
+              :class="finding ? `s-${finding.severity}` : ok && 'ok'"
+            >
+              <button
+                v-if="finding && !narrow"
+                type="button"
+                :aria-expanded="isPicked(row, c.id)"
+                :aria-label="`${legend[finding.severity]}: ${name(row)} in ${c.label} (${effectLabel(finding.effect)})`"
+                @click="pick(row, c.id)"
               >
-                <button
-                  v-if="finding"
-                  type="button"
-                  :aria-pressed="isPicked(row, c.id)"
-                  :aria-label="`${effectLabel(finding.effect)}: ${name(row)} in ${c.label}`"
-                  @click="chosen = { row, client: c.id }"
-                >
-                  {{ effectLabel(finding.effect) }}
-                </button>
-                <template v-else-if="ok"
-                  ><span aria-hidden="true">✓</span
-                  ><span class="sr">No problem with this row</span></template
-                >
-                <template v-else
-                  ><span aria-hidden="true">·</span
-                  ><span class="sr">No finding for this row</span></template
-                >
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+                <McpStatusIcon :status="finding.severity" />
+              </button>
+              <template v-else-if="finding">
+                <McpStatusIcon :status="finding.severity" /><span class="sr">{{
+                  legend[finding.severity]
+                }}</span>
+              </template>
+              <template v-else-if="ok">
+                <McpStatusIcon status="ok" /><span class="sr">No problem with this row</span>
+              </template>
+              <template v-else>
+                <span aria-hidden="true">·</span><span class="sr">No finding for this row</span>
+              </template>
+            </td>
+          </tr>
+          <tr v-if="picked?.row === row">
+            <td class="mc-gd" :colspan="grid.clients.length + 1">
+              <ul>
+                <li v-for="(f, i) in details" :key="i">
+                  <b>{{ f.label }}</b> · <span v-html="mcpMd(f.message)" />{{ " " }}
+                  <a :href="mcpHash(f.anchor)" @click.prevent="emit('go', f.anchor)"
+                    >{{ f.severity === "info" ? "Details" : "How to fix" }} ({{ f.code }})</a
+                  >
+                </li>
+              </ul>
+            </td>
+          </tr>
+        </tbody>
+      </table>
       <button v-if="shown.length < grid.rows.length" type="button" class="mc-link" @click="showAll">
         {{ plural(grid.rows.length - FIRST, "more tool") }}
       </button>
-      <div v-if="picked" class="mc-gd">
-        <p>
-          <b>{{ label(picked.client) }} · {{ name(picked.row) }}</b>
-        </p>
-        <ul>
-          <li v-for="f in picked.row.cells[picked.client]" :key="f.anchor">
-            {{ effectLabel(f.effect) }}. <span v-html="mcpMd(f.message)" />{{ " " }}
-            <a :href="mcpHash(f.anchor)" @click.prevent="emit('go', f.anchor)"
-              >How to fix ({{ f.code }})</a
-            >
-          </li>
-        </ul>
-      </div>
       <p v-if="grid.unlisted" class="mc-small">{{ unlistedText }}</p>
     </template>
-    <div v-if="!grid.rows.length && grid.fine.length" class="mc-fine">
-      <ul data-slot="vh-avatar-group" :aria-label="fineText">
-        <li
-          v-for="c in grid.fine"
-          :key="c.id"
-          data-slot="avatar"
-          tabindex="0"
-          :aria-label="c.label"
-          @mouseenter="tipUnder($event, esc(c.label))"
-          @mouseleave="hideTip"
-          @focus="tipUnder($event, esc(c.label))"
-          @blur="hideTip"
-        >
-          <McpClientMark :id="c.id" :label="c.label" />
-        </li>
-      </ul>
-      <span v-if="grid.fine.length < grid.clients.length">{{ fineText }}</span>
-    </div>
   </section>
 </template>
