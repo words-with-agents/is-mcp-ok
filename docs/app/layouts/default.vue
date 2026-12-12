@@ -11,6 +11,10 @@ import Overlays from "~/components/Overlays.vue";
 </template>
 
 <style>
+/* Tall reports and short sign-in screens share the same horizontal center. */
+html:has(.is-page) {
+  scrollbar-gutter: stable;
+}
 .is-page {
   min-height: 100dvh;
 }

@@ -40,6 +40,14 @@ function mount() {
 }
 
 describe("checking a server from the URL form", () => {
+  it("ignores blank input and checks the chosen example directly", async () => {
+    const { root, submit, onCheck } = mount();
+    await submit("   ");
+    expect(onCheck).not.toHaveBeenCalled();
+    root.querySelector<HTMLButtonElement>(".mc-try button")!.click();
+    expect(onCheck).toHaveBeenCalledExactlyOnceWith("https://mcp.deepwiki.com/mcp");
+  });
+
   it("keeps the failed URL editable and submits the correction", async () => {
     const { root, input, submit, onCheck } = mount();
     await submit(HTTP_URL);

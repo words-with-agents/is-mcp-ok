@@ -28,7 +28,7 @@ async function mount(signIn?: McpSignIn) {
 describe("signing in to an MCP server from the page", () => {
   it("offers a sign-in to the host, emits signIn on click, and folds the command", async () => {
     const { root, clicks, button } = await mount("ready");
-    const mark = root.querySelector(".mc-signin .mc-mk")!;
+    const mark = root.querySelector(".mc-bar .mc-mk")!;
     expect(mark.textContent).toBe("E");
     expect(mark.querySelector("img")).toBeNull();
     expect(root.querySelector(".mc-state h2")!.textContent).toBe("Sign in to check this server");
@@ -65,7 +65,11 @@ describe("signing in to an MCP server from the page", () => {
     props.signIn = "signing-in";
     await nextTick();
     expect(button()!.disabled).toBe(true);
-    expect(button()!.textContent!.trim()).toBe("Signing in…");
+    expect(button()!.getAttribute("aria-busy")).toBe("true");
+    expect(button()!.querySelector('[aria-hidden="true"]')?.textContent).toBe(
+      "Sign in to mcp.example.com",
+    );
+    expect(button()!.lastElementChild?.textContent).toBe("Signing in…");
   });
 
   it("offers both CLI sign-in and a manual token when browser sign-in is blocked", async () => {
@@ -109,7 +113,7 @@ describe("signing in to an MCP server from the page", () => {
     props.error = { ...props.error, message: "The sign-in was declined." };
     await nextTick();
     const lines = [...root.querySelectorAll(".mc-state p")].map((p) => p.textContent!.trim());
-    expect(lines[0]).toBe("Sign in and this tab reads the tools list itself.");
+    expect(lines[0]).toBe("This tab will read the tools list using your account.");
     expect(lines[1]).toBe("The sign-in was declined.");
   });
 });
