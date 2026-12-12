@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { mcpReport } from "is-mcp-ok";
-import { createApp, h, nextTick, type VNode } from "vue";
+import { createApp, h, nextTick, ref, type VNode } from "vue";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import Mcp from "../../app/components/Mcp.vue";
 import McpGrid from "../../app/components/McpGrid.vue";
@@ -194,6 +194,21 @@ describe("the MCP check's grid", () => {
     );
   });
 
+  it("reveals a shared note once the sample step closes", async () => {
+    history.replaceState(null, "", "/#MCP0007-get-page");
+    const step = ref<"reading" | undefined>("reading");
+    const root = mountReport(() =>
+      h(Mcp, { url: "https://example.com", result: check, step: step.value }),
+    );
+    expect(root.querySelector(".mc-checks")).toBeNull();
+    step.value = undefined;
+    await nextTick();
+    await nextTick();
+    expect(root.querySelector<HTMLDetailsElement>(".mc-checks")?.open).toBe(true);
+    expect(root.querySelector<HTMLDetailsElement>(".mc-prob[data-on] details")?.open).toBe(true);
+    expect(root.querySelector(".mc-prob li[data-on]")?.id).toBe("MCP0007-get-page");
+  });
+
   it.each(["run_query", undefined])(
     "opens and focuses the linked fix on every jump for %s",
     async (tool) => {
@@ -202,6 +217,7 @@ describe("the MCP check's grid", () => {
         diagnostics: [diag("MCP0005", tool, check.diagnostics[1]!.findings)],
       };
       const root = mountReport(() => h(Mcp, { result }));
+      root.querySelector<HTMLDetailsElement>(".mc-checks")!.open = true;
       root.querySelector<HTMLButtonElement>("td.s-error button")!.click();
       await nextTick();
       const link = root.querySelector<HTMLAnchorElement>(".mc-gd a")!;

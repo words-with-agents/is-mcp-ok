@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, useId, watch } from "vue";
+import McpStatusIcon from "./McpStatusIcon.vue";
 import CopyIcon from "./CopyIcon.vue";
 import { nth } from "~/lib/nth";
-import { copied, esc, hideTip, tipUnder } from "../lib/ui";
+import { copied, hideTip, tipUnder } from "../lib/ui";
 import {
   andList,
   plural,
@@ -11,7 +12,10 @@ import {
   mcpDocs,
   mcpHash,
   type McpProblem,
+  mcpMd as md,
+  problemClients,
   problemTitle,
+  problemTools,
   sharedFix,
   sharedHead,
 } from "../lib/mcp";
@@ -22,15 +26,14 @@ import {
   show the fix with "…" and their own fix on hover or through a disclosure; a sentence every fix starts with (`sharedHead()`) shows once above
   all the tools, and what some add shows above those. Each `target` object requests opening at its anchor, and
   `link` asks the view to copy the link to an anchor. A fix every one of the server's `tools` takes says so instead of
-  naming them, unless each tool has its own value. Folded, it is one line: the title, the clients and how many tools;
-  the `first` problem starts unfolded, and so does one a shared link points at.
+  naming them, unless each tool has its own value. Only a shared link starts unfolded.
 */
 const props = defineProps<{
   problem: McpProblem;
   labels: Record<string, string>;
   tools?: number;
   target?: { anchor: string };
-  first?: boolean;
+  grouped?: boolean;
   noCopy?: boolean;
 }>();
 const emit = defineEmits<{ link: [anchor: string] }>();
@@ -39,21 +42,39 @@ const emit = defineEmits<{ link: [anchor: string] }>();
 const FOLD = 40;
 const FIRST = 30;
 
-const md = (s: string) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
 const hits = computed(() => [...props.problem.clients.entries()]);
 const label = (id: string) => props.labels[id] ?? id;
 
-const open = ref(props.first || !!props.target);
+const open = ref(!!props.target);
 watch(
   () => props.target,
   (t) => t && (open.value = true),
 );
 const reach = computed(() => {
-  const named = new Set(props.problem.items.flatMap((d) => (d.tool === undefined ? [] : [d.tool])));
-  if (!named.size) return "server";
+  const count = problemTools(props.problem);
+  if (!count) return "server";
   return props.tools && props.tools > 1
-    ? `${named.size} of ${props.tools} tools`
-    : plural(named.size, "tool");
+    ? `${count} of ${props.tools} tools`
+    : plural(count, "tool");
+});
+const clients = computed(() => andList(problemClients(props.problem).map(label)) || "The MCP spec");
+const summary = computed(() => {
+  const { code, severity, items } = props.problem;
+  const title = problemTitle(code);
+  if (severity === "info") return { title: code === "MCP0002" ? "Read-only permissions" : title };
+  if (code === "MCP0001") return { title, hint: "Give each tool a readable `annotations.title`." };
+  if (code === "MCP0002") {
+    // ChatGPT only flags an absent readOnlyHint. Explicit false needs the tool's own advice.
+    if (items.every((d) => d.findings.some((f) => f.client === "chatgpt")))
+      return {
+        title: "Mark read-only tools",
+        hint: "Set `annotations.readOnlyHint` to `true` only for tools that never change data.",
+      };
+    return { title, hint: "Match the hints to what each tool can read, change or delete." };
+  }
+  if (code === "MCP0003")
+    return { title, hint: "Use up to 64 letters, digits, underscores, hyphens or dots." };
+  return { title };
 });
 
 type Section = { fix?: string; rows: McpCheckDiagnostic[]; tip?: boolean };
@@ -153,12 +174,18 @@ async function showAll(index: number, event: MouseEvent) {
   >
     <details class="mc-pd" :open="open" @toggle="open = ($event.target as HTMLDetailsElement).open">
       <summary class="mc-pt">
-        <i class="mc-dot" :class="`s-${problem.severity}`" />
-        <b>{{ problemTitle(problem.code) }}</b>
-        <span class="mc-reach"
-          >{{ hits.length ? andList(hits.map(([id]) => label(id))) : "The MCP spec" }} ·
-          {{ reach }}</span
-        >
+        <span class="mc-action">
+          <b>
+            <McpStatusIcon v-if="!grouped" :status="problem.severity" />
+            <span class="sr"
+              >{{ problem.severity === "warn" ? "Warning" : problem.severity }} ·
+            </span>
+            {{ summary.title }}
+          </b>
+          <span v-if="summary.hint" class="mc-hint" v-html="md(summary.hint)" />
+          <span v-if="!grouped" class="mc-reach">{{ clients }} · {{ reach }}</span>
+        </span>
+        <span class="mc-rule mono">{{ problem.code }}</span>
       </summary>
       <div class="mc-pl">
         <a class="mc-code" :href="mcpDocs(problem.code)" target="_blank" rel="noopener">{{
@@ -177,18 +204,15 @@ async function showAll(index: number, event: MouseEvent) {
           <CopyIcon link :done="copied.key === `link:${own}`" />
         </button>
       </div>
-      <details v-if="hits.length" class="mc-why">
-        <summary>What each client does</summary>
-        <ul>
-          <li v-for="[id, f] in hits" :key="id">
-            <b>{{ label(id) }}</b>: <span v-html="md(f.message)" />
-            <template v-if="f.source?.url">
-              <a :href="f.source.url" target="_blank" rel="noopener">Source</a>
-            </template>
-          </li>
-        </ul>
-      </details>
-      <p v-else class="mc-who">The MCP spec, before any client</p>
+      <ul v-if="hits.length" class="mc-why">
+        <li v-for="[id, f] in hits" :key="id">
+          <b>{{ label(id) }}</b>{{ f.severity === "info" ? " (note)" : "" }} ·
+          <span v-html="md(f.message)" />
+          <template v-if="f.source?.url">
+            <a :href="f.source.url" target="_blank" rel="noopener">Source</a>
+          </template>
+        </li>
+      </ul>
       <template v-for="(sec, n) in lists" :key="n">
         <p v-if="sec.fix" class="mc-fix" v-html="md(sec.fix)" />
         <p v-if="listed && sec.summary" class="mc-tools">All {{ tools }} tools</p>

@@ -111,28 +111,58 @@ describe("the MCP check's reading of an answer", () => {
   });
 
   it("says which clients break", () => {
-    expect(mcpVerdict(check)).toEqual({ status: "error", title: "Breaks in 1 of 3 clients" });
+    expect(mcpVerdict(check)).toEqual({
+      status: "error",
+      title: "1 error · 1 warning",
+      detail: "Breaks in 1 of 3 clients",
+    });
     const clean = { ...check, diagnostics: [], matrix: { server: {}, tools: [] } };
-    expect(mcpVerdict(clean)).toEqual({ status: "ok", title: "Works in all 3 clients" });
+    expect(mcpVerdict(clean)).toEqual({
+      status: "ok",
+      title: "",
+      detail: "No errors or warnings across 3 clients",
+    });
   });
 
-  it("does not call a warnings-only report a break or a clean pass", () => {
-    const report = mcpReport(deepWiki) as McpCheck;
-    expect(report.diagnostics.some((d) => d.severity === "error")).toBe(false);
-    expect(report.diagnostics.some((d) => d.severity === "warn")).toBe(true);
-    const { status, title } = mcpVerdict(report);
-    expect(status).toBe("warn");
-    expect(title).toMatch(/^No errors; warnings in \d+ of 9 clients$/);
-  });
-
-  it("names a standard-harness break without counting it against all of Copilot Studio", () => {
-    const scoped = { ...check, copilotStudioStandardBreaks: true as const };
-    expect(mcpVerdict(scoped).title).toBe(
-      "Breaks in 1 of 3 clients; Copilot Studio's standard harness can break",
-    );
-    expect(mcpVerdict({ ...scoped, matrix: { server: {}, tools: [] } })).toEqual({
+  it("counts distinct fixes even when one warning applies to every tool", () => {
+    const report = mcpReport(deepWiki);
+    expect(report.diagnostics).toHaveLength(6);
+    expect(mcpVerdict(report)).toEqual({
       status: "warn",
-      title: "No errors; Copilot Studio's standard harness can break",
+      title: "2 warnings",
+      detail: "No errors across 9 clients",
+    });
+  });
+
+  it("keeps spec warnings visible with no client findings", () => {
+    const report = mcpReport({
+      tools: [
+        {
+          name: "broken",
+          description: "Find a task by id.",
+          inputSchema: { type: "object" },
+          annotations: { readOnlyHint: "yes" },
+        },
+      ],
+    });
+    expect(mcpVerdict(report)).toEqual({
+      status: "warn",
+      title: "1 warning",
+      detail: "No errors across 9 clients",
+    });
+  });
+
+  it("does not count the standard harness as a break in all of Copilot Studio", () => {
+    const scoped = {
+      ...check,
+      diagnostics: [],
+      copilotStudioStandardBreaks: true as const,
+      matrix: { server: {}, tools: [] },
+    };
+    expect(mcpVerdict(scoped)).toEqual({
+      status: "warn",
+      title: "",
+      detail: "No errors across 3 clients",
     });
   });
 
@@ -305,17 +335,66 @@ describe("the MCP check page on a server", () => {
     expect(html).not.toContain("ismcpok.dev reads the list");
   });
 
-  it("renders a result: the server in the bar, the verdict, the grid, folded problems with doc links, CI folded", async () => {
-    const html = await render({ url: URL, result: check });
-    expect(html).toContain('<div class="mc-bar"><span class="mc-mk" aria-hidden="true">E</span>');
-    expect(html).toContain("Breaks in 1 of 3 clients");
+  it("groups shared warnings under the client asking for a fix", async () => {
+    const html = await render({ url: URL, result: mcpReport(deepWiki), canSample: true });
     expect(html).toMatch(
-      /<h1 class="mc-host mono">mcp\.example\.com\/mcp<\/h1><p class="mc-srv">Example 1\.2\.0 · 2 tools<\/p>/,
+      /class="mc-group">.*Anthropic&#39;s Connectors Directory.*All 3 tools<\/span><\/h2>/s,
     );
+    expect(html).toContain("Mark read-only tools");
+    expect(html).toContain("Add display titles");
+    expect(html).toContain("ChatGPT</b> (note)");
+    expect(html).toContain("~553 tokens");
+    expect(html).toContain('<details class="mc-disclosure mc-measurements">');
+    expect(html.indexOf("Mark read-only tools")).toBeLessThan(html.indexOf("Client checks"));
+  });
+
+  it("respects declared write access in the suggested fix", async () => {
+    const result = mcpReport({
+      tools: [
+        { name: "write", inputSchema: { type: "object" }, annotations: { readOnlyHint: false } },
+      ],
+    });
+    const html = await render({ url: URL, result });
+    expect(html).toContain("Check safety hints");
+    expect(html).not.toContain("Mark read-only tools");
+    expect(html).toContain("destructiveHint: true");
+  });
+
+  it("does not give a client credit for flagging protocol-only tool names", async () => {
+    const longName = "a".repeat(65);
+    const result = mcpReport(
+      {
+        tools: [longName, "bad/name"].map((name) => ({
+          name,
+          inputSchema: { type: "object" },
+          annotations: { title: "Example", readOnlyHint: true },
+        })),
+      },
+      { clients: ["claude-directory"] },
+    );
+    const names = mcpProblems(result).find((problem) => problem.code === "MCP0003");
+    expect(names?.items.map(({ tool, findings }) => [tool, findings.map((f) => f.client)])).toEqual(
+      [
+        [longName, ["claude-directory"]],
+        ["bad/name", []],
+      ],
+    );
+    const html = await render({ url: URL, result });
+    expect(html).toContain('id="MCP0003"');
+    expect(html).not.toContain('class="mc-group"');
+  });
+
+  it("shows fixes before client checks and keeps each fix and the CI command folded", async () => {
+    const html = await render({ url: URL, result: check });
+    expect(html).toContain("Breaks in 1 of 3 clients");
+    expect(html).toContain("1 error · 1 warning");
+    expect(html).toMatch(/<h1>Example <span class="mono">1\.2\.0<\/span><\/h1>/);
+    expect(html).toContain('<p class="mc-endpoint mono">mcp.example.com/mcp</p>');
     expect(html).toContain("Copy fix prompt");
     expect(html.indexOf("Clients leave tools out")).toBeLessThan(
-      html.indexOf("Tools have no display title"),
+      html.indexOf("Add display titles"),
     );
+    expect(html.indexOf("Add display titles")).toBeLessThan(html.indexOf("Client checks"));
     expect(html).toContain('href="https://ismcpok.dev/docs/reference/mcp#mcp0005"');
     expect(html).toContain("Notes on client behavior");
     expect(html).toContain('aria-label="What each client does to each tool"');
@@ -324,10 +403,10 @@ describe("the MCP check page on a server", () => {
     );
     expect(html).toContain('aria-label="Note: search in Codex (rewritten)"');
     expect(html).not.toContain('class="mc-gd"');
-    // Problems fold to one line; the first starts open.
-    expect(html).toContain('<details class="mc-pd" open><summary class="mc-pt">');
+    expect(html).toContain('<details class="mc-pd"><summary class="mc-pt">');
     expect(html).toContain('<span class="mc-reach">Cursor · 1 of 2 tools</span>');
-    expect(html.match(/<details class="mc-pd" open>/g)).toHaveLength(1);
+    expect(html).not.toContain('<details class="mc-pd" open>');
+    expect(html).toContain('<details class="mc-disclosure mc-checks">');
     expect(html).toContain("Run in CI");
     expect(html).toContain(`title="${check.ci}"`);
     expect(html).toContain('href="/docs/guide/ci"');
