@@ -1,13 +1,13 @@
 import type { McpAuthDiscovery } from "is-mcp-ok";
 import type { McpCheck } from "../app/lib/mcp.ts";
-import { describe, expect, test } from "vite-plus/test";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { useMcpCheck, type McpCheckDeps, type SignInModule } from "../app/utils/mcpCheck.ts";
-import type { SignInEvent } from "../app/utils/mcpSignIn.ts";
+import { probeHosted, type SignInEvent } from "../app/utils/mcpSignIn.ts";
 import { SIGN_IN_KEY, type StoredSignIn } from "../app/utils/mcpSignInStore.ts";
 
 const MCP = "https://mcp.example.com/mcp";
-const COMMAND = `npx is-mcp-ok ${MCP} --login`;
-const TOKEN_COMMAND = `npx is-mcp-ok ${MCP} --header "Authorization: Bearer $TOKEN"`;
+const COMMAND = `npx is-mcp-ok@latest ${MCP} --login`;
+const TOKEN_COMMAND = `npx is-mcp-ok@latest ${MCP} --header "Authorization: Bearer $TOKEN"`;
 const discovery = { resource: MCP } as McpAuthDiscovery;
 const needsSignIn = {
   status: 401,
@@ -83,6 +83,7 @@ function page(overrides: Partial<McpCheckDeps> = {}, module: Partial<SignInModul
   const assigned: string[] = [];
   const signIn: SignInModule = {
     probeSignIn: async () => ({ state: "ready", discovery }),
+    probeHosted: async () => ({ state: "blocked" }),
     beginSignIn: async () => ({ state: "redirect", url: "https://auth.example.com/authorize" }),
     finishSignIn: async () => ({ state: "ready", message: "The sign-in was declined." }),
     countSignIn: (event) => void counts.push(event),
@@ -148,6 +149,54 @@ describe("coming back from the authorization server", () => {
     expect(check.error.value).toMatchObject({ code: "auth-required", command: COMMAND });
   });
 
+  test.each([true, false])(
+    "offers a fresh sign-in only when hosted discovery succeeds (%s)",
+    async (eligible) => {
+      const hostedDiscovery = { ...discovery, hosted: true as const };
+      const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+        Response.json(eligible ? { discovery: hostedDiscovery } : { error: "failed" }),
+      );
+      const beginSignIn = vi.fn<SignInModule["beginSignIn"]>(async () => ({
+        state: "redirect",
+        url: "https://mcp.example.com/authorize",
+      }));
+      const env = page(
+        {},
+        { finishSignIn: async () => ({ state: "network" }), probeHosted, beginSignIn },
+      );
+      const signInEnv = { ...env.deps.env(), fetch };
+      env.deps.env = () => signInEnv;
+      storeSignIn(env.items);
+      const check = useMcpCheck(env.deps, "");
+      check.returned(new URLSearchParams({ code: "original-code", state: "the-state" }));
+      await settle();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      const [endpoint, init] = fetch.mock.calls[0]!;
+      expect(endpoint).toBe("/api/mcp/login");
+      expect(init?.body).toBe(JSON.stringify({ url: MCP }));
+      expect(new Headers(init?.headers).has("authorization")).toBe(false);
+      expect(env.items.has(SIGN_IN_KEY)).toBe(false);
+      expect(env.assigned).toEqual([]);
+      expect(beginSignIn).not.toHaveBeenCalled();
+      expect(check.signIn.value).toBe(eligible ? "ready" : "blocked");
+      expect(check.error.value?.hosted).toBe(eligible ? true : undefined);
+      expect(check.error.value?.command).toBe(COMMAND);
+      await check.startSignIn();
+      if (eligible) {
+        expect(beginSignIn).toHaveBeenCalledWith(
+          MCP,
+          COMMAND,
+          hostedDiscovery,
+          signInEnv,
+          undefined,
+        );
+        expect(env.assigned).toEqual(["https://mcp.example.com/authorize"]);
+      } else {
+        expect(beginSignIn).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   test("offers the manual token command, not CLI sign-in, after an issuer refusal", async () => {
     const message = "The callback didn't identify the expected issuer.";
     const env = page({}, { finishSignIn: async () => ({ state: "manual-token", message }) });
@@ -194,6 +243,19 @@ describe("coming back from the authorization server", () => {
     expect(env.queries).toEqual([{}]);
   });
 
+  test("a hosted sign-in never offers or attempts sample calls", async () => {
+    const local = vi.fn();
+    const report = { toolCount: 1, signedIn: "hosted" } as McpCheck;
+    const env = page({ local }, { finishSignIn: async () => ({ state: "done", report }) });
+    storeSignIn(env.items);
+    const check = useMcpCheck(env.deps, "");
+    check.returned(new URLSearchParams({ code: "c", state: "the-state" }));
+    await settle();
+    expect(check.result.value).toEqual(report);
+    expect(check.canSample.value).toBe(false);
+    expect(local).not.toHaveBeenCalled();
+  });
+
   test("a check submitted during the exchange wins over its late result", async () => {
     const finishing = deferred<Awaited<ReturnType<SignInModule["finishSignIn"]>>>();
     const env = page(
@@ -208,7 +270,7 @@ describe("coming back from the authorization server", () => {
     expect(check.pending.value).toBe(true);
     expect(check.finishingSignIn.value).toBe(false);
     await scan;
-    finishing.resolve({ state: "done", report: { toolCount: 1, signedIn: true } as McpCheck });
+    finishing.resolve({ state: "done", report: { toolCount: 1, signedIn: "browser" } as McpCheck });
     await settle();
     expect(check.url.value).toBe("https://other.example.com/mcp");
     expect(check.result.value).toEqual({ toolCount: 3 });

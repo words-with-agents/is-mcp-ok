@@ -16,6 +16,7 @@ export type SignInStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 export interface StoredSignIn {
   pending: McpPendingAuthorization;
   url: string;
+  hosted?: true;
   /** The command the page offers when the sign-in can't finish here. */
   command: string;
   tokenCommand?: string;

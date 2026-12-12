@@ -3,6 +3,7 @@
   verdict line, and the prompt that hands the fixes to an agent. The types name only what the page reads.
 */
 
+import { localCommand } from "../../shared/localCommand";
 import { esc } from "./ui";
 
 /**
@@ -106,8 +107,8 @@ export interface McpCheck {
     tools: { tool: string; clients: Record<string, { status: McpStatus }> }[];
   };
   ci?: string;
-  /** True when the visitor's browser read the tools itself, with their own sign-in, so nothing went through ismcpok.dev. */
-  signedIn?: boolean;
+  /** Only a direct browser sign-in keeps a token for sample calls. */
+  signedIn?: "browser" | "hosted";
   budget: McpCheckBudget;
   /** The `list/*` rules' advice. */
   advice: McpCheckAdvice[];
@@ -161,6 +162,7 @@ export interface McpCheckError {
   tokenCommand?: string;
   status?: number;
   oauth?: boolean;
+  hosted?: true;
 }
 
 /** Where signing in to a server that wants a token stands: probing the browser, possible, impossible here, or under way. */
@@ -191,7 +193,6 @@ export const andList = (xs: string[]) =>
   xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
 export const shortUrl = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 export const hostOf = (url: string) => shortUrl(url).split("/")[0]!;
-export const localCommand = (url: string) => `npx is-mcp-ok ${url}`;
 
 /** What someone typed, as the URL to check: a bare host gets `https://`. */
 export function mcpUrl(input: string): string {
@@ -408,7 +409,7 @@ export function mcpFixPrompt(r: McpCheck, url: string, problems = mcpProblems(r)
   lines.push(
     "",
     "Only change what each fix names. Where a fix asks you to choose (for example readOnlyHint), check what the tool does first.",
-    `Then run \`${localCommand(url)}${r.signedIn ? " --login" : ""}\` and confirm no errors or warnings remain.`,
+    `Then run \`${localCommand(url, r.signedIn ? "login" : undefined)}\` and confirm no errors or warnings remain.`,
   );
   return lines.join("\n");
 }

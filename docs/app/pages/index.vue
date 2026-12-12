@@ -12,11 +12,10 @@ import { useMcpCheck } from "~/utils/mcpCheck";
 
   A server that answers 401 with an OAuth challenge can be signed in to from this tab (`utils/mcpSignIn.ts`, loaded
   only then; the steps are in `utils/mcpCheck.ts`): the authorization server sends the browser back to
-  `/?code=…&state=…`, the page swaps that for `?url=` before it exchanges the code, and it reads and checks the
-  server here. Nothing about that read, neither the URL nor the tool list nor the token, goes to `/api/mcp`. The token
-  stays in that module's memory for the page's life, so the visitor can sample calls with it.
+  `/?code=…&state=…`. The page swaps that for `?url=` before exchanging the code. A direct sign-in keeps the
+  token here for sampling. When the visitor chooses a hosted sign-in, `/api/mcp/login` returns the report alone.
 
-  Once a report lands, this tab reads the server's tools itself and offers the read-only ones, with arguments to edit,
+  For public lists and direct sign-ins, this tab offers the read-only tools with arguments to edit
   before the report (`utils/mcpLocal.ts`); the calls go from this tab too, and the Worker never calls a tool.
 */
 const route = useRoute();

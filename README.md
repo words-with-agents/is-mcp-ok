@@ -20,9 +20,9 @@ is-mcp-ok checks an MCP server's `tools/list` against what each MCP client does 
 With Node.js 22.12 or later:
 
 ```sh
-npx is-mcp-ok https://mcp.example.com/mcp          # read a running server over Streamable HTTP
-npx is-mcp-ok https://mcp.example.com/mcp --login  # sign in with OAuth first
-npx is-mcp-ok tools.json                           # check a saved tools/list or session
+npx is-mcp-ok@latest https://mcp.example.com/mcp          # read a running server over Streamable HTTP
+npx is-mcp-ok@latest https://mcp.example.com/mcp --login  # sign in with OAuth first
+npx is-mcp-ok@latest tools.json                           # check a saved tools/list or session
 npx is-mcp-ok@0.1.1 check-result --tool search_orders < result.json
 ```
 

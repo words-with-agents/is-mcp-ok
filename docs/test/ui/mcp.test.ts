@@ -95,7 +95,7 @@ const check: McpCheck = {
       },
     ],
   },
-  ci: `npx is-mcp-ok ${URL}`,
+  ci: `npx is-mcp-ok@latest ${URL}`,
   budget: { ratio: 0, instructions: 0, tools: [], total: 0, outputSchemas: 0 },
   advice: [],
   answers: [],
@@ -174,12 +174,12 @@ describe("the MCP check's reading of an answer", () => {
     );
     expect(prompt).toContain("2. MCP0001 (warn) tool `search` in Anthropic's Connectors Directory");
     expect(prompt).not.toContain("MCP0007");
-    expect(prompt).toContain(`Then run \`npx is-mcp-ok ${URL}\``);
+    expect(prompt).toContain(`Then run \`npx is-mcp-ok@latest ${URL}\``);
   });
 
   it("includes sign-in in the verification command for a signed-in report", () => {
-    expect(mcpFixPrompt({ ...check, signedIn: true }, URL)).toContain(
-      `npx is-mcp-ok ${URL} --login`,
+    expect(mcpFixPrompt({ ...check, signedIn: "browser" }, URL)).toContain(
+      `npx is-mcp-ok@latest ${URL} --login`,
     );
   });
 
@@ -235,13 +235,13 @@ describe("the MCP check's reading of an answer", () => {
   });
 
   it("hands the agent a prompt that fits the command: a token in TOKEN, or a sign-in with --login", () => {
-    const header = `npx is-mcp-ok ${URL} --header "Authorization: Bearer $TOKEN"`;
+    const header = `npx is-mcp-ok@latest ${URL} --header "Authorization: Bearer $TOKEN"`;
     expect(mcpAuthPrompt(header, "mcp.example.com")).toContain(
       "with my token for mcp.example.com in TOKEN",
     );
-    const login = mcpAuthPrompt(`npx is-mcp-ok ${URL} --login`, "mcp.example.com", true);
+    const login = mcpAuthPrompt(`npx is-mcp-ok@latest ${URL} --login`, "mcp.example.com", true);
     expect(login).toBe(
-      `Run \`npx is-mcp-ok ${URL} --login\`. If it shows a link to sign in to mcp.example.com, give it to me and wait while I sign in. Then fix what it reports in my MCP server's tools/list.`,
+      `Run \`npx is-mcp-ok@latest ${URL} --login\`. If it shows a link to sign in to mcp.example.com, give it to me and wait while I sign in. Then fix what it reports in my MCP server's tools/list.`,
     );
     expect(login).not.toContain("TOKEN");
   });
@@ -519,7 +519,7 @@ describe("the MCP check page on a server", () => {
   });
 
   it("gives a server that wants a token the command to run locally", async () => {
-    const command = `npx is-mcp-ok ${URL} --header "Authorization: Bearer $TOKEN"`;
+    const command = `npx is-mcp-ok@latest ${URL} --header "Authorization: Bearer $TOKEN"`;
     const error = { code: "auth-required", command, status: 403 };
     const html = await render({ url: URL, error });
     expect(html).toContain("This server needs a token");
@@ -538,11 +538,11 @@ describe("the MCP check page on a server", () => {
     expect(plain).not.toContain("Sign in to");
   });
 
-  it("says it is checking whether this browser can sign in, with no button yet", async () => {
-    const error = { code: "auth-required", command: `npx is-mcp-ok ${URL}`, oauth: true };
+  it("checks the sign-in options before offering a button", async () => {
+    const error = { code: "auth-required", command: `npx is-mcp-ok@latest ${URL}`, oauth: true };
     const html = await render({ url: URL, error, signIn: "checking" });
-    expect(html).toContain("mcp.example.com needs you to sign in");
-    expect(html).toContain("Checking whether this browser can sign in…");
+    expect(html).toContain("Sign in to check this server");
+    expect(html).toContain("Checking sign-in options…");
     // The header's theme toggle is a button too, so look only at the sign-in state.
     const state = html.slice(html.indexOf('class="mc-state mc-signin"'));
     expect(state).not.toContain("<button");
@@ -550,17 +550,17 @@ describe("the MCP check page on a server", () => {
   });
 
   it("offers a sign-in to the host, with the command folded under it", async () => {
-    const command = `npx is-mcp-ok ${URL} --login`;
+    const command = `npx is-mcp-ok@latest ${URL} --login`;
     const error = { code: "auth-required", command, status: 401, oauth: true };
     const html = await render({ url: URL, error, signIn: "ready" });
-    expect(html).toContain("mcp.example.com needs you to sign in");
+    expect(html).toContain("Sign in to check this server");
     expect(html).toContain("Sign in and this tab reads the tools list itself.");
     expect(html).toContain(
       "The sign-in stays in this tab. ismcpok.dev never sees the token or the report.",
     );
     expect(html).toMatch(/data-variant="solid">\s*Sign in to mcp\.example\.com\s*<\/button>/);
     expect(html).toMatch(
-      /<details class="mc-fold"><summary>Or run it on your machine<\/summary>.*npx is-mcp-ok https:\/\/mcp\.example\.com\/mcp --login.*<\/details>/s,
+      /<details class="mc-fold"><summary>Or run it on your machine<\/summary>.*npx is-mcp-ok@latest https:\/\/mcp\.example\.com\/mcp --login.*<\/details>/s,
     );
     // While the sign-in runs, the button is disabled and says so.
     const busy = await render({ url: URL, error, signIn: "signing-in" });
@@ -568,11 +568,11 @@ describe("the MCP check page on a server", () => {
   });
 
   it("tells a visitor whose browser can't sign in to run the check with --login", async () => {
-    const command = `npx is-mcp-ok ${URL} --login`;
+    const command = `npx is-mcp-ok@latest ${URL} --login`;
     const error = { code: "auth-required", command, status: 401, oauth: true };
     const html = await render({ url: URL, error, signIn: "blocked" });
-    expect(html).toContain("mcp.example.com needs you to sign in");
-    expect(html).toContain("mcp.example.com doesn&#39;t let a web page sign in");
+    expect(html).toContain("Sign in from your terminal");
+    expect(html).toContain("Run this in your terminal");
     expect(html).toContain(`<span class="pr" aria-hidden="true">$</span>${command}`);
     expect(html).toContain("Copy prompt for your agent");
     expect(html).not.toContain("TOKEN");
@@ -580,9 +580,16 @@ describe("the MCP check page on a server", () => {
   });
 
   it("renders a report read with the visitor's own sign-in", async () => {
-    const html = await render({ url: URL, result: { ...check, signedIn: true } });
+    const html = await render({ url: URL, result: { ...check, signedIn: "browser" } });
     expect(html).toContain("Read in this tab with your sign-in. Nothing was sent to ismcpok.dev.");
     expect(await render({ url: URL, result: check })).not.toContain("your sign-in");
+  });
+
+  it("explains the hosted report without offering sample calls", async () => {
+    const html = await render({ url: URL, result: { ...check, signedIn: "hosted" } });
+    expect(html).toContain("discarded the token");
+    expect(html).not.toContain("Read in this tab");
+    expect(html).not.toContain("Sample calls");
   });
 
   it("renders a failure as a plain line", async () => {

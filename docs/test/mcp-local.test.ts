@@ -16,7 +16,7 @@ const MCP = "https://mcp.example.com/mcp";
 const ISSUER = "https://auth.example.com";
 const PRM = "https://mcp.example.com/.well-known/oauth-protected-resource/mcp";
 const TOKEN = "secret-access-token-0123456789";
-const COMMAND = `npx is-mcp-ok ${MCP} --login`;
+const COMMAND = `npx is-mcp-ok@latest ${MCP} --login`;
 
 // Not `instanceof`: under happy-dom, `is-mcp-ok` may hand over a URL from Node's realm.
 const href = (input: RequestInfo | URL) =>
@@ -387,7 +387,7 @@ describe("sample calls from the tab", () => {
   test("reads the tools after a check but calls none until the visitor picks, so a shared link calls no tool", async () => {
     const net = fixtureFetch();
     vi.stubGlobal("fetch", net.fetch);
-    const scan = vi.fn(async () => ({ ...mcpReport(session()), ci: "npx is-mcp-ok x" }));
+    const scan = vi.fn(async () => ({ ...mcpReport(session()), ci: "npx is-mcp-ok@latest x" }));
     const check = useMcpCheck(
       {
         scan: scan as McpCheckDeps["scan"],
@@ -400,7 +400,7 @@ describe("sample calls from the tab", () => {
       "",
     );
     await check.scan(FIXTURE);
-    expect(check.result.value?.ci).toBe("npx is-mcp-ok x");
+    expect(check.result.value?.ci).toBe("npx is-mcp-ok@latest x");
     await vi.waitFor(() => expect(check.step.value).toBe("open"));
     expect(check.samplePreview.value?.map(({ name }) => name)).toEqual(["search_orders"]);
     expect(net.called).toEqual([]);
@@ -411,7 +411,7 @@ describe("sample calls from the tab", () => {
     await check.sample([{ name: "search_orders", arguments: { query: "blue mug" } }]);
     expect(net.called).toEqual(["search_orders"]);
     expect(check.step.value).toBeUndefined();
-    expect(check.result.value?.ci).toBe("npx is-mcp-ok x");
+    expect(check.result.value?.ci).toBe("npx is-mcp-ok@latest x");
     expect(check.refused.value).toEqual([{ name: "cancel_order", reason: "not-read-only" }]);
   });
 
@@ -419,7 +419,7 @@ describe("sample calls from the tab", () => {
     const net = fixtureFetch();
     const local = () => import("../app/utils/mcpLocal.ts");
     const first = Promise.withResolvers<Awaited<ReturnType<typeof local>>>();
-    const scan = vi.fn(async () => ({ ...mcpReport(session()), ci: "npx is-mcp-ok x" }));
+    const scan = vi.fn(async () => ({ ...mcpReport(session()), ci: "npx is-mcp-ok@latest x" }));
     vi.stubGlobal("fetch", net.fetch);
     const check = useMcpCheck(
       {
@@ -436,7 +436,7 @@ describe("sample calls from the tab", () => {
     expect(check.step.value).toBe("reading");
     check.skipStep();
     expect(check.step.value).toBeUndefined();
-    expect(check.result.value?.ci).toBe("npx is-mcp-ok x");
+    expect(check.result.value?.ci).toBe("npx is-mcp-ok@latest x");
     check.reopenStep();
     expect(check.step.value).toBe("reading");
     first.resolve(await local());
@@ -532,7 +532,7 @@ describe("the sign-in's token", () => {
         iss: ISSUER,
       }),
     );
-    await vi.waitFor(() => expect(after.result.value?.signedIn).toBe(true));
+    await vi.waitFor(() => expect(after.result.value?.signedIn).toBe("browser"));
     expect(after.canSample.value).toBe(true);
     await vi.waitFor(() => expect(after.step.value).toBe("open"));
     expect(mcp.called).toEqual([]);
@@ -544,7 +544,7 @@ describe("the sign-in's token", () => {
 
     expect(mcp.called).toEqual(["search_orders"]);
     expect(after.refused.value).toEqual([{ name: "cancel_order", reason: "not-read-only" }]);
-    expect((after.result.value as McpCheck).signedIn).toBe(true);
+    expect((after.result.value as McpCheck).signedIn).toBe("browser");
     mcp.fixture.tools = [
       { ...mcp.fixture.tools[0]!, name: "search_orders", annotations: { readOnlyHint: false } },
     ];
@@ -552,7 +552,7 @@ describe("the sign-in's token", () => {
     expect(after.step.value).toBe("open");
     await after.sample(picked);
     expect(after.refused.value).toContainEqual({ name: "search_orders", reason: "not-read-only" });
-    expect((after.result.value as McpCheck).signedIn).toBe(true);
+    expect((after.result.value as McpCheck).signedIn).toBe("browser");
     expect(mcp.called).toEqual(["search_orders"]);
     // The sign-in read and the sampling session both carried the token from tab memory.
     expect(mcp.auths.filter((auth) => auth === `Bearer ${TOKEN}`).length).toBeGreaterThan(3);

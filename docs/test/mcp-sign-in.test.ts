@@ -1,19 +1,19 @@
 import { describe, expect, test } from "vite-plus/test";
 import {
-  WEB_CLIENT_URL,
   beginSignIn,
   countSignIn,
   finishSignIn,
   probeSignIn,
   type SignInEnv,
 } from "../app/utils/mcpSignIn.ts";
+import { WEB_CLIENT_URL } from "../shared/mcpLogin";
 import { SIGN_IN_KEY, takeSignIn } from "../app/utils/mcpSignInStore.ts";
 
 const MCP = "https://mcp.example.com/mcp";
 const ISSUER = "https://auth.example.com";
 const PRM = "https://mcp.example.com/.well-known/oauth-protected-resource/mcp";
 const TOKEN = "secret-access-token-0123456789";
-const COMMAND = `npx is-mcp-ok ${MCP} --login`;
+const COMMAND = `npx is-mcp-ok@latest ${MCP} --login`;
 const SITE = "https://ismcpok.dev";
 const PREVIEW = "http://localhost:4391";
 
@@ -116,7 +116,7 @@ describe("whether this browser can sign in", () => {
     expect(net.seen).toEqual([MCP, PRM, `${ISSUER}/.well-known/oauth-authorization-server`]);
   });
 
-  test("is blocked when CORS stops the initialize request", async () => {
+  test("tries the hosted check when CORS blocks initialize on the production site", async () => {
     const net = world({ [MCP]: corsBlocked });
     const probe = await probeSignIn(MCP, {
       origin: SITE,
@@ -124,6 +124,14 @@ describe("whether this browser can sign in", () => {
       fetch: net.fetch,
     });
     expect(probe).toEqual({ state: "blocked" });
+    expect(net.seen).toEqual([MCP, "/api/mcp/login"]);
+  });
+
+  test("never contacts the hosted check from a local page", async () => {
+    const net = world({ [MCP]: corsBlocked });
+    const env = { origin: PREVIEW, storage: memoryStorage().storage, fetch: net.fetch };
+    expect(await probeSignIn(MCP, env)).toEqual({ state: "blocked" });
+    expect(net.seen).toEqual([MCP]);
   });
 
   test("discovers well-known metadata after a headerless 401", async () => {
@@ -133,7 +141,7 @@ describe("whether this browser can sign in", () => {
     expect(net.seen).toEqual([MCP, PRM, `${ISSUER}/.well-known/oauth-authorization-server`]);
   });
 
-  test("is blocked when CORS stops the metadata requests", async () => {
+  test("tries the hosted check when CORS blocks OAuth metadata", async () => {
     for (const blocked of [PRM, `${ISSUER}/.well-known/oauth-authorization-server`]) {
       const net = world({ [blocked]: corsBlocked });
       const probe = await probeSignIn(MCP, {
@@ -142,6 +150,7 @@ describe("whether this browser can sign in", () => {
         fetch: net.fetch,
       });
       expect(probe).toEqual({ state: "blocked" });
+      expect(net.seen.at(-1)).toBe("/api/mcp/login");
     }
   });
 
@@ -295,7 +304,7 @@ describe("coming back from the authorization server", () => {
     );
     if (outcome.state !== "done") throw new Error(`expected done, got ${outcome.state}`);
     expect(outcome.report).toMatchObject({
-      signedIn: true,
+      signedIn: "browser",
       toolCount: 1,
       server: { name: "Example" },
     });
@@ -310,7 +319,7 @@ describe("coming back from the authorization server", () => {
     expect(JSON.stringify(outcome)).not.toContain(TOKEN);
   });
 
-  test("is blocked when CORS stops the token request", async () => {
+  test("reports a network failure when CORS stops the token request", async () => {
     const { mem, net, authorize } = await signedInFlow(SITE);
     const stored = takeSignIn(mem.storage, state(authorize))!;
     const fetch: typeof globalThis.fetch = (input, init) =>
@@ -318,11 +327,12 @@ describe("coming back from the authorization server", () => {
         ? Promise.reject(new TypeError("Failed to fetch"))
         : net.fetch(input, init);
     expect(await finishSignIn(stored, callback(authorize), { fetch })).toEqual({
-      state: "blocked",
+      state: "network",
     });
+    expect(net.seen).not.toContain("/api/mcp/login");
   });
 
-  test("is blocked when CORS stops the signed-in read", async () => {
+  test("reports a network failure when CORS stops the signed-in read", async () => {
     const { mem, net, authorize } = await signedInFlow(SITE);
     const stored = takeSignIn(mem.storage, state(authorize))!;
     const fetch: typeof globalThis.fetch = (input, init) =>
@@ -330,8 +340,9 @@ describe("coming back from the authorization server", () => {
         ? Promise.reject(new TypeError("Failed to fetch"))
         : net.fetch(input, init);
     expect(await finishSignIn(stored, callback(authorize), { fetch })).toEqual({
-      state: "blocked",
+      state: "network",
     });
+    expect(net.seen).not.toContain("/api/mcp/login");
   });
 
   test("goes back to ready with a short line when the sign-in was declined", async () => {

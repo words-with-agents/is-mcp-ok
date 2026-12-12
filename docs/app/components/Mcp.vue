@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useEventListener, usePreferredReducedMotion } from "@vueuse/core";
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { localCommand } from "../../shared/localCommand";
 import Cmd from "./Cmd.vue";
 import CopyIcon from "./CopyIcon.vue";
 import McpAdvice from "./McpAdvice.vue";
@@ -26,7 +27,6 @@ import {
   HOME_CLIENTS,
   anchorOf,
   hostOf,
-  localCommand,
   mcpAuthPrompt,
   mcpFailure,
   mcpFixPrompt,
@@ -47,10 +47,10 @@ import { MCP_CLIENTS, MCP_CLIENT_LABELS } from "is-mcp-ok";
 
 /**
   Checks an MCP server against every client. The host runs the check: it gets `check` with the URL, then passes the
-  `url` it checked with `pending`, then `result` or `error`. The report shows that URL and emits `restart` for
-  the host to clear the check and show a blank form. After an error the form is also shown, so the URL can be corrected.
+  `url` it checked with `pending`, then `result` or `error`. The report or sign-in shows that URL and emits `restart`
+  for the host to clear the check and show a blank form. A failed check brings the form back so the URL can be corrected.
   When a server that wants a token offers an OAuth sign-in
-  (`error.oauth`), the host says through `signIn` whether this browser can do it, and gets `signIn` when the visitor
+  (`error.oauth`), the host says through `signIn` whether the page can do it, and gets `signIn` when the visitor
   presses the button. A URL fragment such as `#MCP0001-get-blog-post` (`mcpAnchor()`) scrolls to that diagnostic once
   the result is on screen and marks it. Under the problems sit the checker's advice on the tools list, the tokens it costs
   before any call, and each recorded call's answer, when `result` has them.
@@ -255,7 +255,11 @@ const ask = computed(() =>
             </button>
           </p>
         </template>
-        <form v-if="!url || failed" class="mc-check" @submit.prevent="check()">
+        <form
+          v-if="!url || (failed && (!oauth || oauth === 'blocked'))"
+          class="mc-check"
+          @submit.prevent="check()"
+        >
           <label for="mcp-url" class="sr">MCP server URL</label>
           <input
             id="mcp-url"
@@ -311,7 +315,7 @@ const ask = computed(() =>
             :reading="step === 'reading'"
             :preview="samplePreview"
             :refused="previewRefused"
-            :signed-in="r.signedIn"
+            :signed-in="r.signedIn === 'browser'"
             @call="emit('sample', $event)"
             @skip="emit('skipStep')"
           />
@@ -343,7 +347,11 @@ const ask = computed(() =>
               <p v-if="r.copilotStudioStandardBreaks" class="mc-small mc-wide">
                 Copilot Studio’s standard harness can break.
               </p>
-              <p v-if="r.signedIn" class="mc-small mc-wide">
+              <p v-if="r.signedIn === 'hosted'" class="mc-small mc-wide">
+                ismcpok.dev read the tools list once and discarded the token. To try sample calls,
+                use the CLI.
+              </p>
+              <p v-else-if="r.signedIn" class="mc-small mc-wide">
                 Read in this tab with your sign-in. Nothing was sent to ismcpok.dev.
               </p>
               <p v-if="session" class="mc-small mc-wide">
@@ -438,7 +446,7 @@ const ask = computed(() =>
                 <p v-if="r.copilotStudioStandardBreaks">
                   To fail CI on breaks in Copilot Studio’s standard harness, add
                   <code>--copilot-studio-standard</code> when using an is-mcp-ok version that
-                  supports it. Check with <code>npx is-mcp-ok --help</code>.
+                  supports it. Check with <code>npx is-mcp-ok@latest --help</code>.
                 </p>
                 <p>
                   Run it as a step in your own workflow.
@@ -458,16 +466,15 @@ const ask = computed(() =>
             class="mc-state mc-signin"
           >
             <McpServerMark :host="host" />
-            <h2 class="px">{{ host }} needs you to sign in</h2>
-            <p v-if="oauth === 'checking'" class="mc-small">
-              Checking whether this browser can sign in…
-            </p>
+            <h2 class="px">
+              {{
+                oauth === "blocked" ? "Sign in from your terminal" : "Sign in to check this server"
+              }}
+            </h2>
+            <p v-if="oauth === 'checking'" class="mc-small">Checking sign-in options…</p>
             <template v-else-if="oauth === 'blocked'">
-              <p v-if="failed.message">{{ failed.message }}</p>
-              <p v-else>
-                {{ host }} doesn't let a web page sign in, so run the check on your machine, which
-                opens the sign-in in your browser:
-              </p>
+              <p>{{ failed.message || "We couldn't complete sign-in from this page." }}</p>
+              <p>Run this in your terminal, then follow the sign-in link in your browser.</p>
               <Cmd :fix="{ type: 'cmd', text: failed.command }" />
               <div>
                 <button
@@ -479,13 +486,17 @@ const ask = computed(() =>
                   <CopyIcon :done="copied.key === ask" />Copy prompt for your agent
                 </button>
               </div>
-              <template v-if="failed.tokenCommand">
-                <p>Or run the check with a token you already have:</p>
+              <details v-if="failed.tokenCommand" class="mc-fold">
+                <summary>Use an existing token</summary>
+                <p class="mc-small">Set <code>TOKEN</code> in your terminal first.</p>
                 <Cmd :fix="{ type: 'cmd', text: failed.tokenCommand }" />
-              </template>
+              </details>
             </template>
             <template v-else>
-              <p>Sign in and this tab reads the tools list itself.</p>
+              <p v-if="failed.hosted">
+                ismcpok.dev will use your token to read the tools list once, then discard it.
+              </p>
+              <p v-else>Sign in and this tab reads the tools list itself.</p>
               <p v-if="failed.message" class="mc-small">{{ failed.message }}</p>
               <div>
                 <button
@@ -498,11 +509,16 @@ const ask = computed(() =>
                   {{ oauth === "signing-in" ? "Signing in…" : `Sign in to ${host}` }}
                 </button>
               </div>
-              <p class="mc-priv">
+              <p v-if="failed.hosted" class="mc-priv">No tools will run.</p>
+              <p v-else class="mc-priv">
                 The sign-in stays in this tab. ismcpok.dev never sees the token or the report.
               </p>
               <details class="mc-fold">
-                <summary>Or run it on your machine</summary>
+                <summary>
+                  {{
+                    failed.hosted ? "Keep the token on your machine" : "Or run it on your machine"
+                  }}
+                </summary>
                 <Cmd :fix="{ type: 'cmd', text: failed.command }" />
               </details>
             </template>

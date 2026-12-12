@@ -251,7 +251,7 @@ describe("a URL", () => {
     );
     expect(result).toMatchObject({
       source: "url",
-      ci: "npx is-mcp-ok https://mcp.deepwiki.com/mcp",
+      ci: "npx is-mcp-ok@latest https://mcp.deepwiki.com/mcp",
       server: { name: "DeepWiki" },
     });
   });
@@ -265,7 +265,7 @@ describe("a URL", () => {
       const error = await scanError(scanMcp(parseMcpScanInput({ url }), { fetch }));
       expect(error).toMatchObject({ code: "auth-required", status: 401 });
       expect(error.auth).toEqual({
-        command: `npx is-mcp-ok 'https://mcp.example.dev/mcp?team=a&b=c' --header "Authorization: Bearer $TOKEN"`,
+        command: `npx is-mcp-ok@latest 'https://mcp.example.dev/mcp?team=a&b=c' --header "Authorization: Bearer $TOKEN"`,
         status,
         oauth: false,
       });
@@ -288,8 +288,8 @@ describe("a URL", () => {
     const url = "https://mcp.example.dev/mcp";
     const error = await scanError(scanMcp(parseMcpScanInput({ url }), { fetch }));
     expect(error.auth).toEqual({
-      command: "npx is-mcp-ok https://mcp.example.dev/mcp --login",
-      tokenCommand: `npx is-mcp-ok ${url} --header "Authorization: Bearer $TOKEN"`,
+      command: "npx is-mcp-ok@latest https://mcp.example.dev/mcp --login",
+      tokenCommand: `npx is-mcp-ok@latest ${url} --header "Authorization: Bearer $TOKEN"`,
       status,
       oauth: true,
     });

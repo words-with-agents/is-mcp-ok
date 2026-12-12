@@ -12,6 +12,7 @@ import {
 import { sql } from "drizzle-orm";
 import { getRequestIP, type H3Event } from "nitro/h3";
 import { useDatabase } from "vite-hub/database";
+import { localCommand } from "../../shared/localCommand";
 
 type McpScanErrorCode =
   | "invalid-input"
@@ -125,20 +126,8 @@ export function checkMcpUrl(value: string): URL {
   return url;
 }
 
-/** `value` as one shell word, so a pasted URL can't break the command it's printed in. */
-function shellWord(value: string): string {
-  return /^[\w@%+=:,./~-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`;
-}
-
-/**
-  The same check on the user's machine, which reads private servers and fits CI. `auth` says how it gets past a 401:
-  `login` signs in through the browser, `token` sends the user's token from `TOKEN`.
-*/
-function localCommand(url: string, auth?: "login" | "token"): string {
-  const command = `npx is-mcp-ok ${shellWord(url)}`;
-  if (auth === "login") return `${command} --login`;
-  if (auth === "token") return `${command} --header "Authorization: Bearer $TOKEN"`;
-  return command;
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
 export type McpScanInput =
@@ -151,9 +140,9 @@ export type McpScanInput =
   checks sessions on the user's machine.
 */
 export function parseMcpScanInput(body: unknown): McpScanInput {
-  if (!body || typeof body !== "object" || Array.isArray(body))
+  if (!isRecord(body))
     throw new McpScanError("invalid-input", "Send a JSON object: { url } or { toolList }.");
-  const { url, toolList, clients } = body as Record<string, unknown>;
+  const { url, toolList, clients } = body;
   if (Object.hasOwn(body, "calls") || carriesCalls(toolList))
     throw new McpScanError(
       "invalid-input",
@@ -190,12 +179,10 @@ function carriesCalls(toolList: unknown): boolean {
       return false;
     }
   }
-  const has = (value: unknown): value is Record<string, unknown> =>
-    !!value && typeof value === "object" && !Array.isArray(value);
   // A JSON-RPC tools/list response carries its tools, and so any calls, under `result`.
   return (
-    has(list) &&
-    (Object.hasOwn(list, "calls") || (has(list.result) && Object.hasOwn(list.result, "calls")))
+    isRecord(list) &&
+    (Object.hasOwn(list, "calls") || (isRecord(list.result) && Object.hasOwn(list.result, "calls")))
   );
 }
 
@@ -225,6 +212,7 @@ interface McpScanResult extends McpReport {
 interface ScanMcpOptions {
   fetch?: typeof globalThis.fetch;
   signal?: AbortSignal;
+  maxPages?: number;
 }
 
 export async function scanMcp(
@@ -250,21 +238,35 @@ export async function scanMcp(
   return { source: "json", ...mcpReport(list, input.clients ? { clients: input.clients } : {}) };
 }
 
-async function readServer(url: URL, given: string, options: ScanMcpOptions): Promise<McpToolList> {
+export function fetchServerToolList(
+  url: URL,
+  options: ScanMcpOptions,
+  accessToken?: string,
+): Promise<McpToolList> {
+  return fetchMcpToolList(url, {
+    clientInfo: { name: "ismcpok.dev", version: "1" },
+    ...(accessToken ? { headers: { authorization: `Bearer ${accessToken}` } } : {}),
+    timeout: 10_000,
+    deadline: DEADLINE_MS,
+    maxBytes: MCP_MAX_BYTES,
+    maxPages: Math.min(options.maxPages ?? MAX_PAGES, MAX_PAGES),
+    ...(options.fetch ? { fetch: options.fetch } : {}),
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+}
+
+export async function readServer(
+  url: URL,
+  given: string,
+  options: ScanMcpOptions,
+  accessToken?: string,
+): Promise<McpToolList> {
   try {
-    return await fetchMcpToolList(url, {
-      clientInfo: { name: "ismcpok.dev", version: "1" },
-      timeout: 10_000,
-      deadline: DEADLINE_MS,
-      maxBytes: MCP_MAX_BYTES,
-      maxPages: MAX_PAGES,
-      ...(options.fetch ? { fetch: options.fetch } : {}),
-      ...(options.signal ? { signal: options.signal } : {}),
-    });
+    return await fetchServerToolList(url, options, accessToken);
   } catch (error) {
     if (!(error instanceof McpFetchError)) throw error;
     if (error.status === 401 || error.status === 403) {
-      // Only the header is read: the Worker fetches no OAuth metadata, the visitor's browser does.
+      // Only the header is needed here. Discovery starts in the tab.
       const headerless = error.status === 401 && !error.wwwAuthenticate;
       const oauth =
         headerless || (!!error.wwwAuthenticate && !!parseWwwAuthenticate(error.wwwAuthenticate));
@@ -310,8 +312,7 @@ type McpSignInEvent = (typeof MCP_SIGN_IN_EVENTS)[number];
 
 /** Reads `{ event }` and nothing else, so no URL, host or tool name can ride along into a counter. */
 export function parseMcpEvent(body: unknown): McpSignInEvent {
-  if (!body || typeof body !== "object" || Array.isArray(body))
-    throw new McpScanError("invalid-input", "Send a JSON object: { event }.");
+  if (!isRecord(body)) throw new McpScanError("invalid-input", "Send a JSON object: { event }.");
   const keys = Object.keys(body);
   const event =
     keys[0] === "event"
