@@ -318,16 +318,12 @@ describe("the MCP check page on a server", () => {
     );
     expect(html).toContain('href="https://ismcpok.dev/docs/reference/mcp#mcp0005"');
     expect(html).toContain("Notes on client behavior");
-    // Clients with a problem get a column and each tool they touch a row, worst first; the worst cell starts picked.
     expect(html).toContain('aria-label="What each client does to each tool"');
-    expect(html.indexOf(">fetch_everything</th>")).toBeLessThan(html.indexOf(">search</th>"));
-    expect(html).toContain('aria-pressed="true" aria-label="left out: fetch_everything in Cursor"');
-    expect(html).toContain('aria-pressed="false" aria-label="flagged: search in Anthropic');
-    expect(html).toContain("<b>Cursor · fetch_everything</b>");
-    expect(html).toContain('href="#MCP0005-fetch_everything"');
-    // Every client has a column, so a client without a problem shows a check down it.
-    expect(html).toContain("Codex</th>");
-    expect(html).not.toContain("Fine in Codex.");
+    expect(html.indexOf("Error: fetch_everything in Cursor (left out)")).toBeLessThan(
+      html.indexOf("Warning: search in Anthropic"),
+    );
+    expect(html).toContain('aria-label="Note: search in Codex (rewritten)"');
+    expect(html).not.toContain('class="mc-gd"');
     // Problems fold to one line; the first starts open.
     expect(html).toContain('<details class="mc-pd" open><summary class="mc-pt">');
     expect(html).toContain('<span class="mc-reach">Cursor · 1 of 2 tools</span>');
