@@ -682,7 +682,7 @@
   flex: none;
   color: var(--muted-foreground);
 }
-:where(.ismcpok) .mc-symbol.s-ok {
+:where(.ismcpok) .mc-gt .ok .mc-symbol {
   color: var(--s-info);
 }
 :where(.ismcpok) .mc-symbol.s-warn {
