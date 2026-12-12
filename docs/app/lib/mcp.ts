@@ -23,7 +23,7 @@ export const HOME_CLIENTS: readonly (readonly [id: string, label: string])[] = [
 ];
 
 type McpSeverity = "error" | "warn" | "info";
-type McpStatus = "ok" | McpSeverity;
+export type McpStatus = "ok" | McpSeverity;
 
 export type McpEffect = "excluded" | "truncated" | "rewritten" | "stripped" | "review" | "context";
 
@@ -232,20 +232,11 @@ export interface McpGridRow {
   worst: McpStatus;
 }
 
-/**
-  The report as a grid: a row per tool that some client with a problem (warn or error) does something to, worst first,
-  the server's own row on top; a column per client, so a client without a problem shows down its column that it keeps
-  every row. `fine` are the clients without a problem, `unlisted` counts tools without a finding from a client with a
-  problem attached to their own row, not tools known to work.
-*/
+/** One row per tool with findings, including notes. The server comes first, then the worst affected tools. */
 export function mcpGrid(r: McpCheck) {
-  const st = clientStatus(r);
-  const hit = r.clients.filter((c) => RANK[st[c.id] ?? "ok"] >= RANK.warn);
-  const fine = r.clients.filter((c) => !hit.includes(c));
   const rows = new Map<string | undefined, McpGridRow>();
   for (const d of r.diagnostics)
     for (const f of d.findings) {
-      if (!hit.some((c) => c.id === f.client)) continue;
       let row = rows.get(d.tool);
       if (!row) rows.set(d.tool, (row = { tool: d.tool, cells: {}, worst: "ok" }));
       (row.cells[f.client] ??= []).push({ ...f, code: d.code, anchor: mcpAnchor(d) });
@@ -259,7 +250,7 @@ export function mcpGrid(r: McpCheck) {
       Number(a.tool !== undefined) - Number(b.tool !== undefined) || RANK[b.worst] - RANK[a.worst],
   );
   const unlisted = r.toolCount - sorted.filter((row) => row.tool !== undefined).length;
-  return { clients: r.clients, fine, rows: sorted, unlisted };
+  return { clients: r.clients, rows: sorted, unlisted };
 }
 
 export interface McpProblem {
