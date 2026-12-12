@@ -1,13 +1,13 @@
 import type { McpAuthDiscovery } from "is-mcp-ok";
 import type { McpCheck } from "../app/lib/mcp.ts";
-import { describe, expect, test } from "vite-plus/test";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { useMcpCheck, type McpCheckDeps, type SignInModule } from "../app/utils/mcpCheck.ts";
 import type { SignInEvent } from "../app/utils/mcpSignIn.ts";
 import { SIGN_IN_KEY, type StoredSignIn } from "../app/utils/mcpSignInStore.ts";
 
 const MCP = "https://mcp.example.com/mcp";
-const COMMAND = `npx is-mcp-ok ${MCP} --login`;
-const TOKEN_COMMAND = `npx is-mcp-ok ${MCP} --header "Authorization: Bearer $TOKEN"`;
+const COMMAND = `npx is-mcp-ok@latest ${MCP} --login`;
+const TOKEN_COMMAND = `npx is-mcp-ok@latest ${MCP} --header "Authorization: Bearer $TOKEN"`;
 const discovery = { resource: MCP } as McpAuthDiscovery;
 const needsSignIn = {
   status: 401,
@@ -194,6 +194,19 @@ describe("coming back from the authorization server", () => {
     expect(env.queries).toEqual([{}]);
   });
 
+  test("a hosted sign-in never offers or attempts sample calls", async () => {
+    const local = vi.fn();
+    const report = { toolCount: 1, signedIn: "hosted" } as McpCheck;
+    const env = page({ local }, { finishSignIn: async () => ({ state: "done", report }) });
+    storeSignIn(env.items);
+    const check = useMcpCheck(env.deps, "");
+    check.returned(new URLSearchParams({ code: "c", state: "the-state" }));
+    await settle();
+    expect(check.result.value).toEqual(report);
+    expect(check.canSample.value).toBe(false);
+    expect(local).not.toHaveBeenCalled();
+  });
+
   test("a check submitted during the exchange wins over its late result", async () => {
     const finishing = deferred<Awaited<ReturnType<SignInModule["finishSignIn"]>>>();
     const env = page(
@@ -208,7 +221,7 @@ describe("coming back from the authorization server", () => {
     expect(check.pending.value).toBe(true);
     expect(check.finishingSignIn.value).toBe(false);
     await scan;
-    finishing.resolve({ state: "done", report: { toolCount: 1, signedIn: true } as McpCheck });
+    finishing.resolve({ state: "done", report: { toolCount: 1, signedIn: "browser" } as McpCheck });
     await settle();
     expect(check.url.value).toBe("https://other.example.com/mcp");
     expect(check.result.value).toEqual({ toolCount: 3 });

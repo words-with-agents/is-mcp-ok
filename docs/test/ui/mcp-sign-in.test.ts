@@ -5,7 +5,7 @@ import Mcp from "../../app/components/Mcp.vue";
 import type { McpCheckError, McpSignIn } from "../../app/lib/mcp";
 
 const URL = "https://mcp.example.com/mcp";
-const COMMAND = `npx is-mcp-ok ${URL}`;
+const COMMAND = `npx is-mcp-ok@latest ${URL}`;
 
 async function mount(signIn?: McpSignIn) {
   const props = reactive({
@@ -31,9 +31,7 @@ describe("signing in to an MCP server from the page", () => {
     const mark = root.querySelector(".mc-signin .mc-mk")!;
     expect(mark.textContent).toBe("E");
     expect(mark.querySelector("img")).toBeNull();
-    expect(root.querySelector(".mc-state h2")!.textContent).toBe(
-      "mcp.example.com needs you to sign in",
-    );
+    expect(root.querySelector(".mc-state h2")!.textContent).toBe("Sign in to check this server");
     expect(root.querySelector(".mc-state .mc-priv")!.textContent).toContain(
       "ismcpok.dev never sees the token",
     );
@@ -45,6 +43,21 @@ describe("signing in to an MCP server from the page", () => {
     expect(fold.open).toBe(false);
     expect(fold.querySelector("summary")!.textContent).toBe("Or run it on your machine");
     expect(fold.querySelector(".cmd code")!.textContent).toContain(COMMAND);
+  });
+
+  it("explains the one-time hosted read before the visitor chooses sign-in", async () => {
+    const { root, props, clicks, button } = await mount("ready");
+    props.error.hosted = true;
+    await nextTick();
+    const text = root.querySelector(".mc-state")!.textContent;
+    expect(text).toContain("ismcpok.dev will use your token");
+    expect(text).toContain("No tools will run");
+    expect(text).toContain("Keep the token on your machine");
+    expect(root.querySelector("#mcp-url")).toBeNull();
+    expect(text).not.toContain("never sees the token");
+    expect(clicks).toEqual([]);
+    button()!.click();
+    expect(clicks).toHaveLength(1);
   });
 
   it("disables the button with a busy label while signing in", async () => {
@@ -60,6 +73,9 @@ describe("signing in to an MCP server from the page", () => {
     const tokenCommand = `${COMMAND} --header "Authorization: Bearer $TOKEN"`;
     props.error = { ...props.error, command: `${COMMAND} --login`, tokenCommand };
     await nextTick();
+    const token = root.querySelector<HTMLDetailsElement>(".mc-state details")!;
+    expect(token.open).toBe(false);
+    expect(token.querySelector("summary")!.textContent).toBe("Use an existing token");
     const commands = [...root.querySelectorAll(".mc-state .cmd code")].map((code) =>
       code.textContent?.replace(/^\$/u, ""),
     );

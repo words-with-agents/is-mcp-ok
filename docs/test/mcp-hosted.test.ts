@@ -1,0 +1,192 @@
+import { H3 } from "nitro/h3";
+import { afterEach, expect, test, vi } from "vite-plus/test";
+import { beginSignIn, finishSignIn, probeSignIn, signedInHeaders } from "../app/utils/mcpSignIn";
+import { takeSignIn } from "../app/utils/mcpSignInStore";
+import login from "../server/api/mcp/login.post";
+
+vi.mock("vite-hub/rate-limit", () => ({ requireRateLimit: async () => {} }));
+vi.mock("vite-hub/database", () => ({ useDatabase: vi.fn() }));
+
+const origin = "https://ismcpok.dev";
+const host = "https://mcp.example.com";
+const url = `${host}/mcp`;
+const issuer = `${host}/api/auth`;
+const api = new H3().post("/api/mcp/login", login);
+const token = "test-only-access-token";
+
+afterEach(() => vi.restoreAllMocks());
+
+function world() {
+  const requests: string[] = [];
+  const server = {
+    issuer,
+    authorization_endpoint: `${issuer}/authorize`,
+    token_endpoint: `${issuer}/token`,
+    code_challenge_methods_supported: ["S256"],
+    client_id_metadata_document_supported: true,
+    authorization_response_iss_parameter_supported: true,
+  };
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const req = new Request(input, init);
+    expect(req.redirect).toBe("manual");
+    requests.push(req.url);
+    if (req.url === `${host}/.well-known/oauth-protected-resource/mcp`)
+      return Response.json({ resource: url, authorization_servers: [issuer] });
+    if (req.url === `${host}/.well-known/oauth-authorization-server/api/auth`)
+      return Response.json(server);
+    if (req.url === `${issuer}/token`) {
+      expect(new URLSearchParams(await req.text()).get("client_id")).toBe(
+        `${origin}/oauth/web-client.json`,
+      );
+      return Response.json({ access_token: token, token_type: "Bearer" });
+    }
+    expect(req.url).toBe(url);
+    expect(req.headers.get("authorization")).toBe(`Bearer ${token}`);
+    const { method, id } = await req.json();
+    requests.push(method);
+    if (method === "notifications/initialized") return new Response(null, { status: 202 });
+    const result =
+      method === "initialize"
+        ? {
+            protocolVersion: "2025-11-25",
+            capabilities: { tools: {} },
+            serverInfo: { name: "Example", version: "1" },
+          }
+        : {
+            tools: [
+              {
+                name: "lookup",
+                inputSchema: { type: "object" },
+                annotations: { readOnlyHint: true },
+              },
+            ],
+          };
+    return Response.json({ jsonrpc: "2.0", id, result });
+  });
+  const items = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+    removeItem: (key: string) => void items.delete(key),
+  };
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    if (input !== "/api/mcp/login") throw new TypeError("Failed to fetch");
+    const headers = new Headers(init?.headers);
+    headers.set("origin", origin);
+    const response = await api.fetch(new Request(new URL(input, origin), { ...init, headers }));
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.clone().text()).not.toContain(token);
+    return response;
+  };
+  return { env: { origin, fetch, storage }, requests, server, items };
+}
+
+async function start() {
+  const net = world();
+  const probe = await probeSignIn(url, net.env);
+  if (probe.state !== "ready") throw new Error("expected hosted sign-in");
+  expect(probe.discovery.hosted).toBe(true);
+  expect(net.items.size).toBe(0);
+  expect(net.requests).toEqual([
+    `${host}/.well-known/oauth-protected-resource/mcp`,
+    `${host}/.well-known/oauth-authorization-server/api/auth`,
+  ]);
+  const started = await beginSignIn(url, "command", probe.discovery, net.env);
+  if (started.state !== "redirect") throw new Error("expected a redirect");
+  const auth = new URL(started.url);
+  expect(auth.origin + auth.pathname).toBe(`${issuer}/authorize`);
+  expect(auth.searchParams.get("code_challenge_method")).toBe("S256");
+  const state = auth.searchParams.get("state")!;
+  const stored = takeSignIn(net.env.storage, state)!;
+  return { ...net, stored, params: new URLSearchParams({ state, iss: issuer, code: "one-use" }) };
+}
+
+test("a server without browser access can sign in online for one tools list", async () => {
+  const { env, stored, params, requests, items } = await start();
+  expect(await finishSignIn(stored, params, env)).toMatchObject({
+    state: "done",
+    report: { signedIn: "hosted", toolCount: 1 },
+  });
+  expect(requests.slice(-6)).toEqual([
+    url,
+    "initialize",
+    url,
+    "notifications/initialized",
+    url,
+    "tools/list",
+  ]);
+  expect(items.size).toBe(0);
+  expect(signedInHeaders(url)).toBeUndefined();
+});
+
+test("refuses a different issuer before exchanging the code", async () => {
+  const { env, stored, params, requests } = await start();
+  params.append("iss", "https://different.example.com");
+  expect((await finishSignIn(stored, params, env)).state).toBe("manual-token");
+  expect(requests).not.toContain(`${issuer}/token`);
+});
+
+test("a mismatched state never reaches the token endpoint", async () => {
+  const { env, stored, params, requests } = await start();
+  params.set("state", "unrelated");
+  expect(await finishSignIn(stored, params, env)).toMatchObject({ state: "ready" });
+  expect(requests).not.toContain(stored.pending.tokenEndpoint);
+});
+
+test("a changed token endpoint stops the exchange", async () => {
+  const { env, stored, params, requests, server } = await start();
+  server.token_endpoint = `${issuer}/changed`;
+  expect((await finishSignIn(stored, params, env)).state).toBe("blocked");
+  expect(requests).not.toContain(server.token_endpoint);
+  expect(requests).not.toContain(stored.pending.tokenEndpoint);
+});
+
+test("declining the hosted sign-in keeps the token endpoint untouched", async () => {
+  const { env, stored, params, requests } = await start();
+  params.set("error", "access_denied");
+  expect(await finishSignIn(stored, params, env)).toMatchObject({ state: "ready" });
+  expect(requests).not.toContain(`${issuer}/token`);
+});
+
+test("never offers a hosted exchange at a third-party endpoint", async () => {
+  const { env, server, requests } = world();
+  server.token_endpoint = "https://other.example.com/token";
+  expect(await probeSignIn(url, env)).toEqual({ state: "blocked" });
+  expect(requests).not.toContain(server.token_endpoint);
+});
+
+test("the hosted check never tries dynamic registration", async () => {
+  const { env, server } = world();
+  server.client_id_metadata_document_supported = false;
+  expect(await probeSignIn(url, env)).toEqual({ state: "blocked" });
+});
+
+test("another website cannot start a hosted check", async () => {
+  const { requests } = world();
+  const response = await api.fetch(
+    new Request(`${origin}/api/mcp/login`, {
+      method: "POST",
+      headers: { origin: "https://other.example.com", "content-type": "application/json" },
+      body: JSON.stringify({ url }),
+    }),
+  );
+  expect(response.status).toBe(403);
+  expect(requests).toEqual([]);
+});
+
+test.each([
+  { url, callback: "state=incomplete" },
+  { url, calls: [] },
+  { url, token },
+  { url: "http://localhost/mcp" },
+  { url: "https://127.0.0.1/mcp" },
+])("rejects unsupported input before fetching", async (body) => {
+  const { env, requests } = world();
+  const response = await env.fetch("/api/mcp/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  expect(response.status).toBe(400);
+  expect(requests).toEqual([]);
+});

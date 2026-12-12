@@ -1,4 +1,4 @@
-import type { McpAuthDiscovery } from "is-mcp-ok";
+import type { SignInDiscovery } from "../../shared/mcpLogin";
 import type {
   McpCheck,
   McpCheckError,
@@ -53,7 +53,7 @@ interface ScanFailure {
 /** The page's state: the refs the view reads, and the plain fields only the steps use. */
 interface CheckState {
   url: Ref<string>;
-  pending: Ref<"anonymous" | "sign-in" | undefined>;
+  pending: Ref<"worker" | "browser" | undefined>;
   result: Ref<McpCheck | undefined>;
   error: Ref<McpCheckError | undefined>;
   signIn: Ref<McpSignIn | undefined>;
@@ -64,11 +64,11 @@ interface CheckState {
   samplePreview: Ref<McpSamplePreview[] | undefined>;
   previewRefused: Ref<McpRefusedCall[] | undefined>;
   sampleFailed: Ref<{ reason: string; status?: number } | undefined>;
-  /** A report read from a server, by the Worker or by this tab after a sign-in. */
+  /** A public list or a browser sign-in leaves the tab able to try calls. */
   sampleable: Ref<boolean>;
   canSample: ComputedRef<boolean>;
   sampleController?: AbortController;
-  discovery?: McpAuthDiscovery;
+  discovery?: SignInDiscovery;
   run: number;
   /** oauth-ready and oauth-blocked count once per server per page load. */
   counted: Set<string>;
@@ -80,7 +80,7 @@ function createState(initialUrl: string): CheckState {
   const sampleable = ref(false);
   return {
     url,
-    pending: ref(initialUrl ? "anonymous" : undefined),
+    pending: ref(initialUrl ? "worker" : undefined),
     result,
     error: ref(),
     signIn: ref(),
@@ -147,7 +147,7 @@ function errorOf({ status, data }: ScanFailure): McpCheckError {
 async function scan(deps: McpCheckDeps, state: CheckState, next: string) {
   const id = ++state.run;
   state.url.value = next;
-  state.pending.value = "anonymous";
+  state.pending.value = "worker";
   reset(state);
   try {
     const r = await deps.scan(next);
@@ -166,7 +166,7 @@ async function scan(deps: McpCheckDeps, state: CheckState, next: string) {
   }
 }
 
-/** Whether this browser can sign in to the server itself: CORS lets it through and it can register. */
+/** Show who will read the list before the visitor chooses whether to sign in. */
 async function probe(deps: McpCheckDeps, state: CheckState, id: number, server: string) {
   state.signIn.value = "checking";
   const module = await loadModule(deps);
@@ -187,6 +187,7 @@ async function probe(deps: McpCheckDeps, state: CheckState, id: number, server: 
     return;
   }
   state.discovery = found.state === "ready" ? found.discovery : undefined;
+  if (state.error.value) state.error.value.hosted = state.discovery?.hosted;
   state.signIn.value = found.state === "ready" ? "ready" : "blocked";
   if (module)
     count(state, module, found.state === "ready" ? "oauth-ready" : "oauth-blocked", server);
@@ -228,7 +229,7 @@ function returned(deps: McpCheckDeps, state: CheckState, params: URLSearchParams
   }
   state.url.value = stored?.url ?? "";
   deps.replaceQuery(stored ? { url: stored.url } : {});
-  state.pending.value = stored ? "sign-in" : undefined;
+  state.pending.value = stored ? (stored.hosted ? "worker" : "browser") : undefined;
   if (!stored) return;
   // The sign-in started from a ready server, counted on the page that sent the browser away.
   state.counted.add(`oauth-ready ${stored.url}`);
@@ -250,7 +251,7 @@ async function finish(
   state.pending.value = undefined;
   if (outcome.state === "done") {
     state.result.value = outcome.report;
-    state.sampleable.value = true;
+    state.sampleable.value = outcome.report.signedIn === "browser";
     module?.countSignIn("oauth-done");
     void openStep(deps, state, id);
     return;
@@ -369,7 +370,7 @@ async function sample(deps: McpCheckDeps, state: CheckState, picked: McpSampleCa
   state.result.value = {
     ...outcome.report,
     ...(before.ci ? { ci: before.ci } : {}),
-    ...(before.signedIn ? { signedIn: true } : {}),
+    ...(before.signedIn ? { signedIn: before.signedIn } : {}),
   };
   state.refused.value = [...skipped, ...declined, ...outcome.refused];
 }
@@ -377,16 +378,14 @@ async function sample(deps: McpCheckDeps, state: CheckState, picked: McpSampleCa
 /**
   The MCP check page's state and steps. Every step takes a run id, and a step that finishes after a newer check started
   touches nothing, so a late sign-in result never overwrites the URL, the query or the report of the check after it.
-  Once a report lands, the tab reads the tools itself and offers the read-only ones as calls with editable arguments;
-  sample calls go from the tab to the server, with the sign-in's token when the report came from one; that token never
-  leaves `mcpSignIn.ts` except as that header.
+  The tab offers sample calls for public lists and browser sign-ins. A hosted sign-in ends with the report.
 */
 export function useMcpCheck(deps: McpCheckDeps, initialUrl: string) {
   const state = createState(initialUrl);
   return {
     url: state.url,
     pending: computed(() => state.pending.value !== undefined),
-    finishingSignIn: computed(() => state.pending.value === "sign-in"),
+    finishingSignIn: computed(() => state.pending.value === "browser"),
     result: state.result,
     error: state.error,
     signIn: state.signIn,

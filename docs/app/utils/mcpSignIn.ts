@@ -6,8 +6,13 @@ import {
   McpAuthError,
   McpFetchError,
   mcpReport,
-  type McpAuthDiscovery,
 } from "is-mcp-ok";
+import {
+  SITE_ORIGIN,
+  WEB_CLIENT_URL,
+  type LoginResponse,
+  type SignInDiscovery,
+} from "../../shared/mcpLogin";
 import type { McpCheck } from "../lib/mcp";
 import {
   SIGN_IN_KEY,
@@ -16,18 +21,7 @@ import {
   type StoredSignIn,
 } from "./mcpSignInStore";
 
-/**
-  Signing in to an MCP server from the visitor's own browser, for the MCP check page. Every request here goes from the
-  tab straight to the MCP server and its authorization server; none goes to ismcpok.dev. sessionStorage holds only
-  the pending sign-in (the PKCE verifier, never a token) while the browser is away at the authorization server, and the
-  access token lives in this module's memory for the page's life, so sample calls can reuse it: never in storage, a
-  cookie or the URL, and gone on reload. The page loads this module only when a server asks for a sign-in, so it stays
-  out of the main bundle.
-*/
-
-/** The only origin whose client metadata document the authorization server can fetch and match. */
-const SITE_ORIGIN = "https://ismcpok.dev";
-export const WEB_CLIENT_URL = `${SITE_ORIGIN}/oauth/web-client.json`;
+// Direct sign-ins keep the token here for sample calls. A hosted check returns just the report.
 const CLIENT_INFO = { name: "ismcpok.dev", version: "1" };
 
 /** Each signed-in server's access token, by the URL it was read at. Only `signedInHeaders` hands one out. */
@@ -47,14 +41,30 @@ export interface SignInEnv {
 }
 
 export type SignInProbe =
-  | { state: "ready"; discovery: McpAuthDiscovery }
+  | { state: "ready"; discovery: SignInDiscovery }
   | { state: "blocked" | "no-oauth" };
 
-/**
-  Whether this browser can sign in to `url`: it sends `initialize` itself, reads the 401's challenge when CORS lets it,
-  and discovers the authorization server. Any request the network or CORS blocks, or a server this page can't register
-  with, makes it `blocked`.
-*/
+async function hostedLogin(body: object, fetch = globalThis.fetch): Promise<LoginResponse> {
+  const response = await fetch("/api/mcp/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    referrerPolicy: "no-referrer",
+    redirect: "error",
+    signal: AbortSignal.timeout(20_000),
+    body: JSON.stringify(body),
+  });
+  return response.ok ? response.json() : { error: "failed" };
+}
+
+/** Only a network failure changes where discovery runs. The visitor still chooses whether to sign in. */
+async function probeHosted(url: string, env: SignInEnv): Promise<SignInProbe> {
+  if (env.origin !== SITE_ORIGIN) return { state: "blocked" };
+  const result = await hostedLogin({ url }, env.fetch);
+  return "discovery" in result
+    ? { state: "ready", discovery: result.discovery }
+    : { state: "blocked" };
+}
+
 export async function probeSignIn(url: string, env: SignInEnv): Promise<SignInProbe> {
   const fetch = env.fetch;
   let wwwAuthenticate: string | undefined;
@@ -67,16 +77,18 @@ export async function probeSignIn(url: string, env: SignInEnv): Promise<SignInPr
     });
   } catch (error) {
     if (!(error instanceof McpFetchError)) throw error;
+    if (error.reason === "network") return probeHosted(url, env);
     if (error.status !== 401 && error.status !== 403) return { state: "blocked" };
     wwwAuthenticate = error.wwwAuthenticate;
   }
-  let discovery: McpAuthDiscovery;
+  let discovery: SignInDiscovery;
   try {
     discovery = await discoverMcpAuthorization(url, {
       ...(wwwAuthenticate ? { wwwAuthenticate } : {}),
       ...(fetch ? { fetch } : {}),
     });
   } catch (error) {
+    if (error instanceof McpAuthError && error.code === "network") return probeHosted(url, env);
     if (error instanceof McpAuthError && error.code === "no-oauth") return { state: "no-oauth" };
     if (error instanceof McpAuthError || error instanceof TypeError) return { state: "blocked" };
     throw error;
@@ -95,7 +107,7 @@ export async function probeSignIn(url: string, env: SignInEnv): Promise<SignInPr
 export async function beginSignIn(
   url: string,
   command: string,
-  discovery: McpAuthDiscovery,
+  discovery: SignInDiscovery,
   env: SignInEnv,
   tokenCommand?: string,
 ): Promise<{ state: "redirect"; url: string } | { state: "blocked" }> {
@@ -115,6 +127,7 @@ export async function beginSignIn(
     pending: begun.pending,
     url,
     command,
+    ...(discovery.hosted ? { hosted: true } : {}),
     ...(tokenCommand ? { tokenCommand } : {}),
     expires: Date.now() + SIGN_IN_MAX_AGE_MS,
   };
@@ -128,11 +141,7 @@ export type SignInOutcome =
   | { state: "manual-token"; message: string }
   | { state: "blocked"; message?: string };
 
-/**
-  Exchanges the callback's code for a token, reads the server with it, checks the tools here in the tab, and keeps the
-  token for `signedInHeaders`. A refused, stale or mismatched sign-in goes back to `ready` to try again; a request the
-  network or CORS blocks is `blocked`.
-*/
+/** A direct sign-in never sends a code, verifier or token to the hosted check, even if the exchange fails. */
 export async function finishSignIn(
   stored: StoredSignIn,
   params: URLSearchParams,
@@ -142,6 +151,19 @@ export async function finishSignIn(
   try {
     if (Date.now() > stored.expires)
       throw new McpAuthError("This sign-in expired; start it again.", "expired");
+    if (stored.hosted) {
+      const callback = new URLSearchParams();
+      for (const key of ["code", "state", "iss", "error"])
+        for (const value of params.getAll(key)) callback.append(key, value);
+      const result = await hostedLogin(
+        { url: stored.url, pending: stored.pending, callback: callback.toString() },
+        env.fetch,
+      );
+      if ("report" in result)
+        return { state: "done", report: { ...result.report, signedIn: "hosted" } };
+      if ("error" in result) throw new McpAuthError("The online sign-in failed.", result.error);
+      return { state: "blocked" };
+    }
     const token = await finishMcpAuthorization(stored.pending, params, fetch);
     const list = await fetchMcpToolList(stored.url, {
       clientInfo: CLIENT_INFO,
@@ -149,11 +171,18 @@ export async function finishSignIn(
       ...fetch,
     });
     tokens.set(stored.url, token.accessToken);
-    return { state: "done", report: { ...mcpReport(list, { url: stored.url }), signedIn: true } };
+    return {
+      state: "done",
+      report: { ...mcpReport(list, { url: stored.url }), signedIn: "browser" },
+    };
   } catch (error) {
     if (error instanceof McpAuthError) {
       if (error.code === "issuer-mismatch")
-        return { state: "manual-token", message: error.message };
+        return {
+          state: "manual-token",
+          message:
+            "The callback didn’t identify the expected authorization server with a matching issuer (iss).",
+        };
       const again = AGAIN[error.code];
       return again ? { state: "ready", message: again } : { state: "blocked" };
     }

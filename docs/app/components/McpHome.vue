@@ -129,12 +129,16 @@ Error: Process completed with exit code 1.`;
         <details>
           <summary>Does it work with sign-in?</summary>
           <p>
-            Yes. The token stays in your tab. Or run <code>npx is-mcp-ok &lt;url&gt; --login</code>.
+            Yes. Before you sign in, the page tells you whether your tab or ismcpok.dev will read
+            the tools list. You can also run <code>npx is-mcp-ok@latest &lt;url&gt; --login</code>.
           </p>
         </details>
         <details>
           <summary>What about local or stdio?</summary>
-          <p>Save <code>tools/list</code> as JSON and run <code>npx is-mcp-ok tools.json</code>.</p>
+          <p>
+            Save <code>tools/list</code> as JSON and run
+            <code>npx is-mcp-ok@latest tools.json</code>.
+          </p>
         </details>
       </div>
     </section>

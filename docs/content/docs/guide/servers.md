@@ -37,17 +37,17 @@ A list without `initialize` skips the checks for missing server instructions.
 Send a header with every request with `--header`. It is repeatable, and is-mcp-ok never prints the value:
 
 ```sh
-npx is-mcp-ok https://mcp.example.com/mcp --header "Authorization: Bearer $TOKEN"
+npx is-mcp-ok@latest https://mcp.example.com/mcp --header "Authorization: Bearer $TOKEN"
 ```
 
 ## Sign in
 
-Some servers answer 401 until you sign in with OAuth. Sign in from the CLI or from ismcpok.dev. Either way the token lives in memory only, for that run or that tab, and ismcpok.dev never sees it.
+Some servers answer 401 until you sign in with OAuth. You can start from the CLI or [ismcpok.dev](/). You sign in on the authorization server’s own page.
 
 ### With the CLI
 
 ```sh
-npx is-mcp-ok https://mcp.example.com/mcp --login
+npx is-mcp-ok@latest https://mcp.example.com/mcp --login
 ```
 
 is-mcp-ok first reads the server without a token, and signs in only if it answers 401. It listens for the callback on `127.0.0.1` port 33418, or on any free port when that one is taken. It prints the sign-in link and opens it in your browser when it runs in a terminal. Set `BROWSER=none` to only print the link.
@@ -56,11 +56,12 @@ The token covers that one run: the read, and with `--call` the calls in the same
 
 ### On ismcpok.dev
 
-When a server answers 401, [ismcpok.dev](/) looks for OAuth from your browser and shows a "Sign in to" button when it finds it. Your browser runs the whole sign-in with the server and its authorization server, reads `tools/list` with the token, and checks it in the tab.
+Before you choose **Sign in**, the page tells you who will read the tools list.
 
-The token stays in that tab's memory, never in storage, a cookie or the URL, and is gone when you leave or reload the page. The one-time code the authorization server sends back in the URL is taken out of the address bar at once, and is useless without the PKCE verifier, which never leaves the tab.
+- **Your browser** tries first. When the server allows requests from the page, the tab exchanges the code and checks the tools list itself. The token stays in the tab’s memory until you leave or reload. You can use it for [sample calls](/docs/guide/answers#sample-calls).
+- **ismcpok.dev** can run the check when the browser can’t reach the server or read its OAuth metadata. This requires the MCP server and its OAuth endpoints to share an HTTPS origin and support the web client’s metadata document. If you choose this option, ismcpok.dev exchanges the code, reads the tools list once and returns the report. It never saves the token or calls a tool.
 
-This works only when the server lets a web page call it (CORS). When it doesn't, the page gives you the CLI command to run instead.
+The tab keeps the pending sign-in in session storage for up to 10 minutes. It clears the matching entry and removes the code from the address bar before the exchange. If neither option is available, or if you want to keep the token on your machine, use the CLI.
 
 ### Client metadata
 
