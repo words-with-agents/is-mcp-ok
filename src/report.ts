@@ -5,6 +5,7 @@ import { answerMismatchAdvice } from "./answers/mismatch.ts";
 import { mcpBudget } from "./budget.ts";
 import { listAdvice } from "./list-rules.ts";
 import { checkMcpToolResult } from "./result.ts";
+import { worse } from "./severity.ts";
 import { claudeTokens, MCP_CHARS_PER_TOKEN } from "./tokens.ts";
 import { checkMcpToolList, MCP_CLIENT_LABELS, MCP_CLIENTS } from "./tool-list.ts";
 import type {
@@ -20,7 +21,7 @@ import type {
   McpSession,
 } from "./types.ts";
 
-export type McpCellStatus = "ok" | "info" | "warn" | "error";
+export type McpCellStatus = "ok" | McpFinding["severity"];
 
 /** What one client does to one tool, or to the server as a whole. */
 export interface McpMatrixCell {
@@ -63,8 +64,6 @@ export interface McpReportOptions {
   /** The endpoint the list was read from, which the diagnostics' messages name. */
   url?: string;
 }
-
-const RANK: Record<McpCellStatus, number> = { ok: 0, info: 1, warn: 2, error: 3 };
 
 /**
  * Checks a server's `tools/list`, and each recorded call's answer when the session has calls, and
@@ -171,21 +170,15 @@ export function mcpClientSummary(report: McpReport): McpClientSummary {
       const tools: Counts = { error: 0, warn: 0, info: 0 };
       const answers: Counts = { error: 0, warn: 0, info: 0 };
       let status: McpCellStatus = "ok";
-      const raise = (next: McpCellStatus) => {
-        if (RANK[next] > RANK[status]) status = next;
-      };
       for (const cell of toolCells) if (cell.status !== "ok") tools[cell.status]++;
-      for (const cell of cells) raise(cell.status);
+      for (const cell of cells) status = worse(status, cell.status);
       for (const answer of report.answers) {
-        const worst = answer.clientFindings
-          .filter((finding) => finding.client === id)
-          .reduce<McpFinding["severity"] | undefined>(
-            (acc, finding) => (acc && RANK[acc] >= RANK[finding.severity] ? acc : finding.severity),
-            undefined,
-          );
-        if (!worst) continue;
+        let worst: McpCellStatus = "ok";
+        for (const finding of answer.clientFindings)
+          if (finding.client === id) worst = worse(worst, finding.severity);
+        if (worst === "ok") continue;
         answers[worst]++;
-        raise(worst);
+        status = worse(status, worst);
       }
       return {
         id,
@@ -248,6 +241,6 @@ function backing(diagnostic: McpDiagnostic): Pick<McpFinding, "client" | "severi
 
 function mark(cell: McpMatrixCell | undefined, code: McpCode, severity: McpFinding["severity"]) {
   if (!cell) return;
-  if (RANK[severity] > RANK[cell.status]) cell.status = severity;
+  cell.status = worse(cell.status, severity);
   if (!cell.codes.includes(code)) cell.codes.push(code);
 }

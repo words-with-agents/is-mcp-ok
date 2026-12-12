@@ -1,4 +1,5 @@
 import { mcpDocsUrl, type McpReport } from "./report.ts";
+import { severityRank } from "./severity.ts";
 import type { McpAdvice, McpAnswer, McpDiagnostic, McpFinding } from "./types.ts";
 
 export type McpSeverity = McpFinding["severity"];
@@ -7,8 +8,6 @@ export interface FormatMcpFindingsOptions {
   /** The lowest severity to print. @default "warn", what a test should fail on */
   severity?: McpSeverity;
 }
-
-const RANK: Record<McpSeverity, number> = { info: 0, warn: 1, error: 2 };
 
 type Item = McpFinding | McpDiagnostic | McpAdvice;
 
@@ -33,8 +32,8 @@ export function formatMcpFindings(
       ? answerEntries(input, false)
       : input.map((item) => ({ item }));
   return entries
-    .filter(({ item }) => RANK[item.severity] >= RANK[severity])
-    .sort((a, b) => RANK[b.item.severity] - RANK[a.item.severity])
+    .filter(({ item }) => severityRank[item.severity] >= severityRank[severity])
+    .sort((a, b) => severityRank[b.item.severity] - severityRank[a.item.severity])
     .map(({ item, subject }) => block(item, subject ?? item.tool).join("\n"))
     .join("\n\n");
 }
