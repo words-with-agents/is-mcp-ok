@@ -130,7 +130,10 @@ const commonClient = computed(() => {
       p.severity === first.severity &&
       clients.length === 1 &&
       clients[0] === id &&
-      problemTools(p) === count
+      problemTools(p) === count &&
+      p.items.every((item) =>
+        item.findings.some((finding) => finding.client === id && finding.severity !== "info"),
+      )
     );
   });
   return shared ? r.value?.clients.find((client) => client.id === id) : undefined;

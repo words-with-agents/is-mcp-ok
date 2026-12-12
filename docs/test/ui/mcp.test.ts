@@ -360,6 +360,30 @@ describe("the MCP check page on a server", () => {
     expect(html).toContain("destructiveHint: true");
   });
 
+  it("does not give a client credit for flagging protocol-only tool names", async () => {
+    const longName = "a".repeat(65);
+    const result = mcpReport(
+      {
+        tools: [longName, "bad/name"].map((name) => ({
+          name,
+          inputSchema: { type: "object" },
+          annotations: { title: "Example", readOnlyHint: true },
+        })),
+      },
+      { clients: ["claude-directory"] },
+    );
+    const names = mcpProblems(result).find((problem) => problem.code === "MCP0003");
+    expect(names?.items.map(({ tool, findings }) => [tool, findings.map((f) => f.client)])).toEqual(
+      [
+        [longName, ["claude-directory"]],
+        ["bad/name", []],
+      ],
+    );
+    const html = await render({ url: URL, result });
+    expect(html).toContain('id="MCP0003"');
+    expect(html).not.toContain('class="mc-group"');
+  });
+
   it("shows fixes before client checks and keeps each fix and the CI command folded", async () => {
     const html = await render({ url: URL, result: check });
     expect(html).toContain("Breaks in 1 of 3 clients");
