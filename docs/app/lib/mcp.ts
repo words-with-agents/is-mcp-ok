@@ -173,16 +173,16 @@ export const mcpDocs = (code: string) =>
 const RANK: Record<McpStatus, number> = { ok: 0, info: 1, warn: 2, error: 3 };
 
 const TITLES: Record<string, string> = {
-  MCP0001: "Tools have no display title",
-  MCP0002: "Tools don't say whether they only read",
-  MCP0003: "Tool names that clients reject",
+  MCP0001: "Add display titles",
+  MCP0002: "Check safety hints",
+  MCP0003: "Rename tools that clients reject",
   MCP0004: "Tool output is indented JSON",
   MCP0005: "Clients leave tools out",
   MCP0006: "Clients cut long text",
   MCP0007: "Clients rewrite names or schemas",
   MCP0008: "Clients drop schema rules",
   MCP0009: "Clients shorten the server's instructions",
-  MCP0010: "Annotations aren't valid",
+  MCP0010: "Correct invalid annotations",
 };
 export const problemTitle = (code: string) => TITLES[code] ?? code;
 
@@ -358,28 +358,33 @@ export function mcpTarget(
   return problem && { problem, anchor: problem.code };
 }
 
-/**
-  The headline and its colour: errors break clients, warnings only flag something, and only a report without either
-  says the server works in all of them. A standard-harness break is a warning until the harness is checked itself.
-*/
-export function mcpVerdict(r: McpCheck): { status: "ok" | "warn" | "error"; title: string } {
-  const st = clientStatus(r);
-  const total = r.clients.length;
-  const errs = r.clients.filter((c) => st[c.id] === "error").length;
-  const warns = r.clients.filter((c) => st[c.id] === "warn").length;
-  const harness = "Copilot Studio's standard harness can break";
-  if (errs)
-    return {
-      status: "error",
-      title: `Breaks in ${errs} of ${total} clients${r.copilotStudioStandardBreaks ? `; ${harness}` : ""}`,
-    };
-  if (r.copilotStudioStandardBreaks) return { status: "warn", title: `No errors; ${harness}` };
-  if (warns)
-    return {
-      status: "warn",
-      title: `No errors; warnings in ${warns} of ${total} clients`,
-    };
-  return { status: "ok", title: `Works in all ${total} clients` };
+/** Count once per fix, even when the same warning applies to every tool. */
+export function mcpVerdict(r: McpCheck, problems = mcpProblems(r)) {
+  const errors = problems.filter((p) => p.severity === "error").length;
+  const warnings = problems.filter((p) => p.severity === "warn").length;
+  const broken = Object.values(clientStatus(r)).filter((status) => status === "error").length;
+  const total = plural(r.clients.length, "client");
+  const status = errors ? "error" : warnings || r.copilotStudioStandardBreaks ? "warn" : "ok";
+  const title = [errors && plural(errors, "error"), warnings && plural(warnings, "warning")]
+    .filter(Boolean)
+    .join(" · ");
+  const detail = broken
+    ? `Breaks in ${broken} of ${total}`
+    : status === "ok"
+      ? `No errors or warnings across ${total}`
+      : `No errors across ${total}`;
+  return { status, title, detail } as const;
+}
+
+/** Notes can accompany a warning without being one of the clients asking for a fix. */
+export function problemClients(problem: McpProblem) {
+  return [...problem.clients].flatMap(([id, f]) =>
+    problem.severity === "info" || f.severity !== "info" ? [id] : [],
+  );
+}
+
+export function problemTools(problem: McpProblem) {
+  return new Set(problem.items.flatMap((d) => (d.tool === undefined ? [] : [d.tool]))).size;
 }
 
 /** The request that hands every problem to the user's agent, with the command that confirms the fix. */
