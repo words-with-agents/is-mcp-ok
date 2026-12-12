@@ -2,13 +2,21 @@ import {
   discoverMcpAuthorization,
   finishMcpAuthorization,
   McpAuthError,
+  McpFetchError,
   mcpReport,
   type McpPendingAuthorization,
 } from "is-mcp-ok";
 import { defineHandler } from "nitro/h3";
 import { requireRateLimit } from "vite-hub/rate-limit";
 import { SITE_ORIGIN, WEB_CLIENT_URL, type LoginResponse } from "../../../shared/mcpLogin";
-import { checkMcpUrl, clientKey, isRecord, readJson, readServer } from "../../utils/mcp";
+import {
+  checkMcpUrl,
+  clientKey,
+  fetchServerToolList,
+  isRecord,
+  readJson,
+  readServer,
+} from "../../utils/mcp";
 
 /** Only the first-party web client can complete a hosted sign-in. Never take a fetch destination from the callback. */
 function matches(
@@ -64,37 +72,25 @@ export default defineHandler(async (event): Promise<LoginResponse> => {
       if (checkMcpUrl(value).origin !== url.origin)
         throw new McpAuthError("Unexpected origin.", "invalid-metadata");
     };
+    let subrequests = 0;
     const options = {
       signal: AbortSignal.any([event.req.signal, AbortSignal.timeout(15_000)]),
       fetch: ((input, init) => {
         sameOrigin(input instanceof Request ? input.url : String(input));
+        subrequests++;
         return globalThis.fetch(input, { ...init, redirect: "manual" });
       }) satisfies typeof globalThis.fetch,
     };
     // Rediscover on return so a caller cannot choose where the Worker sends the code or verifier.
-    const challenge = await options.fetch(url, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
+    const wwwAuthenticate = await fetchServerToolList(url, { ...options, maxPages: 1 }).then(
+      () => undefined,
+      (error: unknown) => {
+        if (!(error instanceof McpFetchError) || ["network", "timeout"].includes(error.reason))
+          throw error;
+        // A server without a challenge can still publish well-known OAuth metadata.
+        return error.wwwAuthenticate;
       },
-      signal: options.signal,
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "initialize",
-        params: {
-          protocolVersion: "2025-11-25",
-          capabilities: {},
-          clientInfo: { name: "ismcpok.dev", version: "1" },
-        },
-      }),
-    });
-    const wwwAuthenticate =
-      challenge.status === 401 || challenge.status === 403
-        ? challenge.headers.get("www-authenticate")
-        : null;
-    void challenge.body?.cancel().catch(() => {});
+    );
     const { resource, authorizationServer, scopes } = await discoverMcpAuthorization(url, {
       ...options,
       ...(wwwAuthenticate ? { wwwAuthenticate } : {}),
@@ -129,7 +125,13 @@ export default defineHandler(async (event): Promise<LoginResponse> => {
       new URLSearchParams(body.callback),
       options,
     );
-    const list = await readServer(url, body.url, options, token.accessToken);
+    // Keep room for initialize, the initialized notification and session cleanup.
+    const list = await readServer(
+      url,
+      body.url,
+      { ...options, maxPages: 50 - subrequests - 3 },
+      token.accessToken,
+    );
     return { report: mcpReport(list, { url: url.href }) };
   } catch (error) {
     // OAuth errors can quote upstream input. Only the local code may leave this request.

@@ -212,6 +212,7 @@ interface McpScanResult extends McpReport {
 interface ScanMcpOptions {
   fetch?: typeof globalThis.fetch;
   signal?: AbortSignal;
+  maxPages?: number;
 }
 
 export async function scanMcp(
@@ -237,6 +238,23 @@ export async function scanMcp(
   return { source: "json", ...mcpReport(list, input.clients ? { clients: input.clients } : {}) };
 }
 
+export function fetchServerToolList(
+  url: URL,
+  options: ScanMcpOptions,
+  accessToken?: string,
+): Promise<McpToolList> {
+  return fetchMcpToolList(url, {
+    clientInfo: { name: "ismcpok.dev", version: "1" },
+    ...(accessToken ? { headers: { authorization: `Bearer ${accessToken}` } } : {}),
+    timeout: 10_000,
+    deadline: DEADLINE_MS,
+    maxBytes: MCP_MAX_BYTES,
+    maxPages: Math.min(options.maxPages ?? MAX_PAGES, MAX_PAGES),
+    ...(options.fetch ? { fetch: options.fetch } : {}),
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+}
+
 export async function readServer(
   url: URL,
   given: string,
@@ -244,16 +262,7 @@ export async function readServer(
   accessToken?: string,
 ): Promise<McpToolList> {
   try {
-    return await fetchMcpToolList(url, {
-      clientInfo: { name: "ismcpok.dev", version: "1" },
-      ...(accessToken ? { headers: { authorization: `Bearer ${accessToken}` } } : {}),
-      timeout: 10_000,
-      deadline: DEADLINE_MS,
-      maxBytes: MCP_MAX_BYTES,
-      maxPages: MAX_PAGES,
-      ...(options.fetch ? { fetch: options.fetch } : {}),
-      ...(options.signal ? { signal: options.signal } : {}),
-    });
+    return await fetchServerToolList(url, options, accessToken);
   } catch (error) {
     if (!(error instanceof McpFetchError)) throw error;
     if (error.status === 401 || error.status === 403) {

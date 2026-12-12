@@ -20,7 +20,7 @@ function world() {
   return worldWithChallenge();
 }
 
-function worldWithChallenge(challengeMetadata?: string) {
+function worldWithChallenge(challengeMetadata?: string, challengeOnList = false) {
   const requests: string[] = [];
   const server = {
     issuer,
@@ -35,8 +35,32 @@ function worldWithChallenge(challengeMetadata?: string) {
     expect(req.redirect).toBe("manual");
     requests.push(req.url);
     if (req.url === url && !req.headers.has("authorization")) {
+      if (challengeOnList && req.method === "DELETE") {
+        expect(req.headers.get("mcp-session-id")).toBe("anonymous-session");
+        requests.push("DELETE");
+        return new Response(null, { status: 204 });
+      }
       expect(req.method).toBe("POST");
-      expect(await req.json()).toMatchObject({ method: "initialize" });
+      const { method, id } = await req.json();
+      if (challengeOnList) {
+        requests.push(method);
+        if (method === "initialize")
+          return Response.json(
+            {
+              jsonrpc: "2.0",
+              id,
+              result: {
+                protocolVersion: "2025-11-25",
+                capabilities: { tools: {} },
+                serverInfo: { name: "Example", version: "1" },
+              },
+            },
+            { headers: { "mcp-session-id": "anonymous-session" } },
+          );
+        expect(req.headers.get("mcp-session-id")).toBe("anonymous-session");
+        if (method === "notifications/initialized") return new Response(null, { status: 202 });
+      }
+      expect(method).toBe(challengeOnList ? "tools/list" : "initialize");
       return new Response(null, {
         status: 401,
         headers: {
@@ -146,22 +170,33 @@ test("a server without browser access can sign in online for one tools list", as
   expect(signedInHeaders(url)).toBeUndefined();
 });
 
-test("uses the Bearer challenge metadata and scope on discovery and return", async () => {
-  const metadata = `${host}/resource-metadata`;
-  const { env, requests } = worldWithChallenge(metadata);
-  const probe = await probeSignIn(url, env);
-  if (probe.state !== "ready") throw new Error("expected hosted sign-in");
-  const begun = await beginSignIn(url, "command", probe.discovery, env);
-  if (begun.state !== "redirect") throw new Error("expected a redirect");
-  const auth = new URL(begun.url);
-  expect(auth.searchParams.get("scope")).toBe("tools:read");
-  const state = auth.searchParams.get("state")!;
-  const stored = takeSignIn(env.storage, state)!;
-  const params = new URLSearchParams({ state, iss: issuer, code: "one-use" });
-  expect(await finishSignIn(stored, params, env)).toMatchObject({ state: "done" });
-  const discovery = [url, metadata, `${host}/.well-known/oauth-authorization-server/api/auth`];
-  expect(requests.slice(0, 7)).toEqual([...discovery, ...discovery, `${issuer}/token`]);
-});
+test.each([false, true])(
+  "uses the Bearer challenge on discovery and return (list challenge: %s)",
+  async (challengeOnList) => {
+    const metadata = `${host}/resource-metadata`;
+    const { env, requests } = worldWithChallenge(metadata, challengeOnList);
+    const probe = await probeSignIn(url, env);
+    if (probe.state !== "ready") throw new Error("expected hosted sign-in");
+    const begun = await beginSignIn(url, "command", probe.discovery, env);
+    if (begun.state !== "redirect") throw new Error("expected a redirect");
+    const auth = new URL(begun.url);
+    expect(auth.searchParams.get("scope")).toBe("tools:read");
+    const state = auth.searchParams.get("state")!;
+    const stored = takeSignIn(env.storage, state)!;
+    const params = new URLSearchParams({ state, iss: issuer, code: "one-use" });
+    expect(await finishSignIn(stored, params, env)).toMatchObject({ state: "done" });
+    const probeRequests = challengeOnList
+      ? [url, "initialize", url, "notifications/initialized", url, "tools/list", url, "DELETE"]
+      : [url];
+    const discovery = [
+      ...probeRequests,
+      metadata,
+      `${host}/.well-known/oauth-authorization-server/api/auth`,
+    ];
+    const exchange = [...discovery, ...discovery, `${issuer}/token`];
+    expect(requests.slice(0, exchange.length)).toEqual(exchange);
+  },
+);
 
 test("never follows a third-party Bearer challenge metadata URL", async () => {
   const { env, requests } = worldWithChallenge("https://other.example.com/resource-metadata");
