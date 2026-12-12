@@ -76,11 +76,15 @@ useSeoMeta({
   ogDescription: description,
 });
 
+// Only this tab knows the server until it takes the pending sign-in from storage.
+const params = requestUrl.searchParams;
+const returning = ref(params.has("state") && (params.has("code") || params.has("error")));
 useEventListener("pageshow", pageShown);
 onMounted(() => {
-  const params = requestUrl.searchParams;
-  if (params.has("state") && (params.has("code") || params.has("error"))) returned(params);
-  else if (url.value) void scan(url.value);
+  if (returning.value) {
+    returned(params);
+    returning.value = false;
+  } else if (url.value) void scan(url.value);
 });
 // Back and forward between checks, or a link to another server's report.
 watch(queried, (next) => {
@@ -118,7 +122,7 @@ function restart() {
 <template>
   <Mcp
     :url="url"
-    :pending="pending"
+    :pending="returning || pending"
     :finishing-sign-in="finishingSignIn"
     :result="result"
     :error="error"

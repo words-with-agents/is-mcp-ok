@@ -1,4 +1,3 @@
-import cms from "vite-hub/cms";
 import { defineContent } from "vite-hub/content";
 import { docsCollection } from "vite-hub/docs";
 
@@ -7,7 +6,7 @@ import { docsCollection } from "vite-hub/docs";
 // Both sign in to GitHub as the loadsheet CMS GitHub App (VITEHUB_GITHUB_APP_ID and VITEHUB_GITHUB_PRIVATE_KEY
 // on the Worker).
 export default defineContent({
-  extends: [cms, { repo: "words-with-agents/is-mcp-ok", root: "docs", publish: "pr" }],
+  store: { repo: "words-with-agents/is-mcp-ok", root: "docs", publish: "pr" },
   collections: { docs: docsCollection() },
   // The repository is public, so anyone reads published pages.
   access: "public",

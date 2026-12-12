@@ -43,7 +43,6 @@ import {
 } from "../lib/mcp";
 import { fmt } from "../lib/format";
 import { copied, copy } from "../lib/ui";
-import { MCP_CLIENTS, MCP_CLIENT_LABELS } from "is-mcp-ok";
 
 /**
   Checks an MCP server against every client. The host runs the check: it gets `check` with the URL, then passes the
@@ -89,7 +88,13 @@ const emit = defineEmits<{
   reopenStep: [];
 }>();
 
-const TRY = ["https://mcp.deepwiki.com/mcp", "https://nuxt.com/mcp", "https://mcp.linear.app/mcp"];
+const TRY = [
+  ["DeepWiki", "https://mcp.deepwiki.com/mcp"],
+  ["Nuxt", "https://nuxt.com/mcp"],
+  ["Linear", "https://mcp.linear.app/mcp"],
+] as const;
+
+const home = computed(() => !props.url && !props.pending && !props.result);
 
 const draft = ref(props.url ?? "");
 watch(
@@ -98,6 +103,7 @@ watch(
 );
 function check(value = draft.value) {
   const url = mcpUrl(value);
+  if (!url) return;
   draft.value = url;
   emit("check", url);
 }
@@ -212,6 +218,7 @@ const failure = computed(() => (failed.value ? mcpFailure(failed.value) : undefi
 const host = computed(() => (props.url ? hostOf(props.url) : ""));
 // The sign-in states, once the host says where signing in stands; without OAuth or `signIn`, the token command.
 const oauth = computed(() => (failed.value?.oauth ? props.signIn : undefined));
+const signingIn = computed(() => oauth.value === "signing-in");
 const answered = computed(() =>
   failed.value?.status
     ? `${host.value} answered HTTP ${failed.value.status}.`
@@ -223,40 +230,24 @@ const ask = computed(() =>
 </script>
 
 <template>
-  <div class="land" :class="{ 'mc-report': report }">
+  <div class="land">
     <SiteTop />
     <main>
-      <div class="w mc" :class="{ 'mc-home': !url }">
+      <div class="w mc" aria-live="polite">
         <div v-if="url && !report" class="mc-bar">
-          <McpServerMark v-if="r" :host="host" />
-          <div class="mc-id">
-            <h1 class="mc-host mono">{{ shortUrl(url) }}</h1>
-            <p v-if="r" class="mc-srv">
-              {{ r.server?.name ?? "Server" }} {{ r.server?.version }} ·
-              {{ plural(r.toolCount, "tool") }}
-            </p>
-          </div>
+          <McpServerMark :host="host" />
+          <h1 class="mc-host mono">{{ shortUrl(url) }}</h1>
           <button type="button" data-slot="button" data-variant="ghost" @click="emit('restart')">
-            <span aria-hidden="true">←</span
-            ><span class="mc-again">{{
-              session ? "Open another session" : "Check another server"
-            }}</span>
+            <span aria-hidden="true">←</span><span class="mc-again">Check another server</span>
           </button>
         </div>
-        <template v-else-if="!url">
-          <h1 class="px">See if your MCP server meets client standards</h1>
-          <p class="mc-lede">
-            Reads <code>tools/list</code> once and shows what 9 clients do with each tool.
-          </p>
-          <p class="mc-try">
-            Try a server
-            <button v-for="u in TRY" :key="u" type="button" class="mc-chip" @click="check(u)">
-              {{ shortUrl(u) }}
-            </button>
-          </p>
+        <div v-else-if="pending" class="mc-bar" aria-hidden="true" />
+        <template v-else-if="home">
+          <h1>Check your MCP server</h1>
+          <p class="mc-lede">See which tools Claude, ChatGPT and 7 other clients can use.</p>
         </template>
         <form
-          v-if="!url || (failed && (!oauth || oauth === 'blocked'))"
+          v-if="home || (failed && (!oauth || oauth === 'blocked'))"
           class="mc-check"
           @submit.prevent="check()"
         >
@@ -265,17 +256,41 @@ const ask = computed(() =>
             id="mcp-url"
             v-model="draft"
             class="inp"
+            required
             inputmode="url"
-            placeholder="https://mcp.example.com/mcp"
+            placeholder="MCP server URL"
             spellcheck="false"
             autocomplete="off"
             autocapitalize="off"
           />
-          <button type="submit" data-slot="button" data-variant="solid" data-size="lg">
+          <button type="submit" data-slot="button" data-variant="solid">
             Check
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              aria-hidden="true"
+            >
+              <path d="M2 8h12m-5-5 5 5-5 5" />
+            </svg>
           </button>
         </form>
-        <div v-if="!url" class="mc-under">
+        <div v-if="home" class="mc-under">
+          <p class="mc-try">
+            Try
+            <button
+              v-for="[name, example] in TRY"
+              :key="example"
+              type="button"
+              data-slot="button"
+              data-variant="soft"
+              :title="example"
+              @click="check(example)"
+            >
+              {{ name }}
+            </button>
+          </p>
           <ul data-slot="vh-avatar-group" aria-label="9 clients checked">
             <li v-for="[id, label] in HOME_CLIENTS" :key="id" data-slot="avatar" :title="label">
               <McpClientMark :id="id" :label="label" />
@@ -284,27 +299,16 @@ const ask = computed(() =>
           <span>Free, no sign-up.</span>
         </div>
 
-        <div aria-live="polite">
+        <template v-if="!home">
           <div v-if="pending" class="mc-loading">
-            <span class="mc-orbit"><McpServerMark :host="host" /></span>
-            <h2 class="px">{{ host }}</h2>
             <p class="mc-status">
-              <span class="mc-sp" aria-hidden="true" />Reading the tools list…
+              <span class="mc-sp" aria-hidden="true" />
+              {{ url ? "Reading the tools list…" : "Finishing sign-in…" }}
             </p>
-            <ul class="mc-wait" aria-hidden="true">
-              <li
-                v-for="(c, i) in MCP_CLIENTS"
-                :key="c"
-                :style="{ '--i': i }"
-                :title="MCP_CLIENT_LABELS[c]"
-              >
-                <McpClientMark :id="c" :label="MCP_CLIENT_LABELS[c]" />
-              </li>
-            </ul>
             <p v-if="finishingSignIn" class="mc-priv">
               This tab reads the tools list and builds the report.
             </p>
-            <p v-else class="mc-priv">
+            <p v-else-if="url" class="mc-priv">
               ismcpok.dev reads the list once and logs no URL, host or tool name.
             </p>
           </div>
@@ -465,13 +469,14 @@ const ask = computed(() =>
             v-else-if="failed?.code === 'auth-required' && failed.command && oauth"
             class="mc-state mc-signin"
           >
-            <McpServerMark :host="host" />
-            <h2 class="px">
+            <h2>
               {{
                 oauth === "blocked" ? "Sign in from your terminal" : "Sign in to check this server"
               }}
             </h2>
-            <p v-if="oauth === 'checking'" class="mc-small">Checking sign-in options…</p>
+            <p v-if="oauth === 'checking'" class="mc-status">
+              <span class="mc-sp" aria-hidden="true" />Checking sign-in options…
+            </p>
             <template v-else-if="oauth === 'blocked'">
               <p>{{ failed.message || "We couldn't complete sign-in from this page." }}</p>
               <p>Run this in your terminal, then follow the sign-in link in your browser.</p>
@@ -496,23 +501,24 @@ const ask = computed(() =>
               <p v-if="failed.hosted">
                 ismcpok.dev will use your token to read the tools list once, then discard it.
               </p>
-              <p v-else>Sign in and this tab reads the tools list itself.</p>
+              <p v-else>This tab will read the tools list using your account.</p>
               <p v-if="failed.message" class="mc-small">{{ failed.message }}</p>
               <div>
                 <button
                   type="button"
                   data-slot="button"
                   data-variant="solid"
-                  :disabled="oauth === 'signing-in'"
+                  :disabled="signingIn"
+                  :aria-busy="signingIn"
+                  :data-disabled="signingIn || undefined"
                   @click="emit('signIn')"
                 >
-                  {{ oauth === "signing-in" ? "Signing in…" : `Sign in to ${host}` }}
+                  <span :aria-hidden="signingIn">Sign in to {{ host }}</span>
+                  <span v-if="signingIn">Signing in…</span>
                 </button>
               </div>
               <p v-if="failed.hosted" class="mc-priv">No tools will run.</p>
-              <p v-else class="mc-priv">
-                The sign-in stays in this tab. ismcpok.dev never sees the token or the report.
-              </p>
+              <p v-else class="mc-priv">ismcpok.dev never sees the token or the report.</p>
               <details class="mc-fold">
                 <summary>
                   {{
@@ -525,7 +531,7 @@ const ask = computed(() =>
           </div>
 
           <div v-else-if="failed?.code === 'auth-required' && failed.command" class="mc-state">
-            <h2 class="px">This server needs a token</h2>
+            <h2>This server needs a token</h2>
             <p v-if="failed.message">{{ failed.message }}</p>
             <p>
               {{ answered }} ismcpok.dev never asks for your token, so run the same check on your
@@ -549,16 +555,16 @@ const ask = computed(() =>
           </div>
 
           <div v-else-if="failure" class="mc-state err">
-            <h2 class="px">{{ failure.title }}</h2>
+            <h2>{{ failure.title }}</h2>
             <p>{{ failure.text }}</p>
             <p v-if="failure.said" class="mc-said mono">The server said: {{ failure.said }}</p>
             <Cmd v-if="failure.local && url" :fix="{ type: 'cmd', text: localCommand(url) }" />
           </div>
-        </div>
+        </template>
       </div>
-      <McpHome v-if="!url" />
+      <McpHome v-if="home" />
     </main>
-    <footer v-if="!url" class="w hm-foot">
+    <footer v-if="home" class="w hm-foot">
       <!-- doctor-disable-next-line nuxt/routing/prefer-nuxtlink -- Mcp.vue renders without Nuxt in test/ui, so it has no NuxtLink -->
       <a href="/docs">Docs</a>
       <a href="https://github.com/words-with-agents/is-mcp-ok">GitHub</a>

@@ -83,16 +83,32 @@ const notReadOnly = computed(() => (props.refused ?? []).map((r) => r.name));
 
 <template>
   <section class="mc-step" aria-labelledby="mc-step-h">
-    <h2 id="mc-step-h" class="px">Measure what the answers cost</h2>
+    <h2 id="mc-step-h">Measure what the answers cost</h2>
+    <p>
+      Choose tools to call once each and edit their arguments. The answers stay in this tab.
+      Skipping this step leaves answer costs out of the report.
+    </p>
+    <div class="mc-step-skip">
+      <button type="button" data-slot="button" data-variant="soft" @click="emit('skip')">
+        Skip to report
+      </button>
+      <button
+        type="button"
+        data-slot="button"
+        data-variant="ghost"
+        :data-done="copied.key === prompt || undefined"
+        @click="copy(prompt, 'Prompt copied, paste it into your agent')"
+      >
+        <CopyIcon :done="copied.key === prompt" />Copy prompt for your agent
+      </button>
+    </div>
     <p v-if="reading" class="mc-status">
       <span class="mc-sp" aria-hidden="true" />Reading the tools from this tab…
     </p>
     <form v-else @submit.prevent="call">
       <p class="mc-small">
-        Pick the read-only tools this tab calls, once each, and edit the arguments to look like real
-        use. Read-only is the server's claim, not a guarantee{{
-          signedIn ? ", and the calls use your sign-in" : ""
-        }}. The answers stay in this tab; nothing goes to ismcpok.dev.
+        Only run tools you trust. The server's read-only label can be wrong.
+        <span v-if="signedIn">These calls use your sign-in.</span>
       </p>
       <ul class="mc-calls">
         <li v-for="draft in drafts" :key="draft.name">
@@ -125,32 +141,16 @@ const notReadOnly = computed(() => (props.refused ?? []).map((r) => r.name));
         </ul>
       </details>
       <div class="mc-step-go">
-        <button type="submit" data-slot="button" data-variant="solid" :disabled="!ready">
+        <button
+          type="submit"
+          data-slot="button"
+          data-variant="solid"
+          :disabled="!ready"
+          :data-disabled="!ready || undefined"
+        >
           Call {{ plural(picked.length, "tool") }} and show the report
         </button>
       </div>
     </form>
-    <div class="mc-step-skip">
-      <button type="button" data-slot="button" data-variant="ghost" @click="emit('skip')">
-        Skip: report without answers
-      </button>
-      <span class="mc-small">Not recommended. The report then can't say what answers cost.</span>
-    </div>
-    <div class="mc-agent">
-      <p class="mc-small">
-        Or let your coding agent do it. It knows what the tools are for, so it picks realistic
-        arguments, and it reaches servers this tab can't.
-      </p>
-      <div>
-        <button
-          type="button"
-          data-slot="button"
-          :data-done="copied.key === prompt || undefined"
-          @click="copy(prompt, 'Prompt copied, paste it into your agent')"
-        >
-          <CopyIcon :done="copied.key === prompt" />Copy prompt for your agent
-        </button>
-      </div>
-    </div>
   </section>
 </template>

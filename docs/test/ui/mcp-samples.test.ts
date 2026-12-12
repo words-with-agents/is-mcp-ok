@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createApp, h, nextTick } from "vue";
+import { createApp, h, nextTick, reactive } from "vue";
 import { describe, expect, it, vi } from "vite-plus/test";
 import McpBudget from "../../app/components/McpBudget.vue";
 import McpSamples from "../../app/components/McpSamples.vue";
@@ -77,11 +77,30 @@ describe("the step before the report", () => {
     });
     const boxes = root.querySelectorAll<HTMLInputElement>("input[type=checkbox]");
     expect([...boxes].some((box) => box.checked)).toBe(false);
-    expect(root.textContent).toContain("the calls use your sign-in");
+    expect(root.textContent).toContain("These calls use your sign-in");
     expect(root.textContent).toContain("1 tool not marked read-only, never called");
   });
 
-  it("skips to the report, marked as not recommended, even while reading", () => {
+  it("keeps both actions above the drafts when the tools arrive", async () => {
+    const props = reactive({
+      url: "https://mcp.example.com/mcp",
+      reading: true,
+      preview: [] as typeof preview,
+    });
+    const root = mount(McpStep, props);
+    const actions = [...root.querySelectorAll("button")];
+    expect(actions).toHaveLength(2);
+    props.preview = preview;
+    props.reading = false;
+    await nextTick();
+    const [skip, agent, submit] = root.querySelectorAll("button");
+    expect(skip).toBe(actions[0]);
+    expect(agent).toBe(actions[1]);
+    expect(submit?.type).toBe("submit");
+    expect(root.querySelector("form")!.previousElementSibling?.contains(agent!)).toBe(true);
+  });
+
+  it("skips to the report even while reading", () => {
     const skip = vi.fn();
     const root = mount(McpStep, {
       url: "https://mcp.example.com/mcp",
@@ -89,7 +108,7 @@ describe("the step before the report", () => {
       onSkip: skip,
     });
     expect(root.querySelector("form")).toBeNull();
-    expect(root.textContent).toContain("Not recommended");
+    expect(root.textContent).toContain("leaves answer costs out of the report");
     expect(root.textContent).toContain("Copy prompt for your agent");
     [...root.querySelectorAll("button")].find((b) => b.textContent!.includes("Skip"))!.click();
     expect(skip).toHaveBeenCalledOnce();

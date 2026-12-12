@@ -84,8 +84,8 @@ const prompt = mcpSessionPrompt();
   <div v-else class="land">
     <SiteTop />
     <main>
-      <div class="w mc mc-home">
-        <h1 class="px">Open a recorded MCP session</h1>
+      <div class="w mc">
+        <h1>Open a recorded MCP session</h1>
         <p class="mc-lede">
           See what each of a server's answers costs in tokens, from a session your agent recorded.
         </p>

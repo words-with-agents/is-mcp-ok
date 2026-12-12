@@ -39,7 +39,7 @@ Error: Process completed with exit code 1.`;
 <template>
   <div>
     <section class="w hm-sec" aria-labelledby="hm-get">
-      <h2 id="hm-get" class="px">Why tools fail, plus Claude token cost</h2>
+      <h2 id="hm-get">Why tools fail, plus Claude token cost</h2>
       <div class="hm-cards">
         <article class="hm-card">
           <div class="hm-stage">
@@ -109,7 +109,7 @@ Error: Process completed with exit code 1.`;
     </section>
 
     <section class="w hm-sec" aria-labelledby="hm-faq">
-      <h2 id="hm-faq" class="px">Questions</h2>
+      <h2 id="hm-faq">Questions</h2>
       <div class="hm-faq">
         <details open>
           <summary>Why would a client drop a spec-valid tool?</summary>
@@ -144,7 +144,7 @@ Error: Process completed with exit code 1.`;
     </section>
 
     <section class="w hm-sec" aria-labelledby="hm-ci">
-      <h2 id="hm-ci" class="px">Fail CI before clients drop a tool</h2>
+      <h2 id="hm-ci">Fail CI before clients drop a tool</h2>
       <p class="hm-sub">
         The CLI needs no GitHub Action and exits 1 on failure in any Node.js 22.12+ CI.
       </p>

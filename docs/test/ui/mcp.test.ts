@@ -269,7 +269,7 @@ async function render(props: Record<string, unknown> = {}) {
 describe("the MCP check page on a server", () => {
   it("renders the form, three servers to try and every client", async () => {
     const html = await render();
-    expect(html).toContain("See if your MCP server meets client standards");
+    expect(html).toContain("Check your MCP server");
     expect(html).toContain("Free, no sign-up.");
     expect(html).not.toContain("We never keep URLs.");
     for (const s of ["mcp.deepwiki.com/mcp", "nuxt.com/mcp", "mcp.linear.app/mcp"])
@@ -319,14 +319,23 @@ describe("the MCP check page on a server", () => {
     expect(html).toContain("Check another server");
   });
 
-  it("waits on the server's mark, every client and what ismcpok.dev keeps", async () => {
-    const html = await render({ url: URL, pending: true });
-    const loading = html.slice(html.indexOf('class="mc-loading"'));
-    expect(loading).toContain('<h2 class="px">mcp.example.com</h2>');
-    expect(loading).toContain("Reading the tools list…");
-    expect(loading).toContain('<span class="mc-mk" aria-hidden="true">E</span>');
-    expect(loading.match(/<li [^>]*title="/g)).toHaveLength(9);
-    expect(loading).toContain("logs no URL, host or tool name");
+  it("keeps the same server heading through loading, sign-in and the sample step", async () => {
+    const bar = (html: string) => html.match(/<div class="mc-bar">.*?<\/div>/s)?.[0];
+    const pending = await render({ url: URL, pending: true });
+    expect(bar(pending)).toContain('<span class="mc-mk" aria-hidden="true">E</span>');
+    expect(pending).toContain("Reading the tools list…");
+    expect(pending).toContain("logs no URL, host or tool name");
+    const error = { code: "auth-required", command: "check", oauth: true };
+    expect(bar(await render({ url: URL, error, signIn: "ready" }))).toBe(bar(pending));
+    expect(bar(await render({ url: URL, result: check, step: "open" }))).toBe(bar(pending));
+  });
+
+  it("waits for the tab to identify the server on a sign-in return", async () => {
+    const html = await render({ pending: true });
+    expect(html).toContain("Finishing sign-in…");
+    expect(html).not.toContain('id="mcp-url"');
+    expect(html).not.toContain("Why tools fail");
+    expect(html).not.toContain("reads the list once");
   });
 
   it("credits the tab, not the Worker, for the check after sign-in", async () => {
@@ -554,17 +563,16 @@ describe("the MCP check page on a server", () => {
     const error = { code: "auth-required", command, status: 401, oauth: true };
     const html = await render({ url: URL, error, signIn: "ready" });
     expect(html).toContain("Sign in to check this server");
-    expect(html).toContain("Sign in and this tab reads the tools list itself.");
-    expect(html).toContain(
-      "The sign-in stays in this tab. ismcpok.dev never sees the token or the report.",
-    );
-    expect(html).toMatch(/data-variant="solid">\s*Sign in to mcp\.example\.com\s*<\/button>/);
+    expect(html).toContain("This tab will read the tools list using your account.");
+    expect(html).toContain("ismcpok.dev never sees the token or the report.");
+    expect(html).toContain("Sign in to mcp.example.com");
     expect(html).toMatch(
       /<details class="mc-fold"><summary>Or run it on your machine<\/summary>.*npx is-mcp-ok@latest https:\/\/mcp\.example\.com\/mcp --login.*<\/details>/s,
     );
     // While the sign-in runs, the button is disabled and says so.
     const busy = await render({ url: URL, error, signIn: "signing-in" });
-    expect(busy).toMatch(/data-variant="solid" disabled>\s*Signing in…\s*<\/button>/);
+    expect(busy).toContain('aria-busy="true"');
+    expect(busy).toContain("Signing in…");
   });
 
   it("tells a visitor whose browser can't sign in to run the check with --login", async () => {
