@@ -678,134 +678,145 @@
   font-weight: 600;
   letter-spacing: 0.02em;
 }
-:where(.ismcpok) .mc-fine {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 4px 0 0;
+:where(.ismcpok) .mc-symbol {
+  flex: none;
   color: var(--muted-foreground);
-  font-size: 12px;
 }
-:where(.ismcpok) .mc-fine ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+:where(.ismcpok) .mc-symbol.s-ok {
+  color: var(--s-info);
 }
-:where(.ismcpok) .mc-fine [data-slot="avatar"] {
-  color: var(--foreground);
-  cursor: default;
-}
-:where(.ismcpok) .mc-fine [data-slot="avatar"]:focus-visible {
-  outline: 2px solid var(--acc);
-  outline-offset: 2px;
-}
-/*
-  The grid: a row per tool, a column per client with a problem. A cell's tint is its worst finding's status, its word
-  the effect; the picked cell gets a ring, and the line under the grid says why.
-*/
-:where(.ismcpok) .mc-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: start;
-  gap: 12px;
-}
-:where(.ismcpok) .mc-gw {
-  position: relative;
-  max-width: 100%;
-  overflow-x: auto;
-}
-:where(.ismcpok) .mc-gt {
-  margin: -4px;
-  border-collapse: separate;
-  border-spacing: 4px;
-  font-size: 13px;
-}
-:where(.ismcpok) .mc-gt th {
-  padding: 0 8px;
-  color: var(--muted-foreground);
-  font-weight: 400;
-  text-align: left;
-}
-:where(.ismcpok) .mc-gt thead th {
-  width: 96px;
-  padding-bottom: 6px;
-  vertical-align: top;
-  font-size: 12px;
-  line-height: 1.3;
-}
-:where(.ismcpok) .mc-gt thead th:first-child {
-  width: auto;
-}
-:where(.ismcpok) .mc-gt thead [data-slot="avatar"] {
-  display: grid;
-  width: 24px;
-  height: 24px;
-  margin-bottom: 6px;
-  border-radius: 9999px;
-  color: var(--foreground);
-  font-size: 0.75rem;
-}
-:where(.ismcpok) .mc-gt thead [data-slot="avatar"] svg {
-  width: 1em;
-  height: 1em;
-}
-/* Tool names sit in a sticky column, so a wide grid scrolls under them. */
-:where(.ismcpok) .mc-gt tbody th {
-  position: sticky;
-  left: 0;
-  min-width: min(160px, 36vw);
-  max-width: min(220px, 40vw);
-  padding-left: 0;
-  overflow-wrap: break-word;
-  background: var(--background);
-  color: var(--foreground);
-  font-size: 12.5px;
-}
-:where(.ismcpok) .mc-gt td {
-  height: 36px;
-  padding: 0;
-  border-radius: 8px;
-  background: var(--muted);
-  color: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
-  font: 400 12px var(--font-mono);
-  text-align: center;
-}
-:where(.ismcpok) .mc-gt td.s-error {
-  background: color-mix(in oklch, var(--s-error) 10%, var(--background));
-  color: var(--s-error);
-}
-:where(.ismcpok) .mc-gt td.s-warn {
-  background: color-mix(in oklch, var(--s-warn) 12%, var(--background));
+:where(.ismcpok) .mc-symbol.s-warn {
   color: var(--s-warn);
 }
-/* A client keeps the row: the check recedes so the cells with an effect stand out. */
-:where(.ismcpok) .mc-gt td.ok {
-  color: color-mix(in oklch, var(--s-ok) 70%, transparent);
+:where(.ismcpok) .mc-symbol.s-error {
+  color: var(--s-error);
 }
-:where(.ismcpok) .mc-gt td.s-info {
-  color: var(--muted-foreground);
-}
-:where(.ismcpok) .mc-gt td button {
-  width: 100%;
-  height: 100%;
-  border-radius: 8px;
-  transition: box-shadow 0.15s ease-out;
-}
-:where(.ismcpok) .mc-gt td button[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 1.5px currentColor;
-}
-:where(.ismcpok) .mc-gd {
+:where(.ismcpok) .mc-grid {
   display: grid;
-  gap: 4px;
-  max-width: 72ch;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  gap: 8px;
+}
+:where(.ismcpok) .mc-grid :is(button, summary, a) {
+  min-height: 44px;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+:where(.ismcpok) .mc-keyline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  font-size: 12px;
   color: var(--muted-foreground);
+}
+:where(.ismcpok) .mc-keyline details {
+  margin-right: auto;
+}
+:where(.ismcpok) .mc-keyline summary {
+  line-height: 44px;
+  font-size: 13px;
+  color: var(--foreground);
+}
+:where(.ismcpok) .mc-keyline ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  padding-bottom: 12px;
+}
+:where(.ismcpok) .mc-keyline :is(span, li) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+:where(.ismcpok) .mc-gt {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+:where(.ismcpok) .mc-gt :is(th, td) {
+  height: 44px;
+  padding: 0;
+  font-weight: 400;
+  text-align: center;
+}
+:where(.ismcpok) .mc-gt :is(th:first-child, .mc-gd) {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+:where(.ismcpok) .mc-gt thead th:first-child {
+  width: 28%;
+}
+:where(.ismcpok) .mc-gt :is(.mc-mark, .mc-symbol) {
+  display: inline-block;
+  vertical-align: middle;
+}
+:where(.ismcpok) .mc-gt thead,
+:where(.ismcpok) .mc-gt tbody {
+  border-bottom: 1px solid var(--border);
+}
+:where(.ismcpok) .mc-gt tbody th {
+  color: var(--foreground);
+}
+:where(.ismcpok) .mc-gt button {
+  width: 100%;
+}
+:where(.ismcpok) .mc-gt td button:is([aria-expanded="true"], :active) {
+  background: var(--muted);
+}
+:where(.ismcpok) .mc-gt .mc-gd {
+  padding: 8px 0;
+  font-size: 13.5px;
+}
+:where(.ismcpok) .mc-gd li {
+  max-width: 72ch;
+}
+@media (max-width: 679px) {
+  :where(.ismcpok) .mc-gt :is(thead, tbody) {
+    display: block;
+  }
+  :where(.ismcpok) .mc-gt tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--clients), minmax(0, 1fr));
+    align-items: center;
+  }
+  :where(.ismcpok) .mc-gt :is(th, td) {
+    height: auto;
+    line-height: 44px;
+  }
+  :where(.ismcpok) .mc-gt thead th:first-child {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  :where(.ismcpok) .mc-gt tbody :is(th, .mc-gd) {
+    grid-column: 1 / -1;
+    padding-top: 12px;
+    line-height: 1.5;
+  }
+  :where(.ismcpok) .mc-gt th button {
+    min-height: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  :where(.ismcpok) .mc-gt th button:is([aria-expanded="true"], :active) {
+    color: var(--acc);
+  }
+  /* The nine symbols share the row's single touch target on narrow phones. */
+  :where(.ismcpok) .mc-gt th button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
 }
 :where(.ismcpok) .mc-gd b {
   color: var(--foreground);
   font-weight: 500;
 }
 :where(.ismcpok) .mc-gd a {
+  display: inline-flex;
+  align-items: center;
   color: var(--acc);
   font-weight: 500;
 }
@@ -1390,7 +1401,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
   :where(.ismcpok) .mc-gt td button:hover {
-    box-shadow: inset 0 0 0 1.5px currentColor;
+    background: var(--muted);
   }
   :where(.ismcpok) .mc-gd a:hover {
     text-decoration: underline;
