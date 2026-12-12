@@ -2,6 +2,7 @@
 // sticky pull request comment posts. It holds what the text output does, never more.
 import { countsText, type DiagnosticRecord } from "readerly";
 import { mcpBudgetCost, type McpBudget, type McpBudgetDiff } from "../index.ts";
+import { severityRank } from "../severity.ts";
 import { budgetRow, change, plural } from "./output.ts";
 
 const SUMMARY_ROWS = 50;
@@ -19,8 +20,6 @@ export interface SummaryInput {
   budgetDiff?: McpBudgetDiff;
   baseline?: string;
 }
-
-const SEVERITIES = ["error", "warn", "info"] as const;
 
 /** Text from a server, such as a tool name, kept to one table cell and out of HTML. */
 function cell(text: string): string {
@@ -58,7 +57,7 @@ export function summaryMarkdown(input: SummaryInput): string {
   ];
 
   const records = [...input.records].sort(
-    (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity),
+    (a, b) => severityRank[b.severity] - severityRank[a.severity],
   );
   if (records.length) {
     const rows = records.slice(0, SUMMARY_ROWS).map((record) => {

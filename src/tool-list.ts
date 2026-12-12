@@ -3,6 +3,7 @@ import { declaredHintFix } from "./clients/claude-directory.ts";
 import { mcpEndpointLabel } from "./endpoint.ts";
 import { normalizeToolList } from "./input.ts";
 import { isRecord } from "./json.ts";
+import { worse } from "./severity.ts";
 import type {
   McpClient,
   McpCode,
@@ -271,8 +272,6 @@ function toolDiagnostic(
   };
 }
 
-const SEVERITY_RANK: Record<McpFinding["severity"], number> = { info: 0, warn: 1, error: 2 };
-
 /**
  * One finding for every client that applies the limit's effect to a tool, or to the server when
  * `tool` is undefined. It takes the worst severity and the lowest confidence of its client
@@ -302,8 +301,7 @@ function clientLimitDiagnostic(
     code: limit.code,
     ruleId: limit.ruleId,
     severity: findings.reduce<McpFinding["severity"]>(
-      (worst, finding) =>
-        SEVERITY_RANK[finding.severity] > SEVERITY_RANK[worst] ? finding.severity : worst,
+      (level, finding) => worse(level, finding.severity),
       "info",
     ),
     confidence: findings.some((finding) => finding.confidence === "medium") ? "medium" : "high",
