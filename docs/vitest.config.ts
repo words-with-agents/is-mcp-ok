@@ -11,6 +11,7 @@ export default defineConfig({
   },
   test: {
     name: "site",
+    setupFiles: ["./test/setup.ts"],
     include: ["test/**/*.test.ts"],
     exclude: ["**/node_modules/**"],
   },

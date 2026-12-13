@@ -16,7 +16,7 @@ import { useMcpCheck } from "~/utils/mcpCheck";
   token here for sampling. When the visitor chooses a hosted sign-in, `/api/mcp/login` returns the report alone.
 
   For public lists and direct sign-ins, this tab offers the read-only tools with arguments to edit
-  on request from Token cost (`utils/mcpLocal.ts`). The Worker never calls a tool.
+  when the visitor chooses Try tools (`utils/mcpLocal.ts`). The Worker never calls a tool.
 */
 const route = useRoute();
 const requestUrl = useRequestURL();

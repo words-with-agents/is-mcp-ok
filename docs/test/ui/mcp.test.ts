@@ -315,19 +315,19 @@ describe("the MCP check page on a server", () => {
   it("swaps the form for the server's URL and a way back once a server is checked", async () => {
     const html = await render({ url: URL, pending: true });
     expect(html).not.toContain('id="mcp-url"');
-    expect(html).toMatch(/<h1 class="mc-host mono">mcp.example.com\/mcp<\/h1>/);
+    expect(html).toContain('<p class="mc-endpoint mono">mcp.example.com/mcp</p>');
     expect(html).toContain("New check");
   });
 
-  it("keeps the same server heading through loading, sign-in and the sample step", async () => {
-    const bar = (html: string) => html.match(/<div class="mc-bar">.*?<\/div>/s)?.[0];
+  it("keeps the endpoint visible through loading, sign-in and the sample step", async () => {
+    const endpoint = '<p class="mc-endpoint mono">mcp.example.com/mcp</p>';
     const pending = await render({ url: URL, pending: true });
-    expect(bar(pending)).toContain('<span class="mc-mk" aria-hidden="true">E</span>');
+    expect(pending).toContain(endpoint);
     expect(pending).toContain("Reading the tools list…");
     expect(pending).toContain("logs no URL, host or tool name");
     const error = { code: "auth-required", command: "check", oauth: true };
-    expect(bar(await render({ url: URL, error, signIn: "ready" }))).toBe(bar(pending));
-    expect(bar(await render({ url: URL, result: check, step: "open" }))).toBe(bar(pending));
+    expect(await render({ url: URL, error, signIn: "ready" })).toContain(endpoint);
+    expect(await render({ url: URL, result: check, step: "open" })).toContain(endpoint);
   });
 
   it("waits for the tab to identify the server on a sign-in return", async () => {

@@ -1,29 +1,10 @@
 <script setup lang="ts">
-import { useStorage } from "@vueuse/core";
-import { onMounted, ref } from "vue";
+import { useMounted } from "@vueuse/core";
+import { computed } from "vue";
 
-/** The theme is `data-theme` on <html>, which the host sets before mounting; a server render draws the light icon. */
-const dark = ref(false);
-onMounted(() => (dark.value = document.documentElement.dataset.theme === "dark"));
-// The host reads this key before mounting, so the next visit opens in the same theme. Blocked storage only forgets it.
-const saved = useStorage<string | null>("theme", null, undefined, {
-  writeDefaults: false,
-  onError: () => {},
-});
-function flip() {
-  dark.value = !dark.value;
-  const root = document.documentElement;
-  // No transitions while every token changes at once.
-  const style = document.createElement("style");
-  style.textContent = "*{transition:none!important}";
-  document.head.append(style);
-  root.dataset.theme = dark.value ? "dark" : "light";
-  // A host with Nuxt's colour mode marks the theme as a class too, and the kit reads either.
-  root.classList.toggle("dark", dark.value);
-  root.classList.toggle("light", !dark.value);
-  saved.value = root.dataset.theme;
-  requestAnimationFrame(() => requestAnimationFrame(() => style.remove()));
-}
+const mode = useColorMode();
+const mounted = useMounted();
+const dark = computed(() => mounted.value && mode.value === "dark");
 </script>
 
 <template>
@@ -31,9 +12,8 @@ function flip() {
     type="button"
     data-slot="button"
     data-variant="ghost"
-    class="icon"
     :aria-label="dark ? 'Use light theme' : 'Use dark theme'"
-    @click="flip"
+    @click="mode.preference = dark ? 'light' : 'dark'"
   >
     <svg
       v-if="dark"

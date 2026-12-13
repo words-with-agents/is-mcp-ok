@@ -99,7 +99,7 @@
 }
 :where(.ismcpok) .w {
   width: 100%;
-  max-width: 840px;
+  max-width: 1104px;
   margin: 0 auto;
   padding: 0 40px;
 }
@@ -331,7 +331,7 @@
 :where(.ismcpok) .mc {
   display: grid;
   gap: 20px;
-  padding-top: 44px;
+  padding-top: 24px;
   padding-bottom: 64px;
 }
 :where(.ismcpok) .mc > * {
@@ -378,22 +378,6 @@
   height: 44px;
   font-size: 14px;
 }
-:where(.ismcpok) .mc-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-}
-:where(.ismcpok) .mc .mc-host {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 16px;
-  font-weight: 500;
-  letter-spacing: -0.025em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 :where(.ismcpok) .mc-link {
   color: var(--muted-foreground);
   font: 400 12.5px var(--font-mono);
@@ -409,20 +393,6 @@
 }
 :where(.ismcpok) .mc-priv {
   color: var(--muted-foreground);
-}
-:where(.ismcpok) .mc-mk {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--secondary);
-  color: var(--muted-foreground);
-  font: 500 18px var(--font-mono);
-  user-select: none;
 }
 :where(.ismcpok) .mc-sp {
   width: 12px;
@@ -451,12 +421,12 @@
 
 :where(.ismcpok) .mc-res {
   --acc: var(--foreground);
-  display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 :where(.ismcpok) .mc-verdict {
   display: flex;
+  min-height: 44px;
   flex-wrap: wrap;
   align-items: center;
   gap: 16px;
@@ -484,7 +454,7 @@
   letter-spacing: normal;
 }
 :where(.ismcpok) .mc-endpoint {
-  margin-top: 8px;
+  width: 100%;
   color: var(--muted-foreground);
   font-size: 13px;
 }
@@ -974,7 +944,11 @@
   color: var(--muted-foreground);
 }
 
-:where(.ismcpok) .mc-loading,
+:where(.ismcpok) .mc-loading {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+}
 :where(.ismcpok) .mc-state,
 :where(.ismcpok) .mc-step {
   display: grid;
@@ -1248,9 +1222,8 @@
   }
 }
 @media (max-width: 760px) {
-  :where(.ismcpok) .mc {
+  :where(.ismcpok) .mc:not(.mc-res) {
     gap: 18px;
-    padding-top: 24px;
   }
   :where(.ismcpok) .hm-cards {
     grid-template-columns: minmax(0, 1fr);
@@ -1395,15 +1368,11 @@
   font: 400 12.5px var(--font-mono);
 }
 
-:where(.ismcpok) .site.w,
-:where(.ismcpok) .mc-report .mc {
-  max-width: 1104px;
-}
 :where(.ismcpok) .land.mc-report {
   padding-bottom: 0;
 }
 :where(.ismcpok) .mc-report .mc {
-  padding-block: 24px;
+  padding-bottom: 24px;
 }
 :where(.ismcpok) .mc-main {
   min-width: 0;
@@ -1411,10 +1380,6 @@
 :where(.ismcpok) .mc-meta {
   color: var(--muted-foreground);
   font-size: 13px;
-}
-:where(.ismcpok) .mc-verdict .mc-endpoint {
-  width: 100%;
-  margin: 0;
 }
 :where(.ismcpok) .mc-tabs {
   display: flex;
@@ -2032,7 +1997,7 @@
   }
 }
 @media (max-width: 580px) {
-  :where(.ismcpok) .mc-report .mc {
+  :where(.ismcpok) .mc {
     padding-top: 12px;
   }
   :where(.ismcpok) .mc-verdict .mc-id {
