@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { createApp, h, nextTick, reactive } from "vue";
 import { describe, expect, it, vi } from "vite-plus/test";
+import McpAnswers from "../../app/components/McpAnswers.vue";
 import McpBudget from "../../app/components/McpBudget.vue";
 import McpSamples from "../../app/components/McpSamples.vue";
 import McpStep from "../../app/components/McpStep.vue";
@@ -143,6 +144,39 @@ describe("the MCP check's sample calls and budget in the browser", () => {
     expect(root.textContent).toContain("This tab couldn't reach the server");
     expect(root.textContent).toContain("Copy prompt for your agent");
     expect(root.textContent).not.toContain("Pick tools to call");
+  });
+
+  it("opens a call’s breakdown and keeps it with the call when sorted", async () => {
+    const answer = {
+      tool: "search",
+      isError: false,
+      advice: [],
+      clientFindings: [],
+      causes: [{ cause: "indent", tokens: 10, count: 2, share: 0.1 }],
+      removable: { tokens: 10, share: 0.1 },
+    };
+    const root = mount(McpAnswers, {
+      answers: [
+        { ...answer, call: 0, tokens: 100, isError: true },
+        { ...answer, call: 1, tokens: 200 },
+      ],
+      labels: {},
+    });
+    const buttons = () => [...root.querySelectorAll<HTMLButtonElement>(".mc-ans button")];
+    const expanded = () => buttons().map((button) => button.getAttribute("aria-expanded"));
+    const badges = () => buttons().map((button) => button.querySelector(".mc-err")?.textContent);
+    expect(expanded()).toEqual(["false", "false"]);
+    expect(badges()).toEqual(["error", undefined]);
+    buttons()[0]!.click();
+    await nextTick();
+    expect(expanded()).toEqual(["true", "false"]);
+    root.querySelector<HTMLButtonElement>("th:last-child button")!.click();
+    await nextTick();
+    expect(expanded()).toEqual(["false", "true"]);
+    expect(badges()).toEqual([undefined, "error"]);
+    buttons()[1]!.click();
+    await nextTick();
+    expect(expanded()).toEqual(["false", "false"]);
   });
 
   it("opens the rest of the budget and keeps the button below it as Show less", async () => {

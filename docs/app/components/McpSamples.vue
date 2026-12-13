@@ -26,6 +26,10 @@ const props = defineProps<{
 defineEmits<{ reopen: [] }>();
 
 const called = computed(() => [...new Set(props.sampled)]);
+const groups = computed(() => [
+  { label: "Not called", calls: props.refused?.filter((r) => r.reason !== "failed") },
+  { label: "Failed calls", calls: props.refused?.filter((r) => r.reason === "failed") },
+]);
 const prompt = computed(() => mcpSessionPrompt(props.url));
 </script>
 
@@ -35,9 +39,12 @@ const prompt = computed(() => mcpSessionPrompt(props.url));
     <p v-if="sampling" class="mc-status">
       <span class="mc-sp" aria-hidden="true" />Calling from this tab…
     </p>
-    <p v-if="failed" class="mc-small">{{ sampleFailureText(failed) }}</p>
+    <p v-else-if="failed" class="mc-small">
+      {{ called.length ? "Showing answers from the previous run." : "No tools were called." }}
+      {{ sampleFailureText(failed) }}
+    </p>
     <p v-else-if="noReadOnly" class="mc-none">No tool is marked read-only, so none is called.</p>
-    <template v-if="called.length">
+    <template v-if="called.length && !sampling">
       <p class="mc-who">Called</p>
       <ul class="mc-tools mc-called">
         <li v-for="name in called" :key="name">
@@ -45,14 +52,16 @@ const prompt = computed(() => mcpSessionPrompt(props.url));
         </li>
       </ul>
     </template>
-    <template v-if="refused?.length">
-      <p class="mc-who">Not called</p>
-      <ul class="mc-per">
-        <li v-for="(r, i) in refused" :key="i">
-          <span class="mc-tn">{{ r.name }}</span>
-          <span>{{ refusalText(r) }}</span>
-        </li>
-      </ul>
+    <template v-for="group in groups" :key="group.label">
+      <template v-if="group.calls?.length && !sampling">
+        <p class="mc-who">{{ group.label }}</p>
+        <ul class="mc-per">
+          <li v-for="(r, i) in group.calls" :key="i">
+            <span class="mc-tn">{{ r.name }}</span>
+            <span>{{ refusalText(r) }}</span>
+          </li>
+        </ul>
+      </template>
     </template>
     <div v-if="canReopen && !sampling">
       <button type="button" data-slot="button" data-size="sm" @click="$emit('reopen')">
@@ -61,8 +70,7 @@ const prompt = computed(() => mcpSessionPrompt(props.url));
     </div>
     <template v-if="!called.length && !sampling && !noReadOnly">
       <p class="mc-small">
-        Your coding agent can measure the answers instead: it records a session with its own client,
-        picks realistic arguments, and calls only read-only tools.
+        To measure answer costs, ask your agent to record a session with read-only tools.
       </p>
       <div>
         <button

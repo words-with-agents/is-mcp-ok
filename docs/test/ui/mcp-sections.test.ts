@@ -29,7 +29,7 @@ const report = (name: keyof typeof mcpSessionFixtures): McpCheck =>
   mcpReport(mcpSessionFixtures[name]);
 /** The rendered text of one section, from its heading to the next one, tags and comments stripped. */
 function section(html: string, heading: string) {
-  const start = html.indexOf(`>${heading}</h3>`);
+  const start = html.indexOf(`>${heading}</`);
   expect(start, heading).toBeGreaterThan(-1);
   const end = html.indexOf("<h3", start + 1);
   return html
@@ -53,8 +53,8 @@ describe("the MCP check page's own advice", () => {
 
   it("shows the tools list's advice, its tokens, and each answer under the problems", async () => {
     const html = await render({ result: report("orders") });
-    const order = ["Advice on the tools list", "Tokens before any call", "What the answers cost"];
-    const at = order.map((h) => html.indexOf(`>${h}</h3>`));
+    const order = ["Tokens before any call", "Advice on the tools list", "What the answers cost"];
+    const at = order.map((h) => html.indexOf(`>${h}</`));
     expect(at.every((i) => i > html.indexOf("mc-main"))).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     // No sample calls without a flag or a refused list.
@@ -74,9 +74,9 @@ describe("the MCP check page's own advice", () => {
   it("budgets each tool in Claude tokens, the instructions on their own row and output schemas apart", async () => {
     const html = await render({ result: report("orders") });
     const text = section(html, "Tokens before any call");
-    expect(text).toContain("in Claude tokens at 2.4 characters each");
-    expect(text).toContain("whether clients pass them to the model is unverified");
-    expect(text).toContain("Output schema unverified");
+    expect(text).toContain("Estimated Claude tokens before any call (2.4 characters per token)");
+    expect(text).toContain("Totals exclude output schemas because clients may omit them");
+    expect(text).toContain("Input schema Total Output schema");
     expect(text).toMatch(/Instructions – – 22 –/);
     // Heaviest first: search_orders' 30 + 62 of 130, then get_order's 8 + 30 of 75.
     expect(text).toMatch(/search_orders 30 62 130 47 get_order 8 30 75 –/);
@@ -121,6 +121,30 @@ describe("the MCP check page's own advice", () => {
     }
   });
 
+  it("opens fixes when the browser cannot prepare calls and keeps the tool budget available", async () => {
+    const html = await render({
+      result: { ...report("orders"), answers: [] },
+      canSample: true,
+      sampleFailed: { reason: "network" },
+    });
+    expect(html).toMatch(/aria-pressed="true"[^>]*>\s*Fixes/);
+    expect(html).toContain("No tools were called.");
+    expect(html).toContain("~205 tokens");
+    expect(html).toContain("Copy prompt for your agent");
+  });
+
+  it("keeps the call picker available when an approved sample cannot start", async () => {
+    const html = await render({
+      result: { ...report("orders"), answers: [] },
+      canSample: true,
+      samplePreview: [{ name: "search_orders", arguments: {} }],
+      sampleFailed: { reason: "network" },
+    });
+    expect(html).toMatch(/aria-pressed="true"[^>]*>\s*Token cost/);
+    expect(html).toContain("No tools were called.");
+    expect(html).toContain("Pick tools to call");
+  });
+
   it("shows the sample calls when the host can call or has tried: called, and refused with the reason", async () => {
     const result = report("orders");
     const html = await render({
@@ -139,7 +163,7 @@ describe("the MCP check page's own advice", () => {
     expect(text).toMatch(/Called search_orders get_order unlisted_tool Not called/);
     expect(text).toContain("delete_order Not marked read-only, so never called");
     expect(text).toContain("nope Not in tools/list");
-    expect(text).toContain("search_orders The call failed with HTTP 502");
+    expect(text).toContain("Failed calls search_orders The call failed with HTTP 502");
 
     const fresh = section(
       await render({ result: { ...result, answers: [] }, canSample: true }),
