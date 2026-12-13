@@ -5,8 +5,7 @@ import { type McpRefusedCall, mcpSessionPrompt, refusalText, sampleFailureText }
 import { copied, copy } from "../lib/ui";
 
 /**
-  The sample calls under the report: which tools were called, which weren't and why, and a way back to the step
-  (`reopen`) when it has drafts to offer. When the tab couldn't reach the server (`failed`), or no call was made, the
+  The sample calls under the report: which tools were called, which weren't and why. When the tab couldn't reach the server (`failed`), or no call was made, the
   agent's prompt takes over: the agent records the session with its own client. It only renders what the host passes.
 */
 const props = defineProps<{
@@ -14,8 +13,6 @@ const props = defineProps<{
   /** The tools whose answers are on the page. */
   sampled: string[];
   refused?: McpRefusedCall[];
-  /** The step has drafts to offer again. */
-  canReopen?: boolean;
   /** True while the host is calling. */
   sampling?: boolean;
   /** Why the tab couldn't read the tools or call them. */
@@ -23,7 +20,6 @@ const props = defineProps<{
   /** No tool is marked read-only, so the step had nothing to offer. */
   noReadOnly?: boolean;
 }>();
-defineEmits<{ reopen: [] }>();
 
 const called = computed(() => [...new Set(props.sampled)]);
 const groups = computed(() => [
@@ -63,14 +59,7 @@ const prompt = computed(() => mcpSessionPrompt(props.url));
         </ul>
       </template>
     </template>
-    <div v-if="canReopen && !sampling">
-      <button type="button" data-slot="button" data-size="sm" @click="$emit('reopen')">
-        {{ called.length ? "Change the calls" : "Pick tools to call" }}
-      </button>
-    </div>
-    <template
-      v-if="!called.length && !sampling && !noReadOnly && (!canReopen || failed || refused?.length)"
-    >
+    <template v-if="!called.length && !sampling && !noReadOnly">
       <p class="mc-small">
         To measure answer costs, ask your agent to record a session with read-only tools.
       </p>

@@ -53,7 +53,7 @@ import { copied, copy } from "../lib/ui";
   presses the button. A URL fragment such as `#MCP0001-get-blog-post` (`mcpAnchor()`) scrolls to that diagnostic once
   the result is on screen, selecting its tab and fix.
 
-  Token cost opens the optional sample picker (`McpStep.vue`). The host reads the tools from this tab and calls
+  The report opens the optional sample picker (`McpStep.vue`). The host reads the tools from this tab and calls
   only the selected tools. If that connection fails the report offers a prompt for the visitor's agent.
 
   With `session`, the report comes from a recorded session the host read in this tab: `url` is the server's name, the
@@ -120,16 +120,26 @@ const prompt = computed(() =>
     : "",
 );
 const report = computed(() => !!r.value && !props.step);
-const samples = computed(
+const canPick = computed(
   () =>
-    !props.session && (props.canSample || props.refused || props.sampling || props.sampleFailed),
+    !props.session &&
+    props.canSample &&
+    !props.sampling &&
+    (props.samplePreview ? !!props.samplePreview.length : !props.sampleFailed),
 );
 const showCalls = computed(
   () =>
-    !!samples.value &&
-    !!(props.sampling || props.sampleFailed || props.refused?.length || r.value?.answers.length),
+    !props.session &&
+    !!(
+      props.sampling ||
+      props.sampleFailed ||
+      props.samplePreview?.length === 0 ||
+      props.refused?.length ||
+      (props.canSample && r.value?.answers.length)
+    ),
 );
 const tab = ref<"fixes" | "clients" | "cost">(showCalls.value ? "cost" : "fixes");
+const showCi = ref(false);
 const code = ref("");
 const current = computed(() => real.value.find((p) => p.code === code.value) ?? real.value[0]);
 const groups = computed(() =>
@@ -183,8 +193,9 @@ async function aim(focus = false, anchor = props.session ? "" : anchorOf(locatio
   });
 }
 watch(
-  [r, showCalls],
+  [r, showCalls, () => props.sampling],
   () => {
+    showCi.value = false;
     code.value = "";
     tab.value = showCalls.value ? "cost" : "fixes";
     if (!showCalls.value) void aim();
@@ -230,15 +241,16 @@ const ask = computed(() =>
 
 <template>
   <div class="land" :class="{ 'mc-report': report }">
-    <SiteTop />
+    <SiteTop>
+      <button v-if="url" type="button" class="nav-link mc-reset" @click="emit('restart')">
+        {{ session ? "New session" : "New check" }}
+      </button>
+    </SiteTop>
     <main>
       <div class="w mc" aria-live="polite">
         <div v-if="url && !report" class="mc-bar">
           <McpServerMark :host="host" />
           <h1 class="mc-host mono">{{ shortUrl(url) }}</h1>
-          <button type="button" data-slot="button" data-variant="ghost" @click="emit('restart')">
-            <span aria-hidden="true">←</span><span class="mc-again">Check another server</span>
-          </button>
         </div>
         <div v-else-if="pending" class="mc-bar" aria-hidden="true" />
         <template v-else-if="home">
@@ -324,32 +336,52 @@ const ask = computed(() =>
           />
 
           <div v-else-if="r && verdict" class="mc-res">
-            <button v-if="url" type="button" class="mc-reset" @click="emit('restart')">
-              <span aria-hidden="true">←</span
-              >{{ session ? "Open another session" : "Check another server" }}
-            </button>
             <div class="mc-verdict">
               <div class="mc-id">
                 <h1>
                   {{ r.server?.name || (session ? url : host) }}
                   <span v-if="r.server?.version" class="mono">{{ r.server.version }}</span>
                 </h1>
-                <p class="mc-meta">
-                  {{ plural(r.toolCount, "tool") }} · {{ plural(r.answers.length, "call") }} ·
-                  {{ plural(r.clients.length, "client") }}
-                </p>
+                <p class="mc-meta">{{ plural(r.toolCount, "tool") }}</p>
                 <p v-if="url && !session" class="mc-endpoint mono">{{ shortUrl(url) }}</p>
               </div>
-              <button
-                v-if="real.length && prompt"
-                type="button"
-                data-slot="button"
-                class="mc-copy"
-                :data-done="copied.key === prompt || undefined"
-                @click="copy(prompt, 'Prompt copied, paste it into your agent')"
-              >
-                <CopyIcon :done="copied.key === prompt" />Copy fix prompt
-              </button>
+              <div v-if="r.ci || (real.length && prompt)" class="mc-actions">
+                <button
+                  v-if="r.ci"
+                  type="button"
+                  data-slot="button"
+                  data-variant="ghost"
+                  aria-controls="mc-ci"
+                  :aria-expanded="showCi"
+                  @click="showCi = !showCi"
+                >
+                  Run in CI
+                </button>
+                <button
+                  v-if="real.length && prompt"
+                  type="button"
+                  data-slot="button"
+                  class="mc-copy"
+                  :data-done="copied.key === prompt || undefined"
+                  @click="copy(prompt, 'Prompt copied, paste it into your agent')"
+                >
+                  <CopyIcon :done="copied.key === prompt" />Copy fix prompt
+                </button>
+              </div>
+              <div v-if="r.ci" v-show="showCi" id="mc-ci" class="mc-wide mc-ci">
+                <p v-if="r.copilotStudioStandardBreaks">Default check</p>
+                <Cmd :fix="{ type: 'cmd', text: r.ci }" />
+                <p v-if="r.copilotStudioStandardBreaks">
+                  To fail CI on breaks in Copilot Studio’s standard harness, add
+                  <code>--copilot-studio-standard</code> when using an is-mcp-ok version that
+                  supports it. Check with <code>npx is-mcp-ok@latest --help</code>.
+                </p>
+                <p>
+                  Run it as a step in your own workflow.
+                  <!-- doctor-disable-next-line nuxt/routing/prefer-nuxtlink -- Mcp.vue renders without Nuxt in test/ui, so it has no NuxtLink -->
+                  <a href="/docs/guide/ci">How to set it up</a>
+                </p>
+              </div>
               <p v-if="r.copilotStudioStandardBreaks" class="mc-small mc-wide">
                 Copilot Studio’s standard harness can break.
               </p>
@@ -370,12 +402,32 @@ const ask = computed(() =>
                   Clients
                 </button>
                 <button
-                  v-if="r.advice.length || r.budget.tools.length || r.answers.length || samples"
+                  v-if="r.advice.length || r.budget.tools.length || r.answers.length || showCalls"
                   type="button"
                   :aria-pressed="tab === 'cost'"
                   @click="tab = 'cost'"
                 >
                   Token cost
+                </button>
+                <button
+                  v-if="canPick"
+                  type="button"
+                  class="mc-try-tools"
+                  @click="emit('reopenStep')"
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 12 12"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-linejoin="round"
+                    stroke-width="1.25"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 1.5 10 6 3 10.5Z" />
+                  </svg>
+                  Try tools
                 </button>
               </nav>
               <section v-show="tab === 'fixes'" aria-label="Fixes">
@@ -429,10 +481,11 @@ const ask = computed(() =>
                 </h2>
               </section>
               <section v-show="tab === 'clients'" class="mc-checks" aria-label="Client checks">
-                <h2 class="mc-summary">
-                  <b v-if="verdict.title">{{ verdict.title }}</b>{{ verdict.detail }}
-                </h2>
-                <McpClients :report="r" @go="go" />
+                <McpClients :report="r" @go="go">
+                  <h2 class="mc-summary">
+                    <b v-if="verdict.title">{{ verdict.title }}</b>{{ verdict.detail }}
+                  </h2>
+                </McpClients>
                 <template v-if="notes.length">
                   <h3 class="mc-notes">Notes on client behavior</h3>
                   <ol class="mc-probs">
@@ -458,10 +511,9 @@ const ask = computed(() =>
                 />
                 <details
                   v-if="r.advice.length || r.budget.tools.length"
-                  class="mc-disclosure"
                   :open="!r.answers.length && !showCalls"
                 >
-                  <summary>Tools list <span>~{{ fmt(r.budget.total) }} tokens</span></summary>
+                  <summary class="mc-sh">Tools list · ~{{ fmt(r.budget.total) }} tokens</summary>
                   <McpBudget v-if="r.budget.tools.length" :budget="r.budget" />
                   <details v-if="r.advice.length" class="mc-advice">
                     <summary>Advice on the tools list</summary>
@@ -469,18 +521,14 @@ const ask = computed(() =>
                   </details>
                 </details>
                 <McpSamples
-                  v-if="samples"
+                  v-if="showCalls"
                   :class="{ 'mc-pending': sampling || sampleFailed || !r.budget.tools.length }"
                   :url="url ?? ''"
                   :sampled="sampled"
                   :refused="refused"
-                  :can-reopen="
-                    canSample && (samplePreview ? !!samplePreview.length : !sampleFailed)
-                  "
                   :sampling="sampling"
                   :failed="sampleFailed"
-                  :no-read-only="!!samplePreview && !samplePreview.length"
-                  @reopen="emit('reopenStep')"
+                  :no-read-only="samplePreview?.length === 0"
                 />
               </section>
             </div>
@@ -492,23 +540,6 @@ const ask = computed(() =>
                   : "The file stays on this device."
               }}
             </p>
-            <footer v-if="r.ci" class="mc-footer">
-              <details>
-                <summary>Run in CI</summary>
-                <p v-if="r.copilotStudioStandardBreaks">Default check</p>
-                <Cmd :fix="{ type: 'cmd', text: r.ci }" />
-                <p v-if="r.copilotStudioStandardBreaks">
-                  To fail CI on breaks in Copilot Studio’s standard harness, add
-                  <code>--copilot-studio-standard</code> when using an is-mcp-ok version that
-                  supports it. Check with <code>npx is-mcp-ok@latest --help</code>.
-                </p>
-                <p>
-                  Run it as a step in your own workflow.
-                  <!-- doctor-disable-next-line nuxt/routing/prefer-nuxtlink -- Mcp.vue renders without Nuxt in test/ui, so it has no NuxtLink -->
-                  <a href="/docs/guide/ci">How to set it up</a>
-                </p>
-              </details>
-            </footer>
           </div>
 
           <div

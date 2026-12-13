@@ -316,7 +316,7 @@ describe("the MCP check page on a server", () => {
     const html = await render({ url: URL, pending: true });
     expect(html).not.toContain('id="mcp-url"');
     expect(html).toMatch(/<h1 class="mc-host mono">mcp.example.com\/mcp<\/h1>/);
-    expect(html).toContain("Check another server");
+    expect(html).toContain("New check");
   });
 
   it("keeps the same server heading through loading, sign-in and the sample step", async () => {
@@ -410,9 +410,11 @@ describe("the MCP check page on a server", () => {
     expect(html).toContain('href="https://ismcpok.dev/docs/reference/mcp#mcp0005"');
     expect(html).toContain("Notes on client behavior");
     const clients = html.slice(html.indexOf('aria-label="Client checks"'));
-    expect(clients).not.toContain("<table");
+    expect(clients).toContain('aria-label="Client comparison"');
+    expect(clients).toContain("<table");
     expect(clients.indexOf("Cursor")).toBeLessThan(clients.indexOf("Anthropic"));
-    expect(clients).toContain('href="#MCP0007-search"');
+    expect(clients).toContain('aria-label="Note: search in Codex"');
+    expect(html).toContain('<p class="mc-meta">2 tools</p>');
     expect(html).toContain('<details class="mc-pd"><summary class="mc-pt">');
     expect(html).toContain("1 tool · Cursor");
     expect(html).not.toContain('<details class="mc-pd" open>');

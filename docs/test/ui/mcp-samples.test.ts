@@ -47,6 +47,25 @@ describe("the optional sample picker", () => {
     ]);
   });
 
+  it("clears every selection without discarding edited arguments", async () => {
+    const call = vi.fn();
+    const root = mount(McpStep, { url: "https://mcp.example.com/mcp", preview, onCall: call });
+    const area = root.querySelector("textarea")!;
+    area.value = '{"query":"edited"}';
+    area.dispatchEvent(new Event("input"));
+    root.querySelector<HTMLButtonElement>('.mc-step-go [type="button"]')!.click();
+    await nextTick();
+    expect(root.querySelector("input:checked")).toBeNull();
+    expect(root.querySelector<HTMLButtonElement>("[type=submit]")!.disabled).toBe(true);
+    submit(root);
+    expect(call).not.toHaveBeenCalled();
+    root.querySelector("input")!.click();
+    submit(root);
+    expect(call).toHaveBeenCalledExactlyOnceWith([
+      { name: "search", arguments: { query: "edited" } },
+    ]);
+  });
+
   it("leaves schema annotation suggestions unchecked", () => {
     const root = mount(McpStep, {
       url: "https://mcp.example.com/mcp",
@@ -119,22 +138,15 @@ describe("the optional sample picker", () => {
 });
 
 describe("the MCP check's sample calls and budget in the browser", () => {
-  it("lists what was called and what wasn't, and offers the step again", () => {
-    const reopen = vi.fn();
+  it("lists what was called and what wasn't", () => {
     const root = mount(McpSamples, {
       url: "https://mcp.example.com/mcp",
       sampled: ["search", "search"],
       refused: [{ name: "write", reason: "not-read-only" }],
-      canReopen: true,
-      onReopen: reopen,
     });
     expect(root.querySelector(".mc-called")!.textContent!.trim()).toBe("search");
     expect(root.querySelector(".mc-per")!.textContent).toContain("Not marked read-only");
     expect(root.textContent).not.toContain("Copy prompt");
-    const button = root.querySelector<HTMLButtonElement>("button")!;
-    expect(button.textContent!.trim()).toBe("Change the calls");
-    button.click();
-    expect(reopen).toHaveBeenCalledOnce();
   });
 
   it("says why when the host couldn't call at all, and hands over to the agent", () => {
@@ -145,10 +157,9 @@ describe("the MCP check's sample calls and budget in the browser", () => {
     });
     expect(root.textContent).toContain("This tab couldn't reach the server");
     expect(root.textContent).toContain("Copy prompt for your agent");
-    expect(root.textContent).not.toContain("Pick tools to call");
   });
 
-  it("keeps separate breakdowns for repeated calls to the same tool", () => {
+  it("keeps separate breakdowns for repeated calls to the same tool", async () => {
     const answer = {
       tool: "search",
       isError: false,
@@ -164,18 +175,20 @@ describe("the MCP check's sample calls and budget in the browser", () => {
       ],
       labels: {},
     });
-    const rows = root.querySelectorAll("details");
+    const rows = root.querySelectorAll("tbody");
     expect(rows).toHaveLength(2);
-    expect(rows[0]!.querySelector("summary .s-error")?.textContent).toBe("error");
+    expect(rows[0]!.querySelector("button .s-error")?.textContent).toBe("error");
     expect(rows[1]!.querySelector(".s-error")).toBeNull();
-    expect(rows[0]!.open).toBe(false);
     expect(rows[0]!.textContent).toContain("Call 1");
-    expect(rows[0]!.textContent).toContain("of 100");
     expect(rows[1]!.textContent).toContain("Call 2");
-    expect(rows[1]!.textContent).toContain("of 200");
-    rows[1]!.querySelector("summary")!.click();
-    expect(rows[1]!.open).toBe(true);
-    expect(rows[0]!.open).toBe(false);
+    const buttons = root.querySelectorAll("th button");
+    for (const [index, row] of rows.entries()) {
+      expect(row.querySelector("td:nth-child(3)")?.textContent).toBe(String((index + 1) * 100));
+      row.querySelector("button")!.click();
+      await nextTick();
+      expect(buttons[index]!.getAttribute("aria-expanded")).toBe("true");
+      expect(buttons[1 - index]!.getAttribute("aria-expanded")).toBe("false");
+    }
   });
 
   it("opens the rest of the budget and keeps the button below it as Show less", async () => {
@@ -193,16 +206,14 @@ describe("the MCP check's sample calls and budget in the browser", () => {
       outputSchemas: 0,
     };
     const root = mount(McpBudget, { budget });
-    const names = () => [...root.querySelectorAll("summary .mc-tn")].map((n) => n.textContent);
+    const names = () => [...root.querySelectorAll("tbody th")].map((n) => n.textContent);
     expect(names()).toEqual(["tool_6", "tool_5", "tool_4", "tool_3", "tool_2"]);
     root.querySelector<HTMLButtonElement>(".mc-more")!.click();
     await nextTick();
     expect(names()).toHaveLength(7);
     expect(root.querySelector(".mc-more")!.textContent).toContain("Show less");
-    const first = root.querySelector("details")!;
-    first.querySelector("summary")!.click();
-    expect(first.open).toBe(true);
-    expect(first.textContent).toContain("Description 1 · Input schema 1");
+    expect(root.querySelectorAll("thead th")).toHaveLength(4);
+    expect(root.querySelector("tbody td")?.textContent).toBe("16");
     root.querySelector<HTMLButtonElement>(".mc-more")!.click();
     await nextTick();
     expect(names()).toHaveLength(5);

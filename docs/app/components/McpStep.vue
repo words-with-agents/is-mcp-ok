@@ -67,6 +67,10 @@ const picked = computed(() => drafts.value.filter((draft) => draft.on));
 const ready = computed(() => picked.value.length > 0 && picked.value.every((d) => !problem(d)));
 const rows = (text: string) => Math.min(8, text.split("\n").length);
 
+function clearSelection() {
+  for (const draft of picked.value) draft.on = false;
+}
+
 function call() {
   const calls: McpSampleCall[] = [];
   for (const draft of picked.value) {
@@ -145,7 +149,16 @@ const notReadOnly = computed(() => (props.refused ?? []).map((r) => r.name));
           :disabled="!ready"
           :data-disabled="!ready || undefined"
         >
-          Call {{ plural(picked.length, "tool") }} and show the report
+          Call {{ plural(picked.length, "tool") }}
+        </button>
+        <button
+          v-if="picked.length"
+          type="button"
+          data-slot="button"
+          data-variant="ghost"
+          @click="clearSelection"
+        >
+          Clear selection
         </button>
       </div>
     </form>

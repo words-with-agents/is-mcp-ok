@@ -234,35 +234,54 @@ export function mcpUrl(input: string): string {
 }
 
 /** Each client's worst status, over the server as a whole and every tool. */
-function clientStatus(r: McpCheck): Record<string, McpStatus> {
-  const out: Record<string, McpStatus> = Object.fromEntries(r.clients.map((c) => [c.id, "ok"]));
+function clientStatus(r: McpCheck) {
+  const out = new Map<string, McpStatus>(r.clients.map((c) => [c.id, "ok"]));
   for (const row of [r.matrix.server, ...r.matrix.tools.map((t) => t.clients)])
     for (const [id, cell] of Object.entries(row))
-      if (RANK[cell.status] > RANK[out[id] ?? "ok"]) out[id] = cell.status;
+      if (RANK[cell.status] > RANK[out.get(id) ?? "ok"]) out.set(id, cell.status);
   return out;
 }
 
-/** Keep a client's findings together even if the whole list fails to load. */
+type Finding = McpCheckFinding & { code: string; anchor: string };
+
+export interface McpClientCell {
+  client: McpCheck["clients"][number];
+  findings: Finding[];
+  first: Finding | undefined;
+}
+
 export function mcpClients(r: McpCheck) {
-  const findings = r.diagnostics
-    .flatMap((d) =>
-      d.findings.map((f) => ({ ...f, tool: d.tool, code: d.code, anchor: mcpAnchor(d) })),
-    )
-    .sort((a, b) => RANK[b.severity] - RANK[a.severity]);
-  const clients = r.clients.map((c) => {
-    const matches = findings.filter((f) => f.client === c.id);
-    const tools = new Set(matches.map((f) => f.tool));
-    const server = tools.delete(undefined);
-    const scope = [server && "Server", tools.size && plural(tools.size, "tool")]
-      .filter(Boolean)
-      .join(" + ");
-    const status: McpStatus = matches[0]?.severity ?? "ok";
-    return { ...c, findings: matches, scope, status };
-  });
-  const affected = clients
-    .filter((c) => c.findings.length)
-    .sort((a, b) => RANK[b.status] - RANK[a.status]);
-  return { affected, clear: clients.filter((c) => !c.findings.length) };
+  const rows = new Map<string | undefined, Map<string, Finding[]>>();
+  for (const d of r.diagnostics) {
+    for (const f of d.findings) {
+      const row = rows.get(d.tool) ?? new Map<string, Finding[]>();
+      rows.set(d.tool, row);
+      const cell = row.get(f.client) ?? [];
+      cell.push({ ...f, code: d.code, anchor: mcpAnchor(d) });
+      row.set(f.client, cell);
+    }
+  }
+  const status = clientStatus(r);
+  const clients = [...r.clients].sort((a, b) => RANK[status.get(b.id)!] - RANK[status.get(a.id)!]);
+  const severities = new Set<McpStatus>();
+  const tools = [...rows]
+    .map(([tool, row]) => {
+      const cells = clients.map((c) => {
+        const findings = (row.get(c.id) ?? []).sort((a, b) => RANK[b.severity] - RANK[a.severity]);
+        const first = findings.at(0);
+        if (first) severities.add(first.severity);
+        return { client: c, findings, first };
+      });
+      const rank = Math.max(...cells.map((c) => RANK[c.first?.severity ?? "ok"]));
+      return { tool, cells, rank };
+    })
+    .sort((a, b) => Number(a.tool !== undefined) - Number(b.tool !== undefined) || b.rank - a.rank);
+  return {
+    clients,
+    tools,
+    severities,
+    clear: r.toolCount - rows.size + Number(rows.has(undefined)),
+  };
 }
 
 export interface McpProblem {
@@ -374,7 +393,7 @@ export function mcpTarget(
 export function mcpVerdict(r: McpCheck, problems = mcpProblems(r)) {
   const errors = problems.filter((p) => p.severity === "error").length;
   const warnings = problems.filter((p) => p.severity === "warn").length;
-  const broken = Object.values(clientStatus(r)).filter((status) => status === "error").length;
+  const broken = [...clientStatus(r).values()].filter((status) => status === "error").length;
   const total = plural(r.clients.length, "client");
   const status = errors ? "error" : warnings || r.copilotStudioStandardBreaks ? "warn" : "ok";
   const title = [errors && plural(errors, "error"), warnings && plural(warnings, "warning")]
