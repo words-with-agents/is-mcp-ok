@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, useId, watch } from "vue";
+import McpImpact from "./McpImpact.vue";
 import McpStatusIcon from "./McpStatusIcon.vue";
 import CopyIcon from "./CopyIcon.vue";
 import { nth } from "~/lib/nth";
@@ -31,9 +32,9 @@ import {
 const props = defineProps<{
   problem: McpProblem;
   labels: Record<string, string>;
-  tools?: number;
+  tools: number;
   target?: { anchor: string };
-  grouped?: boolean;
+  server?: string;
   noCopy?: boolean;
 }>();
 const emit = defineEmits<{ link: [anchor: string] }>();
@@ -53,30 +54,9 @@ watch(
 const reach = computed(() => {
   const count = problemTools(props.problem);
   if (!count) return "server";
-  return props.tools && props.tools > 1
-    ? `${count} of ${props.tools} tools`
-    : plural(count, "tool");
+  return props.tools > 1 ? `${count} of ${props.tools} tools` : plural(count, "tool");
 });
 const clients = computed(() => andList(problemClients(props.problem).map(label)) || "The MCP spec");
-const summary = computed(() => {
-  const { code, severity, items } = props.problem;
-  const title = problemTitle(code);
-  if (severity === "info") return { title: code === "MCP0002" ? "Read-only permissions" : title };
-  if (code === "MCP0001") return { title, hint: "Give each tool a readable `annotations.title`." };
-  if (code === "MCP0002") {
-    // ChatGPT only flags an absent readOnlyHint. Explicit false needs the tool's own advice.
-    if (items.every((d) => d.findings.some((f) => f.client === "chatgpt")))
-      return {
-        title: "Mark read-only tools",
-        hint: "Set `annotations.readOnlyHint` to `true` only for tools that never change data.",
-      };
-    return { title, hint: "Match the hints to what each tool can read, change or delete." };
-  }
-  if (code === "MCP0003")
-    return { title, hint: "Use up to 64 letters, digits, underscores, hyphens or dots." };
-  return { title };
-});
-
 type Section = { fix?: string; rows: McpCheckDiagnostic[]; tip?: boolean };
 const items = computed(() => props.problem.items);
 const rowIndexes = computed(() => new Map(items.value.map((row, index) => [row, index])));
@@ -120,7 +100,7 @@ const own = computed(() =>
 const everyTool = (sec: Section) =>
   !!sec.fix &&
   !sec.tip &&
-  (props.tools ?? 0) > 1 &&
+  props.tools > 1 &&
   sec.rows.every((row) => row.tool !== undefined) &&
   new Set(sec.rows.map((row) => row.tool)).size === props.tools;
 const selected = (row: McpCheckDiagnostic) => props.target?.anchor === mcpAnchor(row);
@@ -172,20 +152,21 @@ async function showAll(index: number, event: MouseEvent) {
     :data-on="target ? '' : undefined"
     :tabindex="target ? -1 : undefined"
   >
+    <McpImpact v-if="problem.severity !== 'info'" :problem :tools :labels :server :target />
     <details class="mc-pd" :open="open" @toggle="open = ($event.target as HTMLDetailsElement).open">
       <summary class="mc-pt">
-        <span class="mc-action">
-          <b>
-            <McpStatusIcon v-if="!grouped" :status="problem.severity" />
-            <span class="sr"
-              >{{ problem.severity === "warn" ? "Warning" : problem.severity }} ·
-            </span>
-            {{ summary.title }}
-          </b>
-          <span v-if="summary.hint" class="mc-hint" v-html="md(summary.hint)" />
-          <span v-if="!grouped" class="mc-reach">{{ clients }} · {{ reach }}</span>
-        </span>
-        <span class="mc-rule mono">{{ problem.code }}</span>
+        <template v-if="problem.severity === 'info'">
+          <span class="mc-action">
+            <b
+              ><McpStatusIcon status="info" />{{
+                problem.code === "MCP0002" ? "Read-only permissions" : problemTitle(problem.code)
+              }}</b
+            >
+            <span class="mc-reach">{{ clients }} · {{ reach }}</span>
+          </span>
+          <span class="mc-rule mono">{{ problem.code }}</span>
+        </template>
+        <span v-else>Technical details</span>
       </summary>
       <div class="mc-pl">
         <a class="mc-code" :href="mcpDocs(problem.code)" target="_blank" rel="noopener">{{
@@ -206,7 +187,8 @@ async function showAll(index: number, event: MouseEvent) {
       </div>
       <ul v-if="hits.length" class="mc-why">
         <li v-for="[id, f] in hits" :key="id">
-          <b>{{ label(id) }}</b>{{ f.severity === "info" ? " (note)" : "" }} ·
+          <b>{{ label(id) }}</b
+          >{{ f.severity === "info" ? " (note)" : "" }} ·
           <span v-html="md(f.message)" />
           <template v-if="f.source?.url">
             <a :href="f.source.url" target="_blank" rel="noopener">Source</a>

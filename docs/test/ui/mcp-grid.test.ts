@@ -194,6 +194,88 @@ describe("the MCP check's grid", () => {
     );
   });
 
+  it("previews only the affected inputs and keeps the session fragment through navigation", async () => {
+    const result = mcpReport({
+      tools: ["team id", "project key", "valid"].map((key, i) => ({
+        name: `lookup_${i}`,
+        inputSchema: { type: "object", properties: { [key]: { type: "string" } } },
+      })),
+    });
+    history.replaceState(null, "", "/session#s=example");
+    const root = mountReport(() => h(Mcp, { result, session: true, url: "Example" }));
+    const click = async (selector: string) => {
+      root.querySelector<HTMLButtonElement>(selector)!.click();
+      await nextTick();
+    };
+    expect(root.querySelector(".mc-impact h2")?.textContent).toBe("Claude Code skips 2 tools");
+    expect(root.querySelector(".mc-patch")?.textContent).toContain("team_id");
+    await click('[aria-label="Next tool"]');
+    expect(root.querySelector(".mc-patch")?.textContent).toContain("project_key");
+    await click('[role="switch"]');
+    expect(root.querySelector(".mc-range:last-child b")?.textContent).toBe("3 tools");
+    await click("aside button[aria-pressed=false]");
+    expect(root.querySelector('[role="switch"]')).toBeNull();
+    const picker = root.querySelector<HTMLSelectElement>(".mc-picker")!;
+    picker.value = "MCP0005";
+    picker.dispatchEvent(new Event("change"));
+    await nextTick();
+    expect(root.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false");
+    await click(".mc-tabs button:nth-child(2)");
+    await click('[aria-label="Error: lookup_1 in Claude Code (left out)"]');
+    await click(".mc-gd a");
+    expect(root.querySelector(".mc-patch")?.textContent).toContain("project_key");
+    expect(location.hash).toBe("#s=example");
+    expect(root.querySelector(".mc-tabs button[aria-pressed=true]")?.textContent).toContain(
+      "Fixes",
+    );
+  });
+
+  it("counts a tool only once when two inputs fail and uses a bar for large lists", () => {
+    const result = mcpReport(
+      {
+        tools: Array.from({ length: 50 }, (_, i) => ({
+          name: `lookup_${i}`,
+          inputSchema: {
+            type: "object",
+            properties:
+              i === 0 ? { "team id": { type: "string" }, "bad/key": { type: "string" } } : {},
+          },
+        })),
+      },
+      { clients: ["claude-code"] },
+    );
+    const root = mountReport(() => h(Mcp, { result }));
+    expect(root.querySelector(".mc-range:last-child b")?.textContent).toBe("49 tools");
+    expect(root.querySelector("rect.affected")?.getAttribute("width")).toBe("1");
+    expect(root.querySelector('[role="switch"]')).toBeNull();
+    expect(root.querySelector(".mc-split aside")).toBeNull();
+  });
+
+  it("does not project availability for mixed exclusions", () => {
+    const result = mcpReport({
+      tools: [
+        {
+          name: "lookup",
+          inputSchema: { type: "object", properties: { "bad id": { type: "string" } } },
+        },
+        { name: "browse", inputSchema: { anyOf: [{ type: "object" }] } },
+      ],
+    });
+    const root = mountReport(() => h(Mcp, { result }));
+    expect(root.querySelector(".mc-availability")).toBeNull();
+    expect(root.querySelector('[role="switch"]')).toBeNull();
+  });
+
+  it("shows a clean result without a picker or an empty cost tab", () => {
+    const result = { ...check, diagnostics: [], matrix: { server: {}, tools: [] } };
+    const root = mountReport(() => h(Mcp, { result }));
+    expect(root.querySelector('[aria-label="Fixes"]')?.textContent).toContain(
+      "No errors or warnings",
+    );
+    expect(root.querySelector(".mc-picker")).toBeNull();
+    expect(root.querySelector(".mc-tabs")?.textContent).not.toContain("Token cost");
+  });
+
   it("reveals a shared note once the sample step closes", async () => {
     history.replaceState(null, "", "/#MCP0007-get-page");
     const step = ref<"reading" | undefined>("reading");
@@ -204,7 +286,7 @@ describe("the MCP check's grid", () => {
     step.value = undefined;
     await nextTick();
     await nextTick();
-    expect(root.querySelector<HTMLDetailsElement>(".mc-checks")?.open).toBe(true);
+    expect(root.querySelector<HTMLElement>(".mc-checks")?.style.display).not.toBe("none");
     expect(root.querySelector<HTMLDetailsElement>(".mc-prob[data-on] details")?.open).toBe(true);
     expect(root.querySelector(".mc-prob li[data-on]")?.id).toBe("MCP0007-get-page");
   });
@@ -217,7 +299,8 @@ describe("the MCP check's grid", () => {
         diagnostics: [diag("MCP0005", tool, check.diagnostics[1]!.findings)],
       };
       const root = mountReport(() => h(Mcp, { result }));
-      root.querySelector<HTMLDetailsElement>(".mc-checks")!.open = true;
+      root.querySelector<HTMLButtonElement>(".mc-tabs button:nth-child(2)")!.click();
+      await nextTick();
       root.querySelector<HTMLButtonElement>("td.s-error button")!.click();
       await nextTick();
       const link = root.querySelector<HTMLAnchorElement>(".mc-gd a")!;

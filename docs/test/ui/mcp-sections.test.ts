@@ -132,7 +132,7 @@ describe("the MCP check page's own advice", () => {
         { name: "search_orders", reason: "failed", error: "http-error", status: 502 },
       ],
     });
-    expect(html).toContain('<details class="mc-disclosure mc-measurements" open>');
+    expect(html).toMatch(/aria-pressed="true"[^>]*>\s*Token cost/);
     expect(html).toContain("4 answers · ~352 tokens");
     const text = section(html, "Sample calls");
     expect(text).not.toContain("Copy prompt for your agent");
