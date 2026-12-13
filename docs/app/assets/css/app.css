@@ -1119,6 +1119,13 @@
 :where(.ismcpok) .mc-ans button::before {
   color: var(--muted-foreground);
 }
+:where(.ismcpok) .mc-ans button .mc-tn {
+  min-width: 0;
+}
+:where(.ismcpok) .mc-ans button .mc-err {
+  flex: none;
+  margin-left: 0;
+}
 :where(.ismcpok) .ctable tr.mc-cause td {
   padding-top: 5px;
   padding-bottom: 5px;

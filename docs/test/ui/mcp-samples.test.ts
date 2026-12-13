@@ -157,20 +157,23 @@ describe("the MCP check's sample calls and budget in the browser", () => {
     };
     const root = mount(McpAnswers, {
       answers: [
-        { ...answer, call: 0, tokens: 100 },
+        { ...answer, call: 0, tokens: 100, isError: true },
         { ...answer, call: 1, tokens: 200 },
       ],
       labels: {},
     });
     const buttons = () => [...root.querySelectorAll<HTMLButtonElement>(".mc-ans button")];
     const expanded = () => buttons().map((button) => button.getAttribute("aria-expanded"));
+    const badges = () => buttons().map((button) => button.querySelector(".mc-err")?.textContent);
     expect(expanded()).toEqual(["false", "false"]);
+    expect(badges()).toEqual(["error", undefined]);
     buttons()[0]!.click();
     await nextTick();
     expect(expanded()).toEqual(["true", "false"]);
     root.querySelector<HTMLButtonElement>("th:last-child button")!.click();
     await nextTick();
     expect(expanded()).toEqual(["false", "true"]);
+    expect(badges()).toEqual([undefined, "error"]);
     buttons()[1]!.click();
     await nextTick();
     expect(expanded()).toEqual(["false", "false"]);

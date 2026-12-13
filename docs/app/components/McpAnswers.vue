@@ -77,9 +77,12 @@ const removable = (a: McpCheckAnswer) =>
                   @click="expanded = expanded === a.call ? undefined : a.call"
                 >
                   <span class="mc-tn">{{ a.tool }}</span>
+                  <span v-if="a.isError" class="chip mc-err">error</span>
                 </button>
-                <span v-else class="mc-tn">{{ a.tool }}</span>
-                <span v-if="a.isError" class="chip mc-err">error</span>
+                <template v-else>
+                  <span class="mc-tn">{{ a.tool }}</span>
+                  <span v-if="a.isError" class="chip mc-err">error</span>
+                </template>
               </td>
               <td class="r">
                 <TableSplit
