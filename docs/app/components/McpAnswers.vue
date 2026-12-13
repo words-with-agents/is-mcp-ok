@@ -30,9 +30,9 @@ const causes = (a: McpCheckAnswer) => [...a.causes].sort((x, y) => y.tokens - x.
     </h3>
     <div class="mc-list">
       <p class="mc-caption">Removable tokens / total</p>
-      <McpList v-slot="{ shown }" :items="rows">
-        <details v-for="a in shown" :key="a.call" name="answer">
-          <summary>
+      <McpList v-slot="{ shown, extraRef }" :items="rows">
+        <details v-for="(a, index) in shown" :key="a.call" name="answer">
+          <summary :ref="extraRef(index)">
             <span class="mc-tn">{{ a.tool }}</span>
             <span v-if="a.isError" class="s-error">error</span>
             <span class="mc-amount"

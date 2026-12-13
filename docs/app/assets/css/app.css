@@ -1598,6 +1598,11 @@
     text-align: right;
   }
 }
+:where(.ismcpok) .mc-clients .mc-amount {
+  flex: 0 1 auto;
+  white-space: normal;
+  text-align: right;
+}
 :where(.ismcpok) .mc-breakdown {
   display: grid;
   gap: 8px;

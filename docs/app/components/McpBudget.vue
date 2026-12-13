@@ -17,9 +17,9 @@ const rows = computed(() => [...props.budget.tools].sort((a, b) => b.total - a.t
         Instructions add ~{{ fmt(budget.instructions) }} tokens.</template
       >
     </p>
-    <McpList v-slot="{ shown }" :items="rows">
-      <details v-for="t in shown" :key="t.tool" name="tool">
-        <summary>
+    <McpList v-slot="{ shown, extraRef }" :items="rows">
+      <details v-for="(t, index) in shown" :key="t.tool" name="tool">
+        <summary :ref="extraRef(index)">
           <span class="mc-tn">{{ t.tool }}</span>
           <span class="mc-amount">{{ fmt(t.total) }}</span>
         </summary>

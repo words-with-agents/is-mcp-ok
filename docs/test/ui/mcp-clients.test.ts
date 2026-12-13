@@ -105,6 +105,11 @@ describe("the MCP report's clients and fixes", () => {
     );
     const rows = root.querySelectorAll("details");
     expect(rows).toHaveLength(3);
+    expect(Array.from(rows, (row) => row.querySelector(".mc-amount")!.textContent)).toEqual([
+      "error · 2 tools",
+      "warning · Server + 1 tool",
+      "note · 1 tool",
+    ]);
     expect(rows[0]!.textContent).toContain("Cut at 2,048.");
     expect(rows[0]!.textContent).not.toContain("Cut at 1,024.");
     expect(rows[1]!.textContent).toContain("Server");
@@ -142,12 +147,22 @@ describe("the MCP report's clients and fixes", () => {
     };
     const root = mountReport(() => h(McpClients, { report }));
     const first = root.querySelector("details")!;
+    first.open = true;
     expect(first.querySelector("summary")!.textContent).toContain("7 tools");
     expect(first.querySelectorAll("a")).toHaveLength(5);
-    first.querySelector("button")!.click();
+    const toggle = first.querySelector("button")!;
+    toggle.focus();
+    toggle.click();
     await nextTick();
-    expect(first.querySelectorAll("a")).toHaveLength(8);
+    const links = first.querySelectorAll("a");
+    expect(links).toHaveLength(8);
+    expect(document.activeElement).toBe(links[5]);
     expect(first.querySelector('a[href="#MCP0005-tool_6"]')).not.toBeNull();
+    toggle.focus();
+    toggle.click();
+    await nextTick();
+    expect(first.querySelectorAll("a")).toHaveLength(5);
+    expect(document.activeElement).toBe(toggle);
   });
 
   it("shows all client names immediately on a clean report", () => {
