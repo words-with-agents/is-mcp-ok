@@ -45,17 +45,26 @@ const renames = computed(() => {
   const rows = [];
   for (const diagnostic of props.problem.items) {
     const changes = [];
+    const destinations = new Set<string>();
     for (const { pointer } of diagnostic.findings) {
       const key = pointer?.slice("/inputSchema/properties/".length);
       // A replacement is only useful if it resolves every invalid name in the group.
       if (!key?.includes(" ") || !/^[a-zA-Z0-9_. -]{1,64}$/.test(key)) return;
-      changes.push({ key, replacement: key.replaceAll(" ", "_") });
+      const replacement = key.replaceAll(" ", "_");
+      if (destinations.has(replacement)) return;
+      destinations.add(replacement);
+      changes.push({ key, replacement });
     }
     rows.push(changes);
   }
   return rows;
 });
-const message = computed(() => item.value.findings[0]?.message ?? item.value.message);
+const message = computed(
+  () =>
+    item.value.findings.find((finding) => finding.severity === item.value.severity)?.message ??
+    item.value.message ??
+    item.value.findings[0]?.message,
+);
 const heading = computed(() => {
   if (invalidNames.value)
     return preview.value

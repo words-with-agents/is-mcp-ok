@@ -230,6 +230,43 @@ describe("the MCP check's grid", () => {
     );
   });
 
+  it("explains the warning when an informational rewrite is listed first", () => {
+    const result = mcpReport({
+      tools: [
+        {
+          name: "get-page",
+          annotations: { title: "Get page", readOnlyHint: true, openWorldHint: false },
+          inputSchema: { type: "object" },
+        },
+      ],
+    });
+    const root = mountReport(() => h(Mcp, { result }));
+    expect(root.querySelector(".mc-signal")?.textContent).toContain("MCP0007");
+    expect(root.querySelector(".mc-impact > p")?.textContent).toContain(
+      "VS Code gives get-page the description <empty>",
+    );
+  });
+
+  it("does not preview renames that would merge inputs on the same tool", () => {
+    const result = mcpReport(
+      {
+        tools: [
+          {
+            name: "lookup",
+            inputSchema: {
+              type: "object",
+              properties: { "a _b": { type: "string" }, "a_ b": { type: "number" } },
+            },
+          },
+        ],
+      },
+      { clients: ["claude-code"] },
+    );
+    const root = mountReport(() => h(Mcp, { result }));
+    expect(root.querySelector('[role="switch"]')).toBeNull();
+    expect(root.querySelector(".mc-range:last-child b")?.textContent).toBe("0 tools");
+  });
+
   it("counts a tool only once when two inputs fail and uses a bar for large lists", () => {
     const result = mcpReport(
       {
