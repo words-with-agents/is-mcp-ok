@@ -638,8 +638,8 @@ export function refusalText(r: McpRefusedCall): string {
 */
 export function sampleFailureText(f: { reason: string; status?: number }): string {
   if (f.reason === "network")
-    return "This tab couldn't reach the server; it may not let web pages call it.";
-  if (f.reason === "no-calls") return "Every call's arguments were over 16 KB, so none was made.";
+    return "This tab couldn't reach the server. It may block requests from web pages.";
+  if (f.reason === "no-calls") return "Every call exceeded the 16 KB argument limit.";
   if (f.status !== undefined) return `The server answered HTTP ${f.status}.`;
   return `The calls couldn't be made (${f.reason}).`;
 }

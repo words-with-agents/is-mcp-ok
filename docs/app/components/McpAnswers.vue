@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import SortHeader from "./SortHeader.vue";
-import TableBar from "./TableBar.vue";
 import TableSplit from "./TableSplit.vue";
 import { fmt } from "../lib/format";
 import {
@@ -12,6 +11,7 @@ import {
   mcpMd,
   percent,
   placesOf,
+  plural,
 } from "../lib/mcp";
 import { compareBy, useSort } from "../lib/table";
 
@@ -23,6 +23,7 @@ import { compareBy, useSort } from "../lib/table";
 */
 const props = defineProps<{ answers: McpCheckAnswer[]; labels: Record<string, string> }>();
 
+const total = computed(() => props.answers.reduce((n, a) => n + a.tokens, 0));
 const TOP = 5;
 type Col = "removable" | "tokens";
 const { sort, by } = useSort<Col>("removable");
@@ -34,7 +35,9 @@ const rows = computed(() =>
 const open = ref(false);
 const shown = computed(() => (open.value ? rows.value : rows.value.slice(0, TOP)));
 const rest = computed(() => rows.value.slice(TOP));
-const max = computed(() => Math.max(0, ...props.answers.map((a) => a.tokens)));
+const expanded = ref<number>();
+const hasDetails = (a: McpCheckAnswer) =>
+  a.causes.length || a.advice.length || a.clientFindings.length;
 const causes = (a: McpCheckAnswer) => [...a.causes].sort((x, y) => y.tokens - x.tokens);
 const removable = (a: McpCheckAnswer) =>
   a.removable.tokens ? `${percent(a.removable.share)} · ${fmt(a.removable.tokens)}` : "0%";
@@ -42,10 +45,15 @@ const removable = (a: McpCheckAnswer) =>
 
 <template>
   <section class="mc-sec" aria-labelledby="mc-answers">
-    <h3 id="mc-answers" class="mc-sh">What the answers cost</h3>
+    <div class="mc-answer-heading">
+      <h3 id="mc-answers" class="mc-sh">What the answers cost</h3>
+      <span class="mc-small"
+        >{{ plural(answers.length, "answer") }} · ~{{ fmt(total) }} tokens</span
+      >
+    </div>
     <p class="mc-small">
-      Claude tokens per answer. Removable is what dropping every cause under it saves together; the
-      causes overlap, so each shows its own share.
+      Removable estimates how many Claude tokens you could save. Expand a call to see why. Causes
+      can overlap.
     </p>
     <div class="ccard">
       <table class="ctable mc-at">
@@ -62,8 +70,16 @@ const removable = (a: McpCheckAnswer) =>
           <template v-for="a in shown" :key="a.call">
             <tr class="mc-ans">
               <td>
-                <span class="mc-tn">{{ a.tool }}</span
-                ><span v-if="a.isError" class="chip mc-err">error</span>
+                <button
+                  v-if="hasDetails(a)"
+                  type="button"
+                  :aria-expanded="expanded === a.call"
+                  @click="expanded = expanded === a.call ? undefined : a.call"
+                >
+                  <span class="mc-tn">{{ a.tool }}</span>
+                </button>
+                <span v-else class="mc-tn">{{ a.tool }}</span>
+                <span v-if="a.isError" class="chip mc-err">error</span>
               </td>
               <td class="r">
                 <TableSplit
@@ -71,27 +87,29 @@ const removable = (a: McpCheckAnswer) =>
                   :label="removable(a)"
                 />
               </td>
-              <td class="r">
-                <TableBar :value="a.tokens" :max="max" :label="fmt(a.tokens)" />
-              </td>
+              <td class="r num">{{ fmt(a.tokens) }}</td>
             </tr>
-            <tr v-for="c in causes(a)" :key="`${a.call}:${c.cause}`" class="mc-cause">
+            <tr
+              v-for="c in causes(a)"
+              v-show="expanded === a.call"
+              :key="`${a.call}:${c.cause}`"
+              class="mc-cause"
+            >
               <td>
-                <span class="nm">{{ causeTitle(c.cause) }}</span>
+                {{ causeTitle(c.cause) }}
                 <template v-if="c.keys?.length">
                   <code v-for="k in c.keys" :key="k" class="mc-key">{{ k }}</code>
                 </template>
                 <span v-else class="mc-where">{{ placesOf(c.count) }}</span>
               </td>
-              <td class="r">
-                <TableSplit
-                  :parts="[c.tokens, Math.max(0, a.tokens - c.tokens)]"
-                  :label="percent(c.share)"
-                />
-              </td>
+              <td class="r num mc-out">{{ percent(c.share) }}</td>
               <td class="r num mc-out">{{ fmt(c.tokens) }}</td>
             </tr>
-            <tr v-if="a.advice.length || a.clientFindings.length" class="mc-anote">
+            <tr
+              v-if="a.advice.length || a.clientFindings.length"
+              v-show="expanded === a.call"
+              class="mc-anote"
+            >
               <td colspan="3">
                 <ul>
                   <li v-for="(x, i) in a.advice" :key="`a${i}`">

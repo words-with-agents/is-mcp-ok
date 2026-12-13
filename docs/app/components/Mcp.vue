@@ -131,7 +131,12 @@ const samples = computed(
 const showCalls = computed(
   () =>
     !!samples.value &&
-    !!(props.sampling || props.sampleFailed || props.refused?.length || r.value?.answers.length),
+    !!(
+      props.sampling ||
+      (props.sampleFailed && props.samplePreview?.length) ||
+      props.refused?.length ||
+      r.value?.answers.length
+    ),
 );
 const tab = ref<"fixes" | "clients" | "cost">(showCalls.value ? "cost" : "fixes");
 const code = ref("");
@@ -158,18 +163,6 @@ function scope(p: McpProblemGroup) {
     .filter(Boolean)
     .join(" · ");
 }
-
-const measurement = computed(() => {
-  const result = r.value;
-  if (!result) return;
-  if (props.sampling) return "Calling tools…";
-  if (props.sampleFailed) return "Sample calls failed";
-  if (result.answers.length) {
-    const tokens = result.answers.reduce((n, a) => n + a.tokens, 0);
-    return `${plural(result.answers.length, "answer")} · ~${fmt(tokens)} tokens`;
-  }
-  if (props.refused?.length) return `${props.refused.length} not called`;
-});
 
 // The problem the URL fragment points at: marked, unfolded and scrolled to whenever a result lands or the fragment changes.
 // Shallow, so `target.problem` stays the very object `problems` holds and the cards can compare against it.
@@ -340,6 +333,10 @@ const ask = computed(() =>
           />
 
           <div v-else-if="r && verdict" class="mc-res">
+            <button v-if="url" type="button" class="mc-reset" @click="emit('restart')">
+              <span aria-hidden="true">←</span
+              >{{ session ? "Open another session" : "Check another server" }}
+            </button>
             <div class="mc-verdict">
               <div class="mc-id">
                 <h1>
@@ -356,7 +353,7 @@ const ask = computed(() =>
                 v-if="real.length && prompt"
                 type="button"
                 data-slot="button"
-                data-variant="solid"
+                class="mc-copy"
                 :data-done="copied.key === prompt || undefined"
                 @click="copy(prompt, 'Prompt copied, paste it into your agent')"
               >
@@ -467,22 +464,26 @@ const ask = computed(() =>
                 </template>
               </section>
               <section v-show="tab === 'cost'" class="mc-measurements" aria-label="Token cost">
-                <p v-if="measurement" class="mc-small">{{ measurement }}</p>
                 <details
                   v-if="r.advice.length || r.budget.tools.length"
                   class="mc-disclosure"
-                  :open="!r.answers.length && !showCalls"
+                  :open="!r.answers.length && !showCalls && !sampleFailed"
                 >
                   <summary>Tools list <span>~{{ fmt(r.budget.total) }} tokens</span></summary>
-                  <section v-if="r.advice.length" class="mc-sec" aria-labelledby="mc-advice">
-                    <h3 id="mc-advice" class="mc-sh">Advice on the tools list</h3>
-                    <McpAdvice :advice="r.advice" />
-                  </section>
                   <McpBudget v-if="r.budget.tools.length" :budget="r.budget" />
+                  <details v-if="r.advice.length" class="mc-advice">
+                    <summary>Advice on the tools list</summary>
+                    <McpAdvice :advice="r.advice" />
+                  </details>
                 </details>
-                <McpAnswers v-if="r.answers.length" :answers="r.answers" :labels="labels" />
+                <McpAnswers
+                  v-if="r.answers.length && !sampling"
+                  :answers="r.answers"
+                  :labels="labels"
+                />
                 <McpSamples
                   v-if="samples"
+                  :class="{ 'mc-pending': sampling || (sampleFailed && showCalls) }"
                   :url="url ?? ''"
                   :sampled="sampled"
                   :refused="refused"
@@ -495,15 +496,17 @@ const ask = computed(() =>
                   @reopen="emit('reopenStep')"
                 />
               </section>
-              <p v-if="session" class="mc-privacy mc-small">
-                Checked in this tab.
-                {{
-                  sessionLink
-                    ? "This link includes recorded answers. Share it only with people allowed to see them."
-                    : "The file stays on this device."
-                }}
-              </p>
-              <details v-if="r.ci" class="mc-disclosure">
+            </div>
+            <p v-if="session" class="mc-privacy mc-small">
+              Checked in this tab.
+              {{
+                sessionLink
+                  ? "This link includes recorded answers. Share it only with people allowed to see them."
+                  : "The file stays on this device."
+              }}
+            </p>
+            <footer v-if="r.ci" class="mc-footer">
+              <details>
                 <summary>Run in CI</summary>
                 <p v-if="r.copilotStudioStandardBreaks">Default check</p>
                 <Cmd :fix="{ type: 'cmd', text: r.ci }" />
@@ -518,11 +521,7 @@ const ask = computed(() =>
                   <a href="/docs/guide/ci">How to set it up</a>
                 </p>
               </details>
-              <button v-if="url" type="button" class="mc-reset" @click="emit('restart')">
-                <span aria-hidden="true">←</span
-                >{{ session ? "Open another session" : "Check another server" }}
-              </button>
-            </div>
+            </footer>
           </div>
 
           <div
