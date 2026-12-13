@@ -183,13 +183,13 @@
   position: relative;
   display: inline-grid;
   flex: none;
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
 }
 :where(.ismcpok) .ci svg {
   grid-area: 1 / 1;
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   transition:
     opacity 0.2s cubic-bezier(0.2, 0, 0, 1),
     transform 0.2s cubic-bezier(0.2, 0, 0, 1),
@@ -454,6 +454,7 @@
 }
 
 :where(.ismcpok) .mc-res {
+  --acc: var(--foreground);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
@@ -589,146 +590,14 @@
   flex: none;
   color: var(--muted-foreground);
 }
-:where(.ismcpok) .mc-gt .ok .mc-symbol {
-  color: var(--s-info);
-}
 :where(.ismcpok) .mc-symbol.s-warn {
   color: var(--s-warn);
 }
 :where(.ismcpok) .mc-symbol.s-error {
   color: var(--s-error);
 }
-:where(.ismcpok) .mc-grid {
-  display: grid;
-  min-width: 0;
-  gap: 8px;
-}
-:where(.ismcpok) .mc-grid :is(button, summary, a) {
-  min-height: 44px;
-  touch-action: manipulation;
-  cursor: pointer;
-}
-:where(.ismcpok) .mc-keyline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 12px;
-  font-size: 12px;
-  color: var(--muted-foreground);
-}
-:where(.ismcpok) .mc-keyline details {
-  margin-right: auto;
-}
-:where(.ismcpok) .mc-keyline summary {
-  font-size: 13px;
-  color: var(--foreground);
-}
-:where(.ismcpok) .mc-keyline ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 20px;
-  padding-bottom: 12px;
-}
-:where(.ismcpok) .mc-keyline :is(span, li) {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-:where(.ismcpok) .mc-gt {
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
-  font-size: 12.5px;
-  color: var(--muted-foreground);
-}
-:where(.ismcpok) .mc-gt :is(th, td) {
-  height: 44px;
-  padding: 0;
-  font-weight: 400;
-  text-align: center;
-}
-:where(.ismcpok) .mc-gt :is(th:first-child, .mc-gd) {
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-:where(.ismcpok) .mc-gt thead th:first-child {
-  width: 28%;
-}
-:where(.ismcpok) .mc-gt :is(.mc-mark, .mc-symbol) {
-  display: inline-block;
-  vertical-align: middle;
-}
-:where(.ismcpok) .mc-gt thead,
-:where(.ismcpok) .mc-gt tbody {
-  border-bottom: 1px solid var(--border);
-}
-:where(.ismcpok) .mc-gt tbody th {
-  color: var(--foreground);
-}
-:where(.ismcpok) .mc-gt button {
-  width: 100%;
-}
-:where(.ismcpok) .mc-gt td button:is([aria-expanded="true"], :active) {
-  background: var(--muted);
-}
-:where(.ismcpok) .mc-gt .mc-gd {
-  padding: 8px 0;
-  font-size: 13.5px;
-}
-:where(.ismcpok) .mc-gd li {
-  max-width: 72ch;
-}
-@media (max-width: 679px) {
-  :where(.ismcpok) .mc-gt :is(thead, tbody) {
-    display: block;
-  }
-  :where(.ismcpok) .mc-gt tr {
-    position: relative;
-    display: grid;
-    grid-template-columns: repeat(var(--clients), minmax(0, 1fr));
-    align-items: center;
-  }
-  :where(.ismcpok) .mc-gt :is(th, td) {
-    height: auto;
-    line-height: 44px;
-  }
-  :where(.ismcpok) .mc-gt thead th:first-child {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-  :where(.ismcpok) .mc-gt tbody :is(th, .mc-gd) {
-    grid-column: 1 / -1;
-    padding-top: 12px;
-    line-height: 1.5;
-  }
-  :where(.ismcpok) .mc-gt th button {
-    min-height: 0;
-    text-align: left;
-    overflow-wrap: anywhere;
-  }
-  :where(.ismcpok) .mc-gt th button:is([aria-expanded="true"], :active) {
-    color: var(--acc);
-  }
-  /* The nine symbols share the row's single touch target on narrow phones. */
-  :where(.ismcpok) .mc-gt th button::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-  }
-}
-:where(.ismcpok) .mc-gd b {
-  color: var(--foreground);
-  font-weight: 500;
-}
-:where(.ismcpok) .mc-gd a {
-  display: inline-flex;
-  align-items: center;
-  color: var(--acc);
-  font-weight: 500;
-}
 :where(.ismcpok) .mc-notes {
   padding-top: 18px;
-  border-top: 1px solid var(--border);
   color: var(--muted-foreground);
   font-size: 13px;
   font-weight: 500;
@@ -747,7 +616,6 @@
 }
 :where(.ismcpok) .mc-prob + .mc-prob {
   padding-top: 16px;
-  border-top: 1px solid var(--border);
 }
 :where(.ismcpok) .mc-adv .mc-pt {
   display: flex;
@@ -809,7 +677,6 @@
   align-items: baseline;
   gap: 12px;
   padding: 5px 0;
-  border-top: 1px solid var(--border);
 }
 :where(.ismcpok) .mc-tn {
   overflow: hidden;
@@ -845,7 +712,6 @@
 }
 :where(.ismcpok) .mc-probs:not(.mc-adv) > .mc-prob {
   padding: 0;
-  border-top: 1px solid var(--border);
 }
 :where(.ismcpok) .mc-res summary {
   display: flex;
@@ -859,14 +725,13 @@
 :where(.ismcpok) .mc-res summary::-webkit-details-marker {
   display: none;
 }
-:where(.ismcpok) .mc-res :where(summary, .mc-select, .mc-file button)::after,
-:where(.ismcpok) .mc-ans button::before {
+:where(.ismcpok) .mc-res :where(summary, .mc-select, .mc-file button)::after {
   content: "";
   flex: none;
-  width: 8px;
-  height: 8px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
+  width: 5px;
+  height: 5px;
+  border-right: 1.25px solid currentColor;
+  border-bottom: 1.25px solid currentColor;
   transform: rotate(-45deg);
 }
 :where(.ismcpok) .mc-res summary::after {
@@ -874,7 +739,6 @@
   color: var(--muted-foreground);
 }
 :where(.ismcpok) .mc-res details[open] > summary::after,
-:where(.ismcpok) .mc-ans button[aria-expanded="true"]::before,
 :where(.ismcpok) .mc-select::after {
   transform: translateY(-2px) rotate(45deg);
 }
@@ -892,7 +756,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 550;
 }
 :where(.ismcpok) .mc-reach,
@@ -913,7 +777,7 @@
 :where(.ismcpok) .mc-pd > :not(summary, .mc-pl) {
   margin-top: 12px;
 }
-:where(.ismcpok) .mc-measurements summary {
+:where(.ismcpok) :is(.mc-measurements, .mc-clients) summary {
   min-height: 44px;
   gap: 10px;
   &::after {
@@ -931,13 +795,6 @@
       color: var(--muted-foreground);
     }
   }
-}
-:where(.ismcpok) .mc-answer-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 16px;
 }
 :where(.ismcpok) .mc-sh {
   font-size: 16px;
@@ -959,11 +816,6 @@
 :where(.ismcpok) .mc-footer {
   color: var(--muted-foreground);
   font-size: 13px;
-  summary {
-    width: fit-content;
-    min-height: 44px;
-    gap: 10px;
-  }
   .cmd + p {
     margin-top: 8px;
   }
@@ -991,14 +843,9 @@
 :where(.ismcpok) .mc-per li[data-on] {
   margin: 0 -8px;
   padding: 5px 8px;
-  border-top-color: transparent;
   border-radius: var(--r-b);
   background: var(--acc-tint);
 }
-:where(.ismcpok) .mc-per li[data-on] + li {
-  border-top-color: transparent;
-}
-
 :where(.ismcpok) .mc-fold > summary {
   list-style: none;
   cursor: pointer;
@@ -1063,7 +910,7 @@
   gap: 12px;
   min-width: 0;
 }
-:where(.ismcpok) .mc-sec > :is(.mc-sh, .mc-answer-heading) + .mc-small {
+:where(.ismcpok) .mc-sec > .mc-sh + .mc-small {
   margin-top: -4px;
 }
 :where(.ismcpok) .mc-rule {
@@ -1088,56 +935,6 @@
   display: block;
   margin: 2px 0 0;
   color: var(--muted-foreground);
-}
-:where(.ismcpok) .ctable :is(.mc-na, .mc-out) {
-  color: var(--muted-foreground);
-}
-:where(.ismcpok) .ctable td .mc-tn {
-  font-size: 12.5px;
-}
-:where(.ismcpok) .ctable .mc-err {
-  margin-left: 8px;
-  padding: 3px 5px;
-  color: var(--s-warn);
-  font-size: 11px;
-}
-:where(.ismcpok) .mc-ans td:first-child {
-  padding-block: 0;
-  height: 44px;
-}
-:where(.ismcpok) .mc-ans button {
-  display: inline-flex;
-  align-items: center;
-  width: 100%;
-  text-align: left;
-  min-height: 44px;
-  padding-left: 4px;
-  gap: 6px;
-  outline-offset: -2px;
-  border-radius: 4px;
-}
-:where(.ismcpok) .mc-ans button::before {
-  color: var(--muted-foreground);
-}
-:where(.ismcpok) .mc-ans button .mc-tn {
-  min-width: 0;
-}
-:where(.ismcpok) .mc-ans button .mc-err {
-  flex: none;
-  margin-left: 0;
-}
-:where(.ismcpok) .ctable tr.mc-cause td {
-  padding-top: 5px;
-  padding-bottom: 5px;
-  font-size: 12.5px;
-}
-:where(.ismcpok) .ctable tr.mc-cause td:first-child {
-  padding-left: 28px;
-}
-:where(.ismcpok) .ctable tr.mc-anote td {
-  max-width: none;
-  padding: 4px 10px 10px 28px;
-  white-space: normal;
 }
 :where(.ismcpok) .mc-anote ul {
   display: grid;
@@ -1426,7 +1223,7 @@
     color: var(--foreground);
   }
   :where(.ismcpok) .mc-split aside button[aria-pressed="false"]:hover {
-    background: var(--muted);
+    color: var(--foreground);
   }
   :where(.ismcpok) .mc-verdict .mc-copy:hover {
     background: var(--muted);
@@ -1443,13 +1240,6 @@
   :where(.ismcpok) .mc-reset:hover {
     color: var(--foreground);
   }
-  :where(.ismcpok) .mc-gt td button:hover {
-    background: var(--muted);
-  }
-  :where(.ismcpok) .mc-gd a:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
   :where(.ismcpok) .mc-link:hover {
     color: var(--foreground);
   }
@@ -1460,8 +1250,7 @@
   }
 }
 @media (max-width: 760px) {
-  :where(.ismcpok) .mc-again,
-  :where(.ismcpok) .mc-bt thead th:first-child {
+  :where(.ismcpok) .mc-again {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1495,7 +1284,6 @@
   :where(.ismcpok) .mc-summary {
     font-size: 13px;
   }
-  :where(.ismcpok) .mc-summary b::after,
   :where(.ismcpok) .mc-pd .mc-rule {
     display: none;
   }
@@ -1505,251 +1293,6 @@
   :where(.ismcpok) .mc-per li {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
-  }
-  :where(.ismcpok) .ctable.mc-bt {
-    &,
-    thead,
-    tbody {
-      display: block;
-    }
-    tr {
-      display: grid;
-      grid-template-columns: 1.5fr repeat(3, 1fr);
-      align-items: center;
-    }
-    :is(th, td).r {
-      text-align: center;
-      padding: 4px 0;
-      font-size: 12px;
-    }
-    th.r {
-      padding: 0;
-    }
-    td:first-child {
-      grid-column: 1 / -1;
-      max-width: none;
-      padding: 12px 6px 0;
-      overflow-wrap: anywhere;
-      white-space: normal;
-    }
-    .mc-tn {
-      white-space: normal;
-    }
-    .tcell .num {
-      min-width: 0;
-    }
-    .more-row td {
-      padding: 0;
-    }
-  }
-  :where(.ismcpok) .ctable .more-b {
-    padding-inline: 5px;
-    white-space: nowrap;
-    .mv {
-      white-space: normal;
-      line-height: 1.35;
-    }
-  }
-}
-@media (max-width: 640px) {
-  :where(.ismcpok) .ctable.mc-at {
-    table-layout: fixed;
-    th:nth-child(2) {
-      width: 92px;
-    }
-    th:nth-child(3) {
-      width: 58px;
-    }
-    :is(th, td) {
-      padding-inline: 4px;
-      font-size: 12px;
-    }
-    td:first-child {
-      white-space: normal;
-      overflow-wrap: anywhere;
-      max-width: none;
-    }
-    td .mc-tn {
-      font-size: 12px;
-      white-space: normal;
-      text-wrap: balance;
-      word-break: break-all;
-    }
-    tr.mc-cause td:first-child {
-      padding-left: 12px;
-    }
-    .mc-cause :is(.mc-where, .mc-key) {
-      display: inline-block;
-      max-width: 100%;
-    }
-  }
-  :where(.ismcpok) .ctable.mc-at tr.mc-anote td {
-    padding-left: 10px;
-  }
-}
-
-:where(.ismcpok) .ccard {
-  overflow-x: auto;
-}
-:where(.ismcpok) .ctable {
-  width: 100%;
-  border-collapse: collapse;
-}
-:where(.ismcpok) .ctable :is(th, td) {
-  padding: 10px;
-  text-align: left;
-  vertical-align: middle;
-}
-:where(.ismcpok) .ctable th {
-  background: var(--muted);
-  color: var(--muted-foreground);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-:where(.ismcpok) .ctable .r {
-  text-align: right;
-}
-:where(.ismcpok) .ctable .c-bar {
-  width: 30%;
-}
-:where(.ismcpok) .ctable td:first-child {
-  width: 100%;
-  max-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-:where(.ismcpok) .ctable tr.more-row td {
-  max-width: none;
-  padding: 0;
-}
-:where(.ismcpok) .more-b {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 10px;
-  min-height: 44px;
-  color: var(--foreground);
-  font: 500 12px/1 var(--font-sans);
-  text-align: left;
-  transition: background 0.12s;
-}
-:where(.ismcpok) .more-row.l2 .more-b {
-  padding-left: 32px;
-}
-:where(.ismcpok) .more-b:active {
-  background: var(--input);
-}
-:where(.ismcpok) .more-b:focus-visible {
-  outline-offset: -2px;
-}
-:where(.ismcpok) .more-b .mi {
-  display: inline-flex;
-  justify-content: center;
-  width: 16px;
-}
-:where(.ismcpok) .more-b .mi.up {
-  transform: rotate(180deg);
-}
-:where(.ismcpok) .more-b .mv {
-  margin-left: 4px;
-  color: var(--muted-foreground);
-  font-size: 11px;
-  font-weight: 400;
-}
-@media (hover: hover) and (pointer: fine) {
-  :where(.ismcpok) .mc-ans button:hover {
-    color: var(--acc);
-  }
-  :where(.ismcpok) .more-b:hover {
-    background: var(--muted);
-  }
-}
-
-/* ─── Table cells: a count, a composition and a sort header (DESIGN.md) ─── */
-/* A count: the number and a track scaled to the column's largest row. A composition splits the same track. */
-:where(.ismcpok) .tcell {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  vertical-align: middle;
-  white-space: nowrap;
-}
-:where(.ismcpok) .tcell .trk {
-  display: flex;
-  flex: none;
-  width: 72px;
-  height: 6px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: var(--muted);
-}
-:where(.ismcpok) .tcell .trk i {
-  display: block;
-  height: 100%;
-  background: var(--foreground);
-}
-:where(.ismcpok) .tcell .trk.split .p1 {
-  background: var(--input);
-}
-:where(.ismcpok) .tcell .trk.split .p2 {
-  background: var(--acc-tint);
-}
-:where(.ismcpok) .tcell .num {
-  min-width: 5ch;
-  text-align: right;
-}
-:where(.ismcpok) .ctable tr.all {
-  font-weight: 550;
-}
-/* A header that sorts its column. */
-:where(.ismcpok) .ctable th:has(.sh) {
-  padding-block: 0;
-}
-:where(.ismcpok) .ctable th[aria-sort] {
-  color: var(--foreground);
-}
-:where(.ismcpok) .ctable th .sh {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  gap: 3px;
-  color: inherit;
-  font: inherit;
-}
-:where(.ismcpok) .ctable th .sh .sa {
-  opacity: 0;
-  transition:
-    opacity 0.12s,
-    rotate 0.15s var(--ease);
-}
-:where(.ismcpok) .ctable th .sh.on .sa {
-  opacity: 1;
-}
-:where(.ismcpok) .ctable th .sh .sa.up {
-  rotate: 180deg;
-}
-:where(.ismcpok) .ctable th .sh:active {
-  scale: 0.96;
-}
-@media (hover: hover) and (pointer: fine) {
-  :where(.ismcpok) .ctable th .sh:hover {
-    color: var(--foreground);
-  }
-  :where(.ismcpok) .ctable th .sh:hover .sa {
-    opacity: 0.5;
-  }
-  :where(.ismcpok) .ctable th .sh.on:hover .sa {
-    opacity: 1;
-  }
-}
-/* On a phone the tracks go first; the numbers stay. */
-@media (max-width: 760px) {
-  :where(.ismcpok) .tcell .trk {
-    display: none;
   }
 }
 
@@ -1768,7 +1311,7 @@
   }
 }
 
-/* ─── The step between the tools list and the report ─── */
+/* ─── The optional sample picker ─── */
 :where(.ismcpok) .mc-step form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1923,8 +1466,7 @@
     display: none;
   }
   aside {
-    padding: 4px clamp(12px, 2vw, 24px) 0 0;
-    border-right: 1px solid var(--border);
+    padding: 12px 12px 0 0;
   }
   aside div + div {
     margin-top: 20px;
@@ -1932,7 +1474,7 @@
   aside h2 {
     display: flex;
     justify-content: space-between;
-    margin: 0 12px 10px;
+    margin: 0 0 10px;
     color: var(--muted-foreground);
     font: 500 13px var(--font-sans);
   }
@@ -1940,20 +1482,16 @@
     font-family: var(--font-mono);
   }
   aside button {
-    display: flex;
-    align-items: flex-start;
-    gap: 9px;
+    display: block;
     width: 100%;
     text-align: left;
-    padding: 12px;
-    border-radius: 6px;
-    font: 530 14px/1.35 var(--font-sans);
+    padding-block: 10px;
+    color: var(--muted-foreground);
+    font: 480 14px/1.35 var(--font-sans);
   }
   aside button[aria-pressed="true"] {
-    background: color-mix(in srgb, var(--foreground) 6%, transparent);
-  }
-  aside svg {
-    margin-top: 1px;
+    color: var(--foreground);
+    font-weight: 620;
   }
   aside small {
     display: block;
@@ -1971,11 +1509,6 @@
     border: 0;
     grid-template-columns: minmax(0, 1fr);
   }
-  .mc-pd > summary {
-    padding: 0;
-    font-size: 13px;
-    color: var(--muted-foreground);
-  }
   &.mc-single {
     display: block;
     max-width: 760px;
@@ -1985,12 +1518,17 @@
     padding: 0;
   }
 }
-:where(.ismcpok) :is(.mc-split .mc-pd, .mc-keyline details) > summary {
-  gap: 10px;
+:where(.ismcpok) :is(.mc-split .mc-pd, .mc-footer details) > summary {
+  width: fit-content;
+  padding: 0;
   min-height: 44px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  text-decoration: underline;
+  text-decoration-color: var(--input);
+  text-underline-offset: 4px;
   &::after {
-    order: -1;
-    margin: 0 0 0 3px;
+    content: none;
   }
 }
 :where(.ismcpok) .mc-privacy {
@@ -2000,16 +1538,94 @@
 :where(.ismcpok) .mc-measurements {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  max-width: 700px;
+  gap: 24px;
 }
-:where(.ismcpok) .mc-measurements {
-  gap: 20px;
-  .mc-pending {
-    order: -1;
+:where(.ismcpok) .mc-pending {
+  order: -1;
+}
+:where(.ismcpok) .mc-list {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  .mc-tn {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 13px;
   }
-  .mc-per li,
-  .mc-prob + .mc-prob {
-    border: 0;
+  .mc-small {
+    margin: 0 0 10px 18px;
+  }
+  .mc-tools {
+    gap: 10px 18px;
+    margin: 4px 0 12px 18px;
+    li {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+  }
+  .mc-mark {
+    flex: none;
+    color: var(--muted-foreground);
+  }
+  .s-error {
+    flex: none;
+    color: var(--s-error);
+  }
+}
+:where(.ismcpok) .mc-saving {
+  display: block;
+  font-weight: 400;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+:where(.ismcpok) .mc-caption {
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+:where(.ismcpok) .mc-amount {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+  span {
+    display: inline-block;
+    min-width: 7ch;
+    color: var(--muted-foreground);
+    font-weight: 400;
+    text-align: right;
+  }
+}
+:where(.ismcpok) .mc-breakdown {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 16px 18px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+  li + li {
+    margin-top: 8px;
+  }
+  b {
+    color: var(--foreground);
+  }
+}
+:where(.ismcpok) .mc-more {
+  margin-left: 18px;
+  min-height: 44px;
+  font-size: 13px;
+}
+:where(.ismcpok) .mc-res :is(a, .mc-more) {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--input);
+  &:hover {
+    text-decoration-color: currentColor;
   }
 }
 :where(.ismcpok) .mc-impact {
@@ -2147,8 +1763,7 @@
   .mc-file {
     display: flex;
     align-items: center;
-    background: var(--muted);
-    padding-right: 4px;
+    padding-right: 8px;
     min-height: 48px;
     border-radius: var(--r-lg) var(--r-lg) 0 0;
     border-bottom: 1px solid var(--border);
@@ -2177,9 +1792,13 @@
     display: grid;
     place-items: center;
     flex: none;
-    width: 44px;
-    height: 44px;
+    width: 32px;
+    height: 32px;
     border-radius: 6px;
+    @media (pointer: coarse), (max-width: 760px) {
+      width: 44px;
+      height: 44px;
+    }
   }
   button:enabled:active {
     scale: 0.96;

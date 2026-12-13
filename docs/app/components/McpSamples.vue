@@ -68,7 +68,9 @@ const prompt = computed(() => mcpSessionPrompt(props.url));
         {{ called.length ? "Change the calls" : "Pick tools to call" }}
       </button>
     </div>
-    <template v-if="!called.length && !sampling && !noReadOnly">
+    <template
+      v-if="!called.length && !sampling && !noReadOnly && (!canReopen || failed || refused?.length)"
+    >
       <p class="mc-small">
         To measure answer costs, ask your agent to record a session with read-only tools.
       </p>

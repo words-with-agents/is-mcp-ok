@@ -8,7 +8,7 @@ import McpAdvice from "./McpAdvice.vue";
 import McpAnswers from "./McpAnswers.vue";
 import McpBudget from "./McpBudget.vue";
 import McpClientMark from "./McpClientMark.vue";
-import McpGrid from "./McpGrid.vue";
+import McpClients from "./McpClients.vue";
 import McpHome from "./McpHome.vue";
 import McpProblem from "./McpProblem.vue";
 import McpSamples from "./McpSamples.vue";
@@ -30,7 +30,6 @@ import {
   mcpAuthPrompt,
   mcpFailure,
   mcpFixPrompt,
-  mcpGrid,
   mcpHash,
   mcpProblems,
   mcpTarget,
@@ -54,10 +53,8 @@ import { copied, copy } from "../lib/ui";
   presses the button. A URL fragment such as `#MCP0001-get-blog-post` (`mcpAnchor()`) scrolls to that diagnostic once
   the result is on screen, selecting its tab and fix.
 
-  Between the tools list and the report sits a `step` (`McpStep.vue`): while the host reads the tools from this tab and
-  while the visitor picks calls from `samplePreview`, it shows instead of the report. The view emits `sample` with the
-  calls to make, `skipStep` to see the report without them and `reopenStep` to pick again; the host passes `sampling`
-  while it calls, then `sampleFailed` when it couldn't read or call at all, which offers the agent's prompt instead.
+  Token cost opens the optional sample picker (`McpStep.vue`). The host reads the tools from this tab and calls
+  only the selected tools. If that connection fails the report offers a prompt for the visitor's agent.
 
   With `session`, the report comes from a recorded session the host read in this tab: `url` is the server's name, the
   form never shows, and anchors scroll without touching the fragment, which holds the session.
@@ -112,7 +109,6 @@ const r = computed(() => (props.pending ? undefined : props.result));
 const labels = computed(() =>
   Object.fromEntries(r.value?.clients.map((c) => [c.id, c.label]) ?? []),
 );
-const grid = computed(() => (r.value ? mcpGrid(r.value) : undefined));
 const problems = computed(() => (r.value ? mcpProblems(r.value) : []));
 const real = computed(() => problems.value.filter((p) => p.severity !== "info"));
 const notes = computed(() => problems.value.filter((p) => p.severity === "info"));
@@ -131,12 +127,7 @@ const samples = computed(
 const showCalls = computed(
   () =>
     !!samples.value &&
-    !!(
-      props.sampling ||
-      (props.sampleFailed && props.samplePreview?.length) ||
-      props.refused?.length ||
-      r.value?.answers.length
-    ),
+    !!(props.sampling || props.sampleFailed || props.refused?.length || r.value?.answers.length),
 );
 const tab = ref<"fixes" | "clients" | "cost">(showCalls.value ? "cost" : "fixes");
 const code = ref("");
@@ -192,11 +183,11 @@ async function aim(focus = false, anchor = props.session ? "" : anchorOf(locatio
   });
 }
 watch(
-  [r, () => props.step, showCalls],
+  [r, showCalls],
   () => {
     code.value = "";
     tab.value = showCalls.value ? "cost" : "fixes";
-    if (!props.step) void aim();
+    if (!showCalls.value) void aim();
   },
   { flush: "post" },
 );
@@ -414,7 +405,6 @@ const ask = computed(() =>
                           :aria-pressed="current.code === p.code"
                           @click="code = p.code"
                         >
-                          <McpStatusIcon :status="p.severity" />
                           <span>{{ problemLabel(p) }}<small>{{ scope(p) }}</small></span>
                         </button>
                       </div>
@@ -440,12 +430,9 @@ const ask = computed(() =>
               </section>
               <section v-show="tab === 'clients'" class="mc-checks" aria-label="Client checks">
                 <h2 class="mc-summary">
-                  <McpStatusIcon :status="verdict.status" /><b v-if="verdict.title">{{
-                    verdict.title
-                  }}</b
-                  >{{ verdict.detail }}
+                  <b v-if="verdict.title">{{ verdict.title }}</b>{{ verdict.detail }}
                 </h2>
-                <McpGrid v-if="grid" :grid="grid" @go="go" />
+                <McpClients :report="r" @go="go" />
                 <template v-if="notes.length">
                   <h3 class="mc-notes">Notes on client behavior</h3>
                   <ol class="mc-probs">
@@ -464,10 +451,15 @@ const ask = computed(() =>
                 </template>
               </section>
               <section v-show="tab === 'cost'" class="mc-measurements" aria-label="Token cost">
+                <McpAnswers
+                  v-if="r.answers.length && !sampling"
+                  :answers="r.answers"
+                  :labels="labels"
+                />
                 <details
                   v-if="r.advice.length || r.budget.tools.length"
                   class="mc-disclosure"
-                  :open="!r.answers.length && !showCalls && !sampleFailed"
+                  :open="!r.answers.length && !showCalls"
                 >
                   <summary>Tools list <span>~{{ fmt(r.budget.total) }} tokens</span></summary>
                   <McpBudget v-if="r.budget.tools.length" :budget="r.budget" />
@@ -476,14 +468,9 @@ const ask = computed(() =>
                     <McpAdvice :advice="r.advice" />
                   </details>
                 </details>
-                <McpAnswers
-                  v-if="r.answers.length && !sampling"
-                  :answers="r.answers"
-                  :labels="labels"
-                />
                 <McpSamples
                   v-if="samples"
-                  :class="{ 'mc-pending': sampling || (sampleFailed && showCalls) }"
+                  :class="{ 'mc-pending': sampling || sampleFailed || !r.budget.tools.length }"
                   :url="url ?? ''"
                   :sampled="sampled"
                   :refused="refused"
