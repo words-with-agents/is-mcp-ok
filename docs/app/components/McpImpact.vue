@@ -127,7 +127,7 @@ const heading = computed(() => {
             height="1"
             class="affected"
             :class="{ restored: preview }"
-            :fill="preview ? 'var(--s-ok)' : 'var(--signal)'"
+            :fill="preview ? 'var(--s-ok)' : 'var(--skipped)'"
           />
         </svg>
         <b>{{ client && !preview ? tools - count : tools }}<span class="sr"> tools</span></b>
@@ -136,25 +136,23 @@ const heading = computed(() => {
     <h3>Suggested change</h3>
     <div class="mc-change">
       <div v-if="item.tool !== undefined || problem.items.length > 1" class="mc-file">
-        <select v-if="problem.items.length > 1" v-model="index" aria-label="Affected tool">
-          <option v-for="(row, i) in problem.items" :key="i" :value="i">
-            {{ row.tool ?? "Server" }}
-          </option>
-        </select>
+        <span v-if="problem.items.length > 1" class="mc-select">
+          <select v-model="index" aria-label="Affected tool">
+            <option v-for="(row, i) in problem.items" :key="i" :value="i">
+              {{ row.tool ?? "Server" }}
+            </option>
+          </select>
+        </span>
         <span v-else class="mono">{{ item.tool }}</span>
         <template v-if="problem.items.length > 1">
           <small>{{ index + 1 }} / {{ problem.items.length }}</small>
-          <button type="button" aria-label="Previous tool" :disabled="!index" @click="index--">
-            ‹
-          </button>
+          <button type="button" aria-label="Previous tool" :disabled="!index" @click="index--" />
           <button
             type="button"
             aria-label="Next tool"
             :disabled="index === problem.items.length - 1"
             @click="index++"
-          >
-            ›
-          </button>
+          />
         </template>
       </div>
       <div v-if="renames" class="mc-patch mono">

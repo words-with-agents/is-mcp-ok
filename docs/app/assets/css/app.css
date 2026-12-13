@@ -437,6 +437,11 @@
   flex: none;
 }
 @media (prefers-reduced-motion: no-preference) {
+  :where(.ismcpok) .mc-file button {
+    transition:
+      background-color 0.15s var(--ease),
+      scale 0.15s var(--ease);
+  }
   :where(.ismcpok) .mc-sp {
     animation: mc-spin 0.7s linear infinite;
   }
@@ -484,6 +489,9 @@
   margin-top: 8px;
   color: var(--muted-foreground);
   font-size: 13px;
+}
+:where(.ismcpok) .mc-res :focus-visible {
+  outline-color: var(--foreground);
 }
 :where(.ismcpok) .mc-res :is(button, summary, a) {
   touch-action: manipulation;
@@ -593,7 +601,6 @@
   margin-right: auto;
 }
 :where(.ismcpok) .mc-keyline summary {
-  line-height: 44px;
   font-size: 13px;
   color: var(--foreground);
 }
@@ -834,7 +841,7 @@
   padding: 0;
   border-top: 1px solid var(--border);
 }
-:where(.ismcpok) :is(.mc-pd, .mc-disclosure) > summary {
+:where(.ismcpok) .mc-res summary {
   display: flex;
   gap: 16px;
   align-items: center;
@@ -843,21 +850,25 @@
   cursor: pointer;
   list-style: none;
 }
-:where(.ismcpok) :is(.mc-pd, .mc-disclosure) > summary::-webkit-details-marker {
+:where(.ismcpok) .mc-res summary::-webkit-details-marker {
   display: none;
 }
-:where(.ismcpok) :is(.mc-pd, .mc-disclosure) > summary::after {
+:where(.ismcpok) .mc-res :where(summary, .mc-select, .mc-file button)::after {
   content: "";
   flex: none;
-  width: 7px;
-  height: 7px;
-  margin: 0 6px 0 0;
-  border-right: 1.5px solid var(--muted-foreground);
-  border-bottom: 1.5px solid var(--muted-foreground);
+  width: 8px;
+  height: 8px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
   transform: rotate(-45deg);
 }
-:where(.ismcpok) :is(.mc-pd, .mc-disclosure)[open] > summary::after {
-  transform: rotate(45deg);
+:where(.ismcpok) .mc-res summary::after {
+  margin-right: 16px;
+  color: var(--muted-foreground);
+}
+:where(.ismcpok) .mc-res details[open] > summary::after,
+:where(.ismcpok) .mc-select::after {
+  transform: translateY(-2px) rotate(45deg);
 }
 :where(.ismcpok) .mc-pd > summary {
   padding: 20px 0;
@@ -1344,9 +1355,21 @@
   font-size: 13px;
 }
 @media (hover: hover) and (pointer: fine) {
-  :where(.ismcpok) :is(.mc-pd, .mc-disclosure) > summary:hover::after {
-    border-color: var(--foreground);
+  :where(.ismcpok) .mc-res summary:hover::after {
+    color: var(--foreground);
   }
+  :where(.ismcpok) .mc-split aside button[aria-pressed="false"]:hover {
+    background: var(--muted);
+  }
+  :where(.ismcpok) .mc-file button:enabled:hover {
+    background: var(--input);
+  }
+  :where(.ismcpok) .mc-signal a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  :where(.ismcpok) .mc-tabs button:hover,
+  :where(.ismcpok) .mc-signal button:hover,
   :where(.ismcpok) .mc-reset:hover {
     color: var(--foreground);
   }
@@ -1422,24 +1445,29 @@
   :where(.ismcpok) .ctable.mc-at {
     table-layout: fixed;
     th:nth-child(2) {
-      width: 108px;
+      width: 104px;
     }
     th:nth-child(3) {
-      width: 70px;
+      width: 64px;
     }
     :is(th, td) {
-      padding-inline: 5px;
+      padding-inline: 6px;
     }
     td:first-child {
       white-space: normal;
       overflow-wrap: anywhere;
       max-width: none;
     }
-    .mc-tn {
+    td .mc-tn {
+      font-size: 12px;
       white-space: normal;
     }
     tr.mc-cause td:first-child {
       padding-left: 12px;
+    }
+    .mc-cause :is(.mc-where, .mc-key) {
+      display: inline-block;
+      max-width: 100%;
     }
   }
   :where(.ismcpok) .ctable.mc-at tr.mc-anote td {
@@ -1578,12 +1606,16 @@
   border-top: 1px solid var(--foreground);
 }
 /* A header that sorts its column. */
+:where(.ismcpok) .ctable th:has(.sh) {
+  padding-block: 0;
+}
 :where(.ismcpok) .ctable th[aria-sort] {
   color: var(--foreground);
 }
 :where(.ismcpok) .ctable th .sh {
   display: inline-flex;
   align-items: center;
+  min-height: 44px;
   gap: 3px;
   color: inherit;
   font: inherit;
@@ -1746,11 +1778,8 @@
     border-bottom: 2px solid transparent;
     margin-bottom: -1px;
   }
-  button:hover,
   button[aria-pressed="true"] {
     color: var(--foreground);
-  }
-  button[aria-pressed="true"] {
     border-color: currentColor;
   }
   span {
@@ -1758,11 +1787,40 @@
     font: 12px var(--font-mono);
   }
 }
+:where(.ismcpok) .mc-select {
+  display: flex;
+  align-items: center;
+  position: relative;
+  min-width: 0;
+  select {
+    appearance: none;
+    min-width: 0;
+    height: 44px;
+    padding-inline: 12px 36px;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  &::after {
+    position: absolute;
+    right: 16px;
+    color: var(--muted-foreground);
+    pointer-events: none;
+  }
+  @media (forced-colors: active) {
+    select {
+      appearance: auto;
+      padding-right: 0;
+    }
+    &::after {
+      display: none;
+    }
+  }
+}
 :where(.ismcpok) .mc-split {
   display: grid;
   grid-template-columns: 29% minmax(0, 1fr);
   margin-bottom: 20px;
-  .mc-picker {
+  > .mc-select {
     display: none;
   }
   aside {
@@ -1775,9 +1833,9 @@
   aside h2 {
     display: flex;
     justify-content: space-between;
-    margin: 0 10px 10px;
+    margin: 0 12px 10px;
     color: var(--muted-foreground);
-    font: 500 12px var(--font-sans);
+    font: 500 13px var(--font-sans);
   }
   aside h2 span {
     font-family: var(--font-mono);
@@ -1788,12 +1846,9 @@
     gap: 9px;
     width: 100%;
     text-align: left;
-    padding: 13px 10px;
-    border-radius: 5px;
+    padding: 12px;
+    border-radius: 6px;
     font: 530 14px/1.35 var(--font-sans);
-  }
-  aside button:hover {
-    background: var(--muted);
   }
   aside button[aria-pressed="true"] {
     background: color-mix(in srgb, var(--foreground) 6%, transparent);
@@ -1805,7 +1860,7 @@
     display: block;
     margin-top: 5px;
     color: var(--muted-foreground);
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 420;
   }
   .mc-probs {
@@ -1819,14 +1874,8 @@
   }
   .mc-pd > summary {
     padding: 0;
-    min-height: 44px;
     font-size: 13px;
     color: var(--muted-foreground);
-    gap: 5px;
-  }
-  .mc-pd > summary::after {
-    order: -1;
-    margin-left: 4px;
   }
   &.mc-single {
     display: block;
@@ -1835,6 +1884,14 @@
   }
   &.mc-single .mc-probs {
     padding: 0;
+  }
+}
+:where(.ismcpok) :is(.mc-split .mc-pd, .mc-keyline details) > summary {
+  gap: 10px;
+  min-height: 44px;
+  &::after {
+    order: -1;
+    margin: 0 0 0 3px;
   }
 }
 :where(.ismcpok) .mc-privacy {
@@ -1851,12 +1908,12 @@
 :where(.ismcpok) .mc-impact {
   overflow-wrap: anywhere;
   h2 {
-    margin: 9px 0;
+    margin: 6px 0 10px;
     font: 595 clamp(23px, 2.6vw, 30px)/1.16 var(--font-sans);
     letter-spacing: -0.048em;
   }
   h3 {
-    margin: 23px 0 10px;
+    margin: 24px 0 10px;
     font-size: 14px;
     font-weight: 580;
   }
@@ -1870,7 +1927,6 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 36px;
   color: var(--muted-foreground);
   font-size: 13px;
   strong {
@@ -1884,10 +1940,10 @@
     color: var(--s-error);
   }
   a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
     font: 12px var(--font-mono);
-  }
-  a:hover {
-    text-decoration: underline;
   }
   button {
     display: flex;
@@ -1895,7 +1951,7 @@
     gap: 8px;
     position: relative;
     margin-left: auto;
-    min-height: 40px;
+    min-height: 44px;
   }
   button::after,
   button::before {
@@ -1903,15 +1959,15 @@
     border-radius: 16px;
   }
   button::after {
-    width: 31px;
-    height: 18px;
+    width: 34px;
+    height: 20px;
     background: var(--muted-foreground);
   }
   button::before {
     position: absolute;
-    right: 15px;
-    width: 13px;
-    height: 13px;
+    right: 17px;
+    width: 14px;
+    height: 14px;
     background: var(--background);
   }
   button[aria-checked="true"]::before {
@@ -1922,9 +1978,10 @@
   }
 }
 :where(.ismcpok) .mc-availability {
+  --skipped: color-mix(in oklch, var(--signal) 80%, var(--s-error));
   display: grid;
-  gap: 10px;
-  margin: 24px 0 27px;
+  gap: 12px;
+  margin: 24px 0;
   .mc-range {
     display: grid;
     grid-template-columns: minmax(100px, 17%) minmax(0, 1fr) 4ch;
@@ -1967,8 +2024,8 @@
     color: var(--s-ok);
   }
   .mc-range i.affected {
-    background: repeating-linear-gradient(130deg, transparent 0 3px, var(--signal) 3px 4px);
-    outline: 1px solid var(--signal);
+    background: repeating-linear-gradient(130deg, transparent 0 3px, var(--skipped) 3px 4px);
+    outline: 1px solid var(--skipped);
     outline-offset: -1px;
   }
   .mc-range i.restored.affected {
@@ -1978,44 +2035,58 @@
 }
 :where(.ismcpok) .mc-change {
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--r-lg);
   font-size: 14px;
   .mc-file {
     display: flex;
     align-items: center;
     background: var(--muted);
-    padding: 0 4px 0 12px;
-    min-height: 42px;
+    padding-right: 4px;
+    min-height: 48px;
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
     border-bottom: 1px solid var(--border);
     font-size: 13px;
-    gap: 4px;
+  }
+  .mc-file > .mono,
+  select {
+    padding-left: 16px;
+    font: 500 13px var(--font-mono);
   }
   select {
-    min-width: 0;
-    height: 40px;
-    font: 500 13px var(--font-mono);
-    background: var(--muted);
-    cursor: pointer;
-    text-overflow: ellipsis;
+    field-sizing: content;
+    background: transparent;
+    border-radius: 6px;
+    outline-offset: -2px;
   }
   small {
     margin-left: auto;
+    padding-inline: 8px;
     white-space: nowrap;
     font-size: 12px;
+    font-variant-numeric: tabular-nums;
     color: var(--muted-foreground);
   }
   button {
+    display: grid;
+    place-items: center;
     flex: none;
-    width: 36px;
-    height: 40px;
-    font-size: 20px;
+    width: 44px;
+    height: 44px;
+    border-radius: 6px;
+  }
+  button:enabled:active {
+    scale: 0.96;
+  }
+  button:first-of-type::after {
+    transform: rotate(135deg);
   }
   button:disabled {
-    opacity: 0.35;
+    color: var(--muted-foreground);
+    opacity: 0.55;
     cursor: default;
   }
   .mc-instruction {
-    padding: 15px;
+    padding: 16px;
   }
   .mc-patch {
     padding: 8px 0;
@@ -2029,7 +2100,7 @@
     color: var(--s-error);
   }
   .added {
-    color: var(--s-ok);
+    color: color-mix(in oklch, var(--s-ok) 88%, var(--foreground));
   }
   .removed,
   .added {
@@ -2056,14 +2127,14 @@
     aside {
       display: none;
     }
-    .mc-picker {
-      display: block;
-      width: 100%;
-      height: 44px;
+    > .mc-select {
+      display: flex;
       margin-bottom: 12px;
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      padding-inline: 8px;
+    }
+    .mc-picker {
+      width: 100%;
+      border: 1px solid var(--input);
+      border-radius: 6px;
       background: var(--background);
       font-size: 16px;
     }
@@ -2090,15 +2161,15 @@
     gap: 6px;
     font-size: 12px;
   }
-  :where(.ismcpok) .mc-file button {
-    width: 32px;
-  }
 }
 @media (max-width: 380px) {
-  :where(.ismcpok) .mc-verdict {
-    gap: 6px;
+  :where(.ismcpok) .mc-file small {
+    padding-inline: 4px;
   }
-  :where(.ismcpok) .mc-verdict [data-slot="button"] svg {
+  :where(.ismcpok) .mc-verdict {
+    gap: 8px;
+  }
+  :where(.ismcpok) .mc-verdict .ci {
     display: none;
   }
   :where(.ismcpok) .mc-verdict h1 {
@@ -2106,8 +2177,5 @@
   }
   :where(.ismcpok) .mc-verdict h1 span {
     font-size: 12px;
-  }
-  :where(.ismcpok) .mc-meta {
-    font-size: 11px;
   }
 }

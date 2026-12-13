@@ -393,18 +393,20 @@ const ask = computed(() =>
               <section v-show="tab === 'fixes'" aria-label="Fixes">
                 <div v-if="current" class="mc-split" :class="{ 'mc-single': real.length === 1 }">
                   <template v-if="real.length > 1">
-                    <select
-                      class="mc-picker"
-                      :value="current.code"
-                      aria-label="Choose a problem"
-                      @change="code = ($event.target as HTMLSelectElement).value"
-                    >
-                      <optgroup v-for="group in groups" :key="group.label" :label="group.label">
-                        <option v-for="p in group.issues" :key="p.code" :value="p.code">
-                          {{ problemLabel(p) }}
-                        </option>
-                      </optgroup>
-                    </select>
+                    <span class="mc-select">
+                      <select
+                        class="mc-picker"
+                        :value="current.code"
+                        aria-label="Choose a problem"
+                        @change="code = ($event.target as HTMLSelectElement).value"
+                      >
+                        <optgroup v-for="group in groups" :key="group.label" :label="group.label">
+                          <option v-for="p in group.issues" :key="p.code" :value="p.code">
+                            {{ problemLabel(p) }}
+                          </option>
+                        </optgroup>
+                      </select>
+                    </span>
                     <aside aria-label="Problems">
                       <div v-for="group in groups" :key="group.label">
                         <h2>{{ group.label }} <span>{{ group.issues.length }}</span></h2>
