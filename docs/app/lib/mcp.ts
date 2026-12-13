@@ -29,6 +29,9 @@ export type McpStatus = "ok" | McpSeverity;
 export type McpEffect = "excluded" | "truncated" | "rewritten" | "stripped" | "review" | "context";
 
 interface McpCheckFinding {
+  rule?: string;
+  pointer?: string;
+  measured?: { value: number; limit: number; unit: string };
   client: string;
   severity: McpSeverity;
   effect: McpEffect;
@@ -41,6 +44,7 @@ export interface McpCheckDiagnostic {
   severity: McpSeverity;
   tool?: string;
   clients: string[];
+  message?: string;
   fix: string;
   findings: McpCheckFinding[];
 }
@@ -187,6 +191,35 @@ const TITLES: Record<string, string> = {
   MCP0010: "Correct invalid annotations",
 };
 export const problemTitle = (code: string) => TITLES[code] ?? code;
+
+export function problemLabel(problem: McpProblem) {
+  if (problem.code === "MCP0001") return "Missing display titles";
+  if (
+    problem.code === "MCP0002" &&
+    problem.items.every((d) => d.findings.some((f) => f.client === "chatgpt"))
+  )
+    return "Missing safety hints";
+  if (hasInvalidInputNames(problem)) return "Invalid input names";
+  if (
+    problem.code === "MCP0006" &&
+    problem.items.every((d) => d.findings.every((f) => f.pointer === "/description"))
+  )
+    return "Long descriptions";
+  return problemTitle(problem.code);
+}
+
+// Other exclusions can reject an entire list. This rule excludes each tool once, even with multiple invalid keys.
+export function hasInvalidInputNames(problem: McpProblem) {
+  return (
+    problem.code === "MCP0005" &&
+    problem.items.every(
+      (d) =>
+        d.tool !== undefined &&
+        d.findings.length &&
+        d.findings.every((f) => f.rule === "claude-code/property-name"),
+    )
+  );
+}
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const andList = (xs: string[]) =>

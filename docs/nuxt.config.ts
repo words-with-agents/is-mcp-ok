@@ -60,7 +60,7 @@ export default defineNuxtConfig({
             "Paste an MCP server's URL and see what Claude, ChatGPT, Cursor and 6 other clients do with its tools, worst problem first.",
         },
       ],
-      // The Gap grid mark: the SVG follows the system theme, the ICO is for browsers without SVG icons.
+      // The SVG follows the system theme, the ICO is for browsers without SVG icons.
       link: [
         { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
         { rel: "icon", href: "/favicon.ico", sizes: "32x32" },

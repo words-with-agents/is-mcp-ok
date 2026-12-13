@@ -22,7 +22,8 @@
   /* The base step: 6px controls (the kit's --ui-radius is 1.5×). */
   --radius: 0.25rem;
 
-  --background: #fbfbfa;
+  --background: #fdfdfb;
+  --signal: #ff5521;
   --foreground: #1c1c1a;
   --card: #ffffff;
   --card-foreground: var(--foreground);
@@ -59,7 +60,7 @@
 
   /* The site's own. */
   /*
-    The wordmark, page titles and state headings. Named for Geist Pixel, but loadsheet's site, where this look comes
+    Page titles and state headings. Named for Geist Pixel, but loadsheet's site, where this look comes
     from, draws them in Geist Mono: its build serves the Geist Mono file under the pixel face's name. This keeps that.
   */
   --font-pixel: var(--font-mono);
@@ -83,6 +84,7 @@
 .ismcpok:where([data-theme="dark"]) {
   color-scheme: dark;
   --background: #121211;
+  --signal: #ff713d;
   --foreground: #ececea;
   --card: #1a1a19;
   --popover: #1a1a19;

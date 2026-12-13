@@ -36,12 +36,12 @@ it("keeps the all-tools summary but reveals and marks a deep-linked tool", async
   const fixes = ["Add a title.", "Add a title."];
   const idle = await render(fixes);
   expect(idle).toContain("All 2 tools");
-  expect(idle).not.toContain("get_records_");
+  expect(idle.slice(idle.indexOf("<details"))).not.toContain("get_records_");
 
   const targeted = await render(fixes, "MCP0001-get_records_1");
   expect(targeted).toContain("All 2 tools");
   expect(targeted).toContain('id="MCP0001-get_records_1" data-on=""');
-  expect(targeted).not.toContain("get_records_0");
+  expect(targeted.slice(targeted.indexOf("<details"))).not.toContain("get_records_0");
 });
 
 it("unfolds a long tool list when the fragment names a folded tool", async () => {

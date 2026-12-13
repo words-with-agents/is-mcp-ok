@@ -344,28 +344,31 @@ describe("the MCP check page on a server", () => {
     expect(html).not.toContain("ismcpok.dev reads the list");
   });
 
-  it("groups shared warnings under the client asking for a fix", async () => {
+  it("lists warnings by problem and opens just the first fix", async () => {
     const html = await render({ url: URL, result: mcpReport(deepWiki), canSample: true });
-    expect(html).toMatch(
-      /class="mc-group">.*Anthropic&#39;s Connectors Directory.*All 3 tools<\/span><\/h2>/s,
-    );
-    expect(html).toContain("Mark read-only tools");
-    expect(html).toContain("Add display titles");
+    expect(html).toContain('aria-label="Problems"');
+    expect(html).toContain("3 tools · Directory review");
+    expect(html).toContain("Missing safety hints");
+    expect(html).toContain("Missing display titles");
     expect(html).toContain("ChatGPT</b> (note)");
     expect(html).toContain("~553 tokens");
-    expect(html).toContain('<details class="mc-disclosure mc-measurements">');
-    expect(html.indexOf("Mark read-only tools")).toBeLessThan(html.indexOf("Client checks"));
+    expect(html.match(/Technical details/g)).toHaveLength(1);
+    expect(html.indexOf("Missing safety hints")).toBeLessThan(html.indexOf("Client checks"));
   });
 
   it("respects declared write access in the suggested fix", async () => {
     const result = mcpReport({
       tools: [
-        { name: "write", inputSchema: { type: "object" }, annotations: { readOnlyHint: false } },
+        {
+          name: "write",
+          inputSchema: { type: "object" },
+          annotations: { title: "Write", readOnlyHint: false },
+        },
       ],
     });
     const html = await render({ url: URL, result });
     expect(html).toContain("Check safety hints");
-    expect(html).not.toContain("Mark read-only tools");
+    expect(html).not.toContain("Missing safety hints");
     expect(html).toContain("destructiveHint: true");
   });
 
@@ -390,10 +393,10 @@ describe("the MCP check page on a server", () => {
     );
     const html = await render({ url: URL, result });
     expect(html).toContain('id="MCP0003"');
-    expect(html).not.toContain('class="mc-group"');
+    expect(html).not.toContain('aria-label="Problems"');
   });
 
-  it("shows fixes before client checks and keeps each fix and the CI command folded", async () => {
+  it("shows fixes before client checks and keeps technical details and the CI command folded", async () => {
     const html = await render({ url: URL, result: check });
     expect(html).toContain("Breaks in 1 of 3 clients");
     expect(html).toContain("1 error · 1 warning");
@@ -401,9 +404,9 @@ describe("the MCP check page on a server", () => {
     expect(html).toContain('<p class="mc-endpoint mono">mcp.example.com/mcp</p>');
     expect(html).toContain("Copy fix prompt");
     expect(html.indexOf("Clients leave tools out")).toBeLessThan(
-      html.indexOf("Add display titles"),
+      html.indexOf("Missing display titles"),
     );
-    expect(html.indexOf("Add display titles")).toBeLessThan(html.indexOf("Client checks"));
+    expect(html.indexOf("Missing display titles")).toBeLessThan(html.indexOf("Client checks"));
     expect(html).toContain('href="https://ismcpok.dev/docs/reference/mcp#mcp0005"');
     expect(html).toContain("Notes on client behavior");
     expect(html).toContain('aria-label="What each client does to each tool"');
@@ -413,16 +416,16 @@ describe("the MCP check page on a server", () => {
     expect(html).toContain('aria-label="Note: search in Codex (rewritten)"');
     expect(html).not.toContain('class="mc-gd"');
     expect(html).toContain('<details class="mc-pd"><summary class="mc-pt">');
-    expect(html).toContain('<span class="mc-reach">Cursor · 1 of 2 tools</span>');
+    expect(html).toContain("1 tool · Cursor");
     expect(html).not.toContain('<details class="mc-pd" open>');
-    expect(html).toContain('<details class="mc-disclosure mc-checks">');
+    expect(html).toContain('aria-label="Client checks"');
     expect(html).toContain("Run in CI");
     expect(html).toContain(`title="${check.ci}"`);
     expect(html).toContain('href="/docs/guide/ci"');
     expect(html).not.toContain("--copilot-studio-standard");
-    // Each card carries its code as an id, and the shared-link button.
+    // Only the selected fix is mounted.
     expect(html).toContain('id="MCP0005"');
-    expect(html).toContain('id="MCP0001"');
+    expect(html).not.toContain('id="MCP0001"');
     expect(html).toContain('aria-label="Copy a link to MCP0005"');
   });
 
@@ -513,7 +516,7 @@ describe("the MCP check page on a server", () => {
         "Rename it.",
       ]),
     });
-    expect(head.match(/Rename it\./g)).toHaveLength(1);
+    expect(head.match(/<p class="mc-fix">Rename it\./g)).toHaveLength(1);
     expect(head).toContain("All 4 tools");
     expect(head).toContain('<p class="mc-fix">Then list the values.</p>');
     expect(head).toContain('id="MCP0007-t2"');
