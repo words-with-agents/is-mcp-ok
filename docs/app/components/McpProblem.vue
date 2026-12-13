@@ -187,8 +187,7 @@ async function showAll(index: number, event: MouseEvent) {
       </div>
       <ul v-if="hits.length" class="mc-why">
         <li v-for="[id, f] in hits" :key="id">
-          <b>{{ label(id) }}</b
-          >{{ f.severity === "info" ? " (note)" : "" }} ·
+          <b>{{ label(id) }}</b>{{ f.severity === "info" ? " (note)" : "" }} ·
           <span v-html="md(f.message)" />
           <template v-if="f.source?.url">
             <a :href="f.source.url" target="_blank" rel="noopener">Source</a>
