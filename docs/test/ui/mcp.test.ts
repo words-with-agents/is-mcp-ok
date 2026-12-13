@@ -409,12 +409,10 @@ describe("the MCP check page on a server", () => {
     expect(html.indexOf("Missing display titles")).toBeLessThan(html.indexOf("Client checks"));
     expect(html).toContain('href="https://ismcpok.dev/docs/reference/mcp#mcp0005"');
     expect(html).toContain("Notes on client behavior");
-    expect(html).toContain('aria-label="What each client does to each tool"');
-    expect(html.indexOf("Error: fetch_everything in Cursor (left out)")).toBeLessThan(
-      html.indexOf("Warning: search in Anthropic"),
-    );
-    expect(html).toContain('aria-label="Note: search in Codex (rewritten)"');
-    expect(html).not.toContain('class="mc-gd"');
+    const clients = html.slice(html.indexOf('aria-label="Client checks"'));
+    expect(clients).not.toContain("<table");
+    expect(clients.indexOf("Cursor")).toBeLessThan(clients.indexOf("Anthropic"));
+    expect(clients).toContain('href="#MCP0007-search"');
     expect(html).toContain('<details class="mc-pd"><summary class="mc-pt">');
     expect(html).toContain("1 tool · Cursor");
     expect(html).not.toContain('<details class="mc-pd" open>');

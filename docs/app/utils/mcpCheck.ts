@@ -59,7 +59,7 @@ interface CheckState {
   signIn: Ref<McpSignIn | undefined>;
   refused: Ref<McpRefusedCall[] | undefined>;
   sampling: Ref<boolean>;
-  /** The step between the tools list and the report: the tab reading the tools, or the visitor picking calls. */
+  /** Optional sample calls: the tab reading the tools, or the visitor picking calls. */
   step: Ref<"reading" | "open" | undefined>;
   samplePreview: Ref<McpSamplePreview[] | undefined>;
   previewRefused: Ref<McpRefusedCall[] | undefined>;
@@ -154,7 +154,6 @@ async function scan(deps: McpCheckDeps, state: CheckState, next: string) {
     if (id !== state.run) return;
     state.result.value = r;
     state.sampleable.value = true;
-    void openStep(deps, state, id);
   } catch (e) {
     if (id !== state.run) return;
     // `$fetch` rejects with a FetchError, which carries the response's status and body.
@@ -261,7 +260,6 @@ async function finish(
     state.result.value = outcome.report;
     state.sampleable.value = outcome.report.signedIn === "browser";
     module?.countSignIn("oauth-done");
-    void openStep(deps, state, id);
     return;
   }
   if (outcome.state === "manual-token" && stored.tokenCommand) {
@@ -303,11 +301,7 @@ async function headersFor(deps: McpCheckDeps, check: McpCheck, server: string) {
   return (await loadModule(deps))?.signedInHeaders(server);
 }
 
-/**
-  The step after a report lands: this tab reads the tools list itself and drafts a call per read-only tool, calling
-  nothing. With calls to offer, the step opens before the report. A tab that can't reach the server, or a server with
-  no read-only tool, goes straight to the report, which says why and offers the agent path.
-*/
+/** Draft calls only on request. The server may accept the worker's check but refuse a browser connection. */
 async function openStep(deps: McpCheckDeps, state: CheckState, id: number) {
   const check = state.result.value;
   const server = state.url.value;

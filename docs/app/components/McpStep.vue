@@ -11,7 +11,7 @@ import {
 import { copied, copy } from "../lib/ui";
 
 /**
-  The step between the tools list and the report: each read-only tool with arguments drafted from its input schema,
+  The sample picker: each read-only tool with arguments drafted from its input schema,
   which the visitor edits, picks and has this tab call (`call`), or skips (`skip`) for a report without answers. While
   the host is still `reading` the tools, only the skip and the agent's prompt show. A visitor without a sign-in starts
   with every complete draft picked; with one, the calls would use their account, so none is.
@@ -84,13 +84,10 @@ const notReadOnly = computed(() => (props.refused ?? []).map((r) => r.name));
 <template>
   <section class="mc-step" aria-labelledby="mc-step-h">
     <h2 id="mc-step-h">Measure what the answers cost</h2>
-    <p>
-      Choose tools to call once each and edit their arguments. The answers stay in this tab.
-      Skipping this step leaves answer costs out of the report.
-    </p>
+    <p>Choose tools to call once each and edit their arguments. The answers stay in this tab.</p>
     <div class="mc-step-skip">
       <button type="button" data-slot="button" data-variant="soft" @click="emit('skip')">
-        Skip to report
+        Back to report
       </button>
       <button
         type="button"

@@ -14,7 +14,7 @@ function mount(component: unknown, props: Record<string, unknown>) {
   return root;
 }
 
-describe("the step before the report", () => {
+describe("the optional sample picker", () => {
   it("copies a prompt short enough to paste, pointing at the hosted guide", () => {
     const prompt = mcpSessionPrompt("https://mcp.example.com/mcp");
     expect(prompt).toContain(MCP_SESSION_GUIDE);
@@ -109,9 +109,11 @@ describe("the step before the report", () => {
       onSkip: skip,
     });
     expect(root.querySelector("form")).toBeNull();
-    expect(root.textContent).toContain("leaves answer costs out of the report");
+    expect(root.textContent).toContain("The answers stay in this tab");
     expect(root.textContent).toContain("Copy prompt for your agent");
-    [...root.querySelectorAll("button")].find((b) => b.textContent!.includes("Skip"))!.click();
+    [...root.querySelectorAll("button")]
+      .find((b) => b.textContent!.includes("Back to report"))!
+      .click();
     expect(skip).toHaveBeenCalledOnce();
   });
 });
@@ -146,7 +148,7 @@ describe("the MCP check's sample calls and budget in the browser", () => {
     expect(root.textContent).not.toContain("Pick tools to call");
   });
 
-  it("opens a call’s breakdown and keeps it with the call when sorted", async () => {
+  it("keeps separate breakdowns for repeated calls to the same tool", () => {
     const answer = {
       tool: "search",
       isError: false,
@@ -162,21 +164,18 @@ describe("the MCP check's sample calls and budget in the browser", () => {
       ],
       labels: {},
     });
-    const buttons = () => [...root.querySelectorAll<HTMLButtonElement>(".mc-ans button")];
-    const expanded = () => buttons().map((button) => button.getAttribute("aria-expanded"));
-    const badges = () => buttons().map((button) => button.querySelector(".mc-err")?.textContent);
-    expect(expanded()).toEqual(["false", "false"]);
-    expect(badges()).toEqual(["error", undefined]);
-    buttons()[0]!.click();
-    await nextTick();
-    expect(expanded()).toEqual(["true", "false"]);
-    root.querySelector<HTMLButtonElement>("th:last-child button")!.click();
-    await nextTick();
-    expect(expanded()).toEqual(["false", "true"]);
-    expect(badges()).toEqual([undefined, "error"]);
-    buttons()[1]!.click();
-    await nextTick();
-    expect(expanded()).toEqual(["false", "false"]);
+    const rows = root.querySelectorAll("details");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.querySelector("summary .s-error")?.textContent).toBe("error");
+    expect(rows[1]!.querySelector(".s-error")).toBeNull();
+    expect(rows[0]!.open).toBe(false);
+    expect(rows[0]!.textContent).toContain("Call 1");
+    expect(rows[0]!.textContent).toContain("of 100");
+    expect(rows[1]!.textContent).toContain("Call 2");
+    expect(rows[1]!.textContent).toContain("of 200");
+    rows[1]!.querySelector("summary")!.click();
+    expect(rows[1]!.open).toBe(true);
+    expect(rows[0]!.open).toBe(false);
   });
 
   it("opens the rest of the budget and keeps the button below it as Show less", async () => {
@@ -194,15 +193,18 @@ describe("the MCP check's sample calls and budget in the browser", () => {
       outputSchemas: 0,
     };
     const root = mount(McpBudget, { budget });
-    const names = () => [...root.querySelectorAll("td .mc-tn")].map((n) => n.textContent);
+    const names = () => [...root.querySelectorAll("summary .mc-tn")].map((n) => n.textContent);
     expect(names()).toEqual(["tool_6", "tool_5", "tool_4", "tool_3", "tool_2"]);
-    root.querySelector<HTMLButtonElement>(".more-b")!.click();
+    root.querySelector<HTMLButtonElement>(".mc-more")!.click();
     await nextTick();
     expect(names()).toHaveLength(7);
-    expect(root.querySelector(".more-b")!.textContent).toContain("Show less");
-    // Sorting by Description flips nothing here but keeps every row open.
-    root.querySelector<HTMLButtonElement>("th .sh")!.click();
+    expect(root.querySelector(".mc-more")!.textContent).toContain("Show less");
+    const first = root.querySelector("details")!;
+    first.querySelector("summary")!.click();
+    expect(first.open).toBe(true);
+    expect(first.textContent).toContain("Description 1 · Input schema 1");
+    root.querySelector<HTMLButtonElement>(".mc-more")!.click();
     await nextTick();
-    expect(names()).toHaveLength(7);
+    expect(names()).toHaveLength(5);
   });
 });

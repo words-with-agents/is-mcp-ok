@@ -29,7 +29,7 @@ const report = (name: keyof typeof mcpSessionFixtures): McpCheck =>
   mcpReport(mcpSessionFixtures[name]);
 /** The rendered text of one section, from its heading to the next one, tags and comments stripped. */
 function section(html: string, heading: string) {
-  const start = html.indexOf(`>${heading}</`);
+  const start = html.indexOf(heading === "mc-answers" ? 'id="mc-answers"' : heading);
   expect(start, heading).toBeGreaterThan(-1);
   const end = html.indexOf("<h3", start + 1);
   return html
@@ -53,8 +53,8 @@ describe("the MCP check page's own advice", () => {
 
   it("shows the tools list's advice, its tokens, and each answer under the problems", async () => {
     const html = await render({ result: report("orders") });
-    const order = ["Tokens before any call", "Advice on the tools list", "What the answers cost"];
-    const at = order.map((h) => html.indexOf(`>${h}</`));
+    const order = ["mc-answers", "Tokens before any call", "Advice on the tools list"];
+    const at = order.map((h) => html.indexOf(h));
     expect(at.every((i) => i > html.indexOf("mc-main"))).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     // No sample calls without a flag or a refused list.
@@ -71,29 +71,35 @@ describe("the MCP check page's own advice", () => {
     expect(text).toContain("get_order");
   });
 
-  it("budgets each tool in Claude tokens, the instructions on their own row and output schemas apart", async () => {
+  it("budgets each tool in Claude tokens, the instructions separate and output schemas apart", async () => {
     const html = await render({ result: report("orders") });
     const text = section(html, "Tokens before any call");
-    expect(text).toContain("Estimated Claude tokens before any call (2.4 characters per token)");
-    expect(text).toContain("Totals exclude output schemas because clients may omit them");
-    expect(text).toContain("Input schema Total Output schema");
-    expect(text).toMatch(/Instructions – – 22 –/);
-    // Heaviest first: search_orders' 30 + 62 of 130, then get_order's 8 + 30 of 75.
-    expect(text).toMatch(/search_orders 30 62 130 47 get_order 8 30 75 –/);
-    expect(text).toMatch(/All 2 tools 38 92 205 47/);
+    expect(text).toContain("Estimated Claude tokens for 2 tools before any call.");
+    expect(text).toContain("Output schemas excluded.");
+    expect(text).toContain("Instructions add ~22 tokens.");
+    expect(text).toContain(
+      "search_orders 130 Description 30 · Input schema 62 · Output schema 47 (excluded)",
+    );
+    expect(text).toContain("get_order 75 Description 8 · Input schema 30");
+    expect(html).toContain("~205 tokens");
+    expect(html).not.toContain("<table");
   });
 
   it("lists each answer with its removable share first, then each cause on its own, never stacked", async () => {
-    const text = section(await render({ result: report("orders") }), "What the answers cost");
-    expect(text).toContain("Call Removable Tokens");
+    const text = section(await render({ result: report("orders") }), "mc-answers");
+    expect(text).toContain("Removable tokens / total");
     // 92 of search_orders' 281 tokens go with every cause together; each cause shows its own share.
-    expect(text).toMatch(/search_orders 33% · 92 281 Indentation 30 places 22% 61/);
-    expect(text).toMatch(/Empty values note 6% 16 Same value in every row status 5% 15/);
+    expect(text).toMatch(
+      /search_orders 92 of 281 Call 1 · 33% removable. Causes can overlap. Indentation 30 places · 61 tokens \(22%\)/,
+    );
+    expect(text).toMatch(
+      /Empty values note · 16 tokens \(6%\) Same value in every row status · 15 tokens \(5%\)/,
+    );
     expect(text).toContain("Text and structuredContent disagree");
     expect(text).toMatch(/cursor hasMore/);
     expect(text).toContain("Codex When Codex calls MCP tools directly");
     // The error answer: its chip and its status, never the server's text.
-    expect(text).toMatch(/get_order error 0% 37/);
+    expect(text).toMatch(/get_order error 0 of 37/);
     expect(text).toContain("A raw HTTP error");
     expect(text).toContain("HTTP 404");
     expect(text).not.toContain("api.example.com");
@@ -106,8 +112,8 @@ describe("the MCP check page's own advice", () => {
     result.answers = [
       { ...answer, causes: [{ cause: "null", tokens: 9, share: 0.031, count: 4 }], advice: [] },
     ];
-    const text = section(await render({ result }), "What the answers cost");
-    expect(text).toContain("Empty values 4 places 3% 9");
+    const text = section(await render({ result }), "mc-answers");
+    expect(text).toContain("Empty values 4 places · 9 tokens (3%)");
   });
 
   it("puts no value from a session's calls on the page", async () => {
@@ -121,13 +127,13 @@ describe("the MCP check page's own advice", () => {
     }
   });
 
-  it("opens fixes when the browser cannot prepare calls and keeps the tool budget available", async () => {
+  it("stays on costs when the browser cannot prepare calls and keeps the tool budget available", async () => {
     const html = await render({
       result: { ...report("orders"), answers: [] },
       canSample: true,
       sampleFailed: { reason: "network" },
     });
-    expect(html).toMatch(/aria-pressed="true"[^>]*>\s*Fixes/);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>\s*Token cost/);
     expect(html).toContain("No tools were called.");
     expect(html).toContain("~205 tokens");
     expect(html).toContain("Copy prompt for your agent");
@@ -169,7 +175,7 @@ describe("the MCP check page's own advice", () => {
       await render({ result: { ...result, answers: [] }, canSample: true }),
       "Sample calls",
     );
-    expect(fresh).toContain("Copy prompt for your agent");
+    expect(fresh).toContain("Pick tools to call");
     expect(fresh).not.toContain("Called");
     expect(
       section(await render({ result, sampling: true, canSample: true }), "Sample calls"),
@@ -233,7 +239,7 @@ describe("the budget past five tools", () => {
     const text = section(await render({ result }), "Tokens before any call");
     expect(text).toContain("tool_4");
     expect(text).not.toContain("tool_5");
-    expect(text).toContain("Show 2 more 189 tokens in the rest");
+    expect(text).toContain("Show 2 more");
     expect(text).not.toContain("Instructions");
   });
 });

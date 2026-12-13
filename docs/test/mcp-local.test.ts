@@ -384,9 +384,10 @@ describe("sample calls from the tab", () => {
     expect(called).toEqual([]);
   });
 
-  test("reads the tools after a check but calls none until the visitor picks, so a shared link calls no tool", async () => {
+  test("opens a report without connecting from the tab until the visitor asks for samples", async () => {
     const net = fixtureFetch();
-    vi.stubGlobal("fetch", net.fetch);
+    const fetch = vi.fn(net.fetch);
+    vi.stubGlobal("fetch", fetch);
     const scan = vi.fn(async () => ({ ...mcpReport(session()), ci: "npx is-mcp-ok@latest x" }));
     const check = useMcpCheck(
       {
@@ -400,6 +401,9 @@ describe("sample calls from the tab", () => {
       "",
     );
     await check.scan(FIXTURE);
+    expect(check.step.value).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+    check.reopenStep();
     expect(check.result.value?.ci).toBe("npx is-mcp-ok@latest x");
     await vi.waitFor(() => expect(check.step.value).toBe("open"));
     expect(check.samplePreview.value?.map(({ name }) => name)).toEqual(["search_orders"]);
@@ -433,6 +437,8 @@ describe("sample calls from the tab", () => {
       "",
     );
     await check.scan(FIXTURE);
+    expect(check.step.value).toBeUndefined();
+    check.reopenStep();
     expect(check.step.value).toBe("reading");
     check.skipStep();
     expect(check.step.value).toBeUndefined();
@@ -459,6 +465,8 @@ describe("sample calls from the tab", () => {
       "",
     );
     await check.scan(FIXTURE);
+    expect(check.step.value).toBeUndefined();
+    check.reopenStep();
     await vi.waitFor(() => expect(check.sampleFailed.value).toEqual({ reason: "network" }));
     expect(check.step.value).toBeUndefined();
   });
@@ -534,6 +542,8 @@ describe("the sign-in's token", () => {
     );
     await vi.waitFor(() => expect(after.result.value?.signedIn).toBe("browser"));
     expect(after.canSample.value).toBe(true);
+    expect(after.step.value).toBeUndefined();
+    after.reopenStep();
     await vi.waitFor(() => expect(after.step.value).toBe("open"));
     expect(mcp.called).toEqual([]);
     const drafts = after.samplePreview.value!;
