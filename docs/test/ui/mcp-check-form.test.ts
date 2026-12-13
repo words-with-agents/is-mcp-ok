@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { createApp, h, nextTick, reactive } from "vue";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { mcpReport } from "is-mcp-ok";
+import { mode } from "../setup";
 import Mcp from "../../app/components/Mcp.vue";
-import type { McpCheckError } from "../../app/lib/mcp";
+import type { McpCheck, McpCheckError } from "../../app/lib/mcp";
 
 const URL = "https://mcp.example.com/some/team/long-endpoint";
 const HTTP_URL = URL.replace("https:", "http:");
@@ -11,7 +13,12 @@ let unmount: (() => void) | undefined;
 afterEach(() => unmount?.());
 
 function mount() {
-  const props = reactive({ url: "", error: undefined as McpCheckError | undefined });
+  const props = reactive<{
+    url: string;
+    error?: McpCheckError;
+    pending?: boolean;
+    result?: McpCheck;
+  }>({ url: "" });
   const onCheck = vi.fn<(url: string) => void>((url) => {
     props.url = url;
     props.error = url === HTTP_URL ? { code: "not-https" } : undefined;
@@ -46,6 +53,32 @@ describe("checking a server from the URL form", () => {
     expect(onCheck).not.toHaveBeenCalled();
     root.querySelector<HTMLButtonElement>(".mc-try button")!.click();
     expect(onCheck).toHaveBeenCalledExactlyOnceWith("https://mcp.deepwiki.com/mcp");
+  });
+
+  it("keeps the example heading and endpoint in place when the report arrives", async () => {
+    const { root, props } = mount();
+    props.pending = true;
+    props.url = "https://nuxt.com/mcp";
+    await nextTick();
+    const heading = root.querySelector("h1");
+    const endpoint = root.querySelector(".mc-endpoint");
+    expect(heading?.textContent?.trim()).toBe("Nuxt");
+    expect(endpoint?.textContent).toBe("nuxt.com/mcp");
+
+    props.pending = false;
+    props.result = { ...mcpReport({ tools: [] }), server: { name: "Nuxt", version: "1.0" } };
+    await nextTick();
+    expect(root.querySelector("h1")).toBe(heading);
+    expect(root.querySelector(".mc-endpoint")).toBe(endpoint);
+    expect(heading?.textContent).toContain("1.0");
+    expect(root.querySelector(".mc-meta")?.textContent).toBe("0 tools");
+  });
+
+  it("saves the theme through Nuxt colour mode for subsequent navigations", () => {
+    const { root } = mount();
+    root.querySelector<HTMLButtonElement>('[aria-label="Use dark theme"]')!.click();
+    expect(mode.preference).toBe("dark");
+    mode.preference = "light";
   });
 
   it("keeps the failed URL editable and submits the correction", async () => {

@@ -12,7 +12,6 @@ import McpClients from "./McpClients.vue";
 import McpHome from "./McpHome.vue";
 import McpProblem from "./McpProblem.vue";
 import McpSamples from "./McpSamples.vue";
-import McpServerMark from "./McpServerMark.vue";
 import McpStatusIcon from "./McpStatusIcon.vue";
 import McpStep from "./McpStep.vue";
 import SiteTop from "./SiteTop.vue";
@@ -226,6 +225,11 @@ function go(anchor: string) {
 const failed = computed(() => (props.pending ? undefined : props.error));
 const failure = computed(() => (failed.value ? mcpFailure(failed.value) : undefined));
 const host = computed(() => (props.url ? hostOf(props.url) : ""));
+const serverName = computed(() => {
+  if (r.value?.server?.name) return r.value.server.name;
+  if (props.session) return props.url;
+  return TRY.find(([, url]) => url === props.url)?.[0] ?? host.value;
+});
 // The sign-in states, once the host says where signing in stands; without OAuth or `signIn`, the token command.
 const oauth = computed(() => (failed.value?.oauth ? props.signIn : undefined));
 const signingIn = computed(() => oauth.value === "signing-in");
@@ -247,13 +251,67 @@ const ask = computed(() =>
       </button>
     </SiteTop>
     <main>
-      <div class="w mc" aria-live="polite">
-        <div v-if="url && !report" class="mc-bar">
-          <McpServerMark :host="host" />
-          <h1 class="mc-host mono">{{ shortUrl(url) }}</h1>
+      <div class="w mc" :class="{ 'mc-res': report }" aria-live="polite">
+        <div v-if="!home" class="mc-verdict">
+          <div v-if="serverName" class="mc-id">
+            <h1>
+              {{ serverName }}
+              <span v-if="r?.server?.version" class="mono">{{ r.server.version }}</span>
+            </h1>
+            <p v-if="r" class="mc-meta">{{ plural(r.toolCount, "tool") }}</p>
+            <p v-if="url && !session" class="mc-endpoint mono">{{ shortUrl(url) }}</p>
+          </div>
+          <template v-if="report && r">
+            <div v-if="r.ci || (real.length && prompt)" class="mc-actions">
+              <button
+                v-if="r.ci"
+                type="button"
+                data-slot="button"
+                data-variant="ghost"
+                aria-controls="mc-ci"
+                :aria-expanded="showCi"
+                @click="showCi = !showCi"
+              >
+                Run in CI
+              </button>
+              <button
+                v-if="real.length && prompt"
+                type="button"
+                data-slot="button"
+                class="mc-copy"
+                :data-done="copied.key === prompt || undefined"
+                @click="copy(prompt, 'Prompt copied, paste it into your agent')"
+              >
+                <CopyIcon :done="copied.key === prompt" />Copy fix prompt
+              </button>
+            </div>
+            <div v-if="r.ci" v-show="showCi" id="mc-ci" class="mc-wide mc-ci">
+              <p v-if="r.copilotStudioStandardBreaks">Default check</p>
+              <Cmd :fix="{ type: 'cmd', text: r.ci }" />
+              <p v-if="r.copilotStudioStandardBreaks">
+                To fail CI on breaks in Copilot Studio’s standard harness, add
+                <code>--copilot-studio-standard</code> when using an is-mcp-ok version that supports
+                it. Check with <code>npx is-mcp-ok@latest --help</code>.
+              </p>
+              <p>
+                Run it as a step in your own workflow.
+                <!-- doctor-disable-next-line nuxt/routing/prefer-nuxtlink -- Mcp.vue renders without Nuxt in test/ui, so it has no NuxtLink -->
+                <a href="/docs/guide/ci">How to set it up</a>
+              </p>
+            </div>
+            <p v-if="r.copilotStudioStandardBreaks" class="mc-small mc-wide">
+              Copilot Studio’s standard harness can break.
+            </p>
+            <p v-if="r.signedIn === 'hosted'" class="mc-small mc-wide">
+              ismcpok.dev read the tools list once and discarded the token. To try sample calls, use
+              the CLI.
+            </p>
+            <p v-else-if="r.signedIn" class="mc-small mc-wide">
+              Read in this tab with your sign-in. Nothing was sent to ismcpok.dev.
+            </p>
+          </template>
         </div>
-        <div v-else-if="pending" class="mc-bar" aria-hidden="true" />
-        <template v-else-if="home">
+        <template v-else>
           <h1>Check your MCP server</h1>
           <p class="mc-lede">See which tools Claude, ChatGPT and 7 other clients can use.</p>
         </template>
@@ -335,64 +393,7 @@ const ask = computed(() =>
             @skip="emit('skipStep')"
           />
 
-          <div v-else-if="r && verdict" class="mc-res">
-            <div class="mc-verdict">
-              <div class="mc-id">
-                <h1>
-                  {{ r.server?.name || (session ? url : host) }}
-                  <span v-if="r.server?.version" class="mono">{{ r.server.version }}</span>
-                </h1>
-                <p class="mc-meta">{{ plural(r.toolCount, "tool") }}</p>
-                <p v-if="url && !session" class="mc-endpoint mono">{{ shortUrl(url) }}</p>
-              </div>
-              <div v-if="r.ci || (real.length && prompt)" class="mc-actions">
-                <button
-                  v-if="r.ci"
-                  type="button"
-                  data-slot="button"
-                  data-variant="ghost"
-                  aria-controls="mc-ci"
-                  :aria-expanded="showCi"
-                  @click="showCi = !showCi"
-                >
-                  Run in CI
-                </button>
-                <button
-                  v-if="real.length && prompt"
-                  type="button"
-                  data-slot="button"
-                  class="mc-copy"
-                  :data-done="copied.key === prompt || undefined"
-                  @click="copy(prompt, 'Prompt copied, paste it into your agent')"
-                >
-                  <CopyIcon :done="copied.key === prompt" />Copy fix prompt
-                </button>
-              </div>
-              <div v-if="r.ci" v-show="showCi" id="mc-ci" class="mc-wide mc-ci">
-                <p v-if="r.copilotStudioStandardBreaks">Default check</p>
-                <Cmd :fix="{ type: 'cmd', text: r.ci }" />
-                <p v-if="r.copilotStudioStandardBreaks">
-                  To fail CI on breaks in Copilot Studio’s standard harness, add
-                  <code>--copilot-studio-standard</code> when using an is-mcp-ok version that
-                  supports it. Check with <code>npx is-mcp-ok@latest --help</code>.
-                </p>
-                <p>
-                  Run it as a step in your own workflow.
-                  <!-- doctor-disable-next-line nuxt/routing/prefer-nuxtlink -- Mcp.vue renders without Nuxt in test/ui, so it has no NuxtLink -->
-                  <a href="/docs/guide/ci">How to set it up</a>
-                </p>
-              </div>
-              <p v-if="r.copilotStudioStandardBreaks" class="mc-small mc-wide">
-                Copilot Studio’s standard harness can break.
-              </p>
-              <p v-if="r.signedIn === 'hosted'" class="mc-small mc-wide">
-                ismcpok.dev read the tools list once and discarded the token. To try sample calls,
-                use the CLI.
-              </p>
-              <p v-else-if="r.signedIn" class="mc-small mc-wide">
-                Read in this tab with your sign-in. Nothing was sent to ismcpok.dev.
-              </p>
-            </div>
+          <template v-else-if="r && verdict">
             <div ref="reportMain" class="mc-main">
               <nav class="mc-tabs" aria-label="Report">
                 <button type="button" :aria-pressed="tab === 'fixes'" @click="tab = 'fixes'">
@@ -540,7 +541,7 @@ const ask = computed(() =>
                   : "The file stays on this device."
               }}
             </p>
-          </div>
+          </template>
 
           <div
             v-else-if="failed?.code === 'auth-required' && failed.command && oauth"

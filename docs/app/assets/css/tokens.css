@@ -16,13 +16,21 @@
   font-display: swap;
 }
 
-/* On the scope root, not :root, so a page around the check (a docs page with Nuxt UI) keeps its own tokens. */
+/* The native scrollbar gutter shows the canvas behind the page. */
+html:has(.is-page) {
+  --page-background: #fdfdfb;
+  background: var(--page-background);
+}
+html[data-theme="dark"]:has(.is-page) {
+  --page-background: #121211;
+}
+
 .ismcpok {
   color-scheme: light;
   /* The base step: 6px controls (the kit's --ui-radius is 1.5×). */
   --radius: 0.25rem;
 
-  --background: #fdfdfb;
+  --background: var(--page-background);
   --signal: #ff5521;
   --foreground: #1c1c1a;
   --card: #ffffff;
@@ -83,7 +91,6 @@
 :where([data-theme="dark"]) .ismcpok,
 .ismcpok:where([data-theme="dark"]) {
   color-scheme: dark;
-  --background: #121211;
   --signal: #ff713d;
   --foreground: #ececea;
   --card: #1a1a19;

@@ -48,7 +48,7 @@ export default defineNuxtConfig({
   },
   // The page and the kit read the theme from `data-theme` on <html>, and Nuxt UI from its class; one stored choice
   // sets both.
-  colorMode: { storageKey: "theme", dataValue: "theme" },
+  colorMode: { storageKey: "theme", dataValue: "theme", disableTransition: true },
   app: {
     head: {
       htmlAttrs: { lang: "en" },
