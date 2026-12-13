@@ -17,6 +17,7 @@ import ThemeToggle from "./ThemeToggle.vue";
       ></a
     >
     <nav aria-label="Site">
+      <slot />
       <!-- doctor-disable-next-line nuxt/routing/prefer-nuxtlink -- Mcp.vue renders without Nuxt in test/ui, so it has no NuxtLink -->
       <a class="nav-link" href="/docs">Docs</a>
       <a class="nav-link" href="https://github.com/words-with-agents/is-mcp-ok">GitHub</a>

@@ -74,23 +74,23 @@ describe("the MCP check page's own advice", () => {
   it("budgets each tool in Claude tokens, the instructions separate and output schemas apart", async () => {
     const html = await render({ result: report("orders") });
     const text = section(html, "Tokens before any call");
-    expect(text).toContain("Estimated Claude tokens for 2 tools before any call.");
+    expect(text).toContain("Claude estimate for 2 tools before the first call.");
     expect(text).toContain("Output schemas excluded.");
     expect(text).toContain("Instructions add ~22 tokens.");
     expect(text).toContain(
-      "search_orders 130 Description 30 · Input schema 62 · Output schema 47 (excluded)",
+      "Tool Total tokens Description Input schema Output schema search_orders 130 30 62 47",
     );
-    expect(text).toContain("get_order 75 Description 8 · Input schema 30");
+    expect(text).toContain("get_order 75 8 30 –");
     expect(html).toContain("~205 tokens");
-    expect(html).not.toContain("<table");
+    expect(html).toContain('aria-label="Tool costs"');
   });
 
   it("lists each answer with its removable share first, then each cause on its own, never stacked", async () => {
     const text = section(await render({ result: report("orders") }), "mc-answers");
-    expect(text).toContain("Removable tokens / total");
+    expect(text).toContain("Tool Removable Total tokens Savings");
     // 92 of search_orders' 281 tokens go with every cause together; each cause shows its own share.
     expect(text).toMatch(
-      /search_orders 92 of 281 Call 1 · 33% removable. Causes can overlap. Indentation 30 places · 61 tokens \(22%\)/,
+      /search_orders Call 1 92 281 33% Call 1 · 33% removable. Causes can overlap. Indentation 30 places · 61 tokens \(22%\)/,
     );
     expect(text).toMatch(
       /Empty values note · 16 tokens \(6%\) Same value in every row status · 15 tokens \(5%\)/,
@@ -99,7 +99,7 @@ describe("the MCP check page's own advice", () => {
     expect(text).toMatch(/cursor hasMore/);
     expect(text).toContain("Codex When Codex calls MCP tools directly");
     // The error answer: its chip and its status, never the server's text.
-    expect(text).toMatch(/get_order error 0 of 37/);
+    expect(text).toMatch(/get_order Call 2 error 0 37 0%/);
     expect(text).toContain("A raw HTTP error");
     expect(text).toContain("HTTP 404");
     expect(text).not.toContain("api.example.com");
@@ -148,7 +148,7 @@ describe("the MCP check page's own advice", () => {
     });
     expect(html).toMatch(/aria-pressed="true"[^>]*>\s*Token cost/);
     expect(html).toContain("No tools were called.");
-    expect(html).toContain("Pick tools to call");
+    expect(html).toContain("Try tools");
   });
 
   it("shows the sample calls when the host can call or has tried: called, and refused with the reason", async () => {
@@ -171,12 +171,9 @@ describe("the MCP check page's own advice", () => {
     expect(text).toContain("nope Not in tools/list");
     expect(text).toContain("Failed calls search_orders The call failed with HTTP 502");
 
-    const fresh = section(
-      await render({ result: { ...result, answers: [] }, canSample: true }),
-      "Sample calls",
-    );
-    expect(fresh).toContain("Pick tools to call");
-    expect(fresh).not.toContain("Called");
+    const fresh = await render({ result: { ...result, answers: [] }, canSample: true });
+    expect(fresh).toContain("Try tools");
+    expect(fresh).not.toContain("Sample calls");
     expect(
       section(await render({ result, sampling: true, canSample: true }), "Sample calls"),
     ).toContain("Calling from this tab…");

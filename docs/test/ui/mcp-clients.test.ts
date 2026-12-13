@@ -82,18 +82,23 @@ function mountReport(render: () => VNode) {
 }
 
 describe("the MCP report's clients and fixes", () => {
-  it("puts the worst findings first and keeps server and tool links with their client", () => {
-    const { affected, clear } = mcpClients({ ...check, clients: [...check.clients].reverse() });
-    expect(affected.map((c) => c.id)).toEqual(["claude-code", "vscode", "codex"]);
-    expect(clear).toEqual([]);
-    expect(affected.map((c) => c.findings.map((f) => f.anchor))).toEqual([
-      ["MCP0005-run_query", "MCP0006-summarize"],
-      ["MCP0006-summarize", "MCP0011"],
-      ["MCP0007-get-page"],
+  it("sorts clients by severity and puts server findings above affected tools", () => {
+    const { clients, tools, clear } = mcpClients({
+      ...check,
+      clients: [...check.clients].reverse(),
+    });
+    expect(clients.map((c) => c.id)).toEqual(["claude-code", "vscode", "codex"]);
+    expect(tools.map((row) => row.tool)).toEqual([undefined, "run_query", "summarize", "get-page"]);
+    expect(tools.map((row) => row.cells.map((cell) => cell.first?.anchor))).toEqual([
+      [undefined, "MCP0011", undefined],
+      ["MCP0005-run_query", undefined, undefined],
+      ["MCP0006-summarize", "MCP0006-summarize", undefined],
+      [undefined, undefined, "MCP0007-get-page"],
     ]);
+    expect(clear).toBe(1);
   });
 
-  it("keeps client explanations separate and links notes to details", () => {
+  it("opens one client's explanation and links to the relevant note", async () => {
     let anchor = "";
     const root = mountReport(() =>
       h(McpClients, {
@@ -103,72 +108,102 @@ describe("the MCP report's clients and fixes", () => {
         },
       }),
     );
-    const rows = root.querySelectorAll("details");
-    expect(rows).toHaveLength(3);
-    expect(Array.from(rows, (row) => row.querySelector(".mc-amount")!.textContent)).toEqual([
-      "error · 2 tools",
-      "warning · Server + 1 tool",
-      "note · 1 tool",
-    ]);
-    expect(rows[0]!.textContent).toContain("Cut at 2,048.");
-    expect(rows[0]!.textContent).not.toContain("Cut at 1,024.");
-    expect(rows[1]!.textContent).toContain("Server");
-    const note = rows[2]!;
-    expect(note.open).toBe(false);
-    note.querySelector("summary")!.click();
-    const link = note.querySelector("a")!;
+    const open = async (label: string) => {
+      root.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click();
+      await nextTick();
+    };
+    expect(root.querySelectorAll("thead th")).toHaveLength(4);
+    await open("Warning: summarize in Claude Code");
+    expect(root.textContent).toContain("Cut at 2,048.");
+    expect(root.textContent).not.toContain("Cut at 1,024.");
+    await open("Note: get-page in Codex");
+    expect(root.textContent).not.toContain("Cut at 2,048.");
+    const link = root.querySelector("a")!;
     expect(link.getAttribute("href")).toBe("#MCP0007-get-page");
     expect(link.textContent).toContain("Details");
     link.click();
     expect(anchor).toBe("MCP0007-get-page");
+    await open("Note: get-page in Codex");
+    expect(root.querySelector("a")).toBeNull();
   });
 
-  it("groups clients without findings without promising other tools load after an error", () => {
+  it("keeps all client names without promising other tools load after an error", () => {
     const report = { ...check, diagnostics: [check.diagnostics[1]!] };
     const root = mountReport(() => h(McpClients, { report }));
-    const rows = root.querySelectorAll("details");
-    expect(rows).toHaveLength(2);
-    expect(rows[0]!.querySelector("summary")!.textContent).toContain("1 tool");
-    expect(rows[0]!.textContent).toContain("run_query · error");
-    expect(rows[0]!.textContent).not.toMatch(/search|works|no findings/i);
-    expect(rows[1]!.textContent).toContain("2 clients with no findings");
-    expect(rows[1]!.textContent).toContain("VS Code");
-    expect(rows[1]!.textContent).toContain("Codex");
-    expect(rows[1]!.open).toBe(false);
+    expect(root.querySelectorAll("thead th")).toHaveLength(4);
+    expect(root.querySelectorAll("td button")).toHaveLength(1);
+    expect(root.querySelector(".mc-legend")?.textContent).toBe("Error");
+    expect(root.textContent).not.toMatch(/search|works/i);
+    expect(root.textContent).toContain("3 tools with no tool-specific findings");
   });
 
-  it("counts affected tools once and folds long lists without losing links", async () => {
+  it("groups multiple rules in one cell and focuses the first newly shown tool", async () => {
     const diagnostics = Array.from({ length: 7 }, (_, i) =>
       diag("MCP0005", "tool_" + i, check.diagnostics[1]!.findings),
     );
     const report = {
       ...check,
-      diagnostics: [...diagnostics, diag("MCP0006", "tool_0", check.diagnostics[0]!.findings)],
+      toolCount: 7,
+      diagnostics: [diag("MCP0006", "tool_0", check.diagnostics[0]!.findings), ...diagnostics],
     };
     const root = mountReport(() => h(McpClients, { report }));
-    const first = root.querySelector("details")!;
-    first.open = true;
-    expect(first.querySelector("summary")!.textContent).toContain("7 tools");
-    expect(first.querySelectorAll("a")).toHaveLength(5);
-    const toggle = first.querySelector("button")!;
+    expect(root.querySelectorAll("tbody")).toHaveLength(5);
+    root.querySelector<HTMLButtonElement>('[aria-label="Error: tool_0 in Claude Code"]')!.click();
+    await nextTick();
+    expect([...root.querySelectorAll("a")].map((link) => link.hash)).toEqual([
+      "#MCP0005-tool_0",
+      "#MCP0006-tool_0",
+    ]);
+    const toggle = root.querySelector<HTMLButtonElement>(".mc-more")!;
     toggle.focus();
     toggle.click();
     await nextTick();
-    const links = first.querySelectorAll("a");
-    expect(links).toHaveLength(8);
-    expect(document.activeElement).toBe(links[5]);
-    expect(first.querySelector('a[href="#MCP0005-tool_6"]')).not.toBeNull();
+    expect(root.querySelectorAll("tbody")).toHaveLength(7);
+    expect(document.activeElement).toBe(root.querySelectorAll("tbody")[5]!.querySelector("tr"));
     toggle.focus();
     toggle.click();
     await nextTick();
-    expect(first.querySelectorAll("a")).toHaveLength(5);
+    expect(root.querySelectorAll("tbody")).toHaveLength(5);
     expect(document.activeElement).toBe(toggle);
   });
 
   it("shows all client names immediately on a clean report", () => {
     const root = mountReport(() => h(McpClients, { report: { ...check, diagnostics: [] } }));
-    expect(root.querySelector("details")!.open).toBe(true);
+    expect(root.querySelector("table")).toBeNull();
     expect(root.querySelectorAll("li")).toHaveLength(3);
+  });
+
+  it("keeps CI beside the prompt and lets visitors try tools from Clients, then cancel", async () => {
+    const step = ref<"open" | undefined>();
+    const result = { ...check, ci: "npx is-mcp-ok https://example.com" };
+    const root = mountReport(() =>
+      h(Mcp, {
+        result,
+        url: "https://example.com",
+        canSample: true,
+        step: step.value,
+        onReopenStep: () => {
+          step.value = "open";
+        },
+        onSkipStep: () => {
+          step.value = undefined;
+        },
+      }),
+    );
+    const ci = root.querySelector<HTMLButtonElement>('.mc-actions [aria-controls="mc-ci"]')!;
+    expect(ci.nextElementSibling?.textContent).toContain("Copy fix prompt");
+    expect(ci.getAttribute("aria-expanded")).toBe("false");
+    ci.click();
+    await nextTick();
+    expect(root.querySelector<HTMLElement>("#mc-ci")!.style.display).not.toBe("none");
+    expect(ci.getAttribute("aria-expanded")).toBe("true");
+    root.querySelector<HTMLButtonElement>(".mc-tabs button:nth-child(2)")!.click();
+    await nextTick();
+    root.querySelector<HTMLButtonElement>(".mc-try-tools")!.click();
+    await nextTick();
+    root.querySelector<HTMLButtonElement>(".mc-step-skip button")!.click();
+    await nextTick();
+    expect(root.querySelector(".mc-tabs [aria-pressed=true]")?.textContent).toContain("Clients");
   });
 
   it("previews only the affected inputs and keeps the session fragment through navigation", async () => {
@@ -198,7 +233,7 @@ describe("the MCP report's clients and fixes", () => {
     await nextTick();
     expect(root.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false");
     await click(".mc-tabs button:nth-child(2)");
-    await click(".mc-clients summary");
+    await click('[aria-label="Error: lookup_1 in Claude Code"]');
     await click('.mc-clients a[href="#MCP0005-lookup_1"]');
     expect(root.querySelector(".mc-patch")?.textContent).toContain("project_key");
     expect(location.hash).toBe("#s=example");
@@ -293,8 +328,10 @@ describe("the MCP report's clients and fixes", () => {
   it("returns to costs after closing the picker even with a diagnostic fragment", async () => {
     history.replaceState(null, "", "/#MCP0007-get-page");
     const step = ref<"reading" | undefined>();
+    const { budget } = mcpReport({ tools: [{ name: "search", inputSchema: { type: "object" } }] });
+    const result = { ...check, budget };
     const root = mountReport(() =>
-      h(Mcp, { url: "https://example.com", result: check, step: step.value, canSample: true }),
+      h(Mcp, { url: "https://example.com", result, step: step.value, canSample: true }),
     );
     await nextTick();
     expect(root.querySelector<HTMLElement>(".mc-checks")?.style.display).not.toBe("none");
@@ -318,7 +355,7 @@ describe("the MCP report's clients and fixes", () => {
       const root = mountReport(() => h(Mcp, { result }));
       root.querySelector<HTMLButtonElement>(".mc-tabs button:nth-child(2)")!.click();
       await nextTick();
-      root.querySelector<HTMLButtonElement>(".mc-clients summary")!.click();
+      root.querySelector<HTMLButtonElement>(".mc-clients td button")!.click();
       await nextTick();
       const link = root.querySelector<HTMLAnchorElement>(".mc-clients a")!;
       link.focus();

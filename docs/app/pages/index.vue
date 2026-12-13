@@ -111,7 +111,7 @@ function check(next: string) {
   void scan(next);
 }
 
-/** "Check another server": the empty form, and an address without the server's URL. */
+/** "New check": the empty form, and an address without the server's URL. */
 function restart() {
   clear();
   const kept = Object.entries(route.query).filter(([name]) => name !== "url");

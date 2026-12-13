@@ -62,7 +62,7 @@ describe("checking a server from the URL form", () => {
   it("keeps the form blank when history returns to the reset state", async () => {
     const { root, props, input, submit } = mount();
     await submit(URL);
-    root.querySelector<HTMLButtonElement>(".mc-bar button")!.click();
+    root.querySelector<HTMLButtonElement>(".site .mc-reset")!.click();
     await nextTick();
     expect(input()?.value).toBe("");
 
