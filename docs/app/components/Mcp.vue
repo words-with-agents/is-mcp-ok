@@ -114,9 +114,7 @@ const notes = computed(() => problems.value.filter((p) => p.severity === "info")
 const verdict = computed(() => (r.value ? mcpVerdict(r.value, problems.value) : undefined));
 const sampled = computed(() => r.value?.answers.map((a) => a.tool) ?? []);
 const prompt = computed(() =>
-  r.value && props.url
-    ? mcpFixPrompt(r.value, props.session ? "mcp-session.json" : props.url, problems.value)
-    : "",
+  r.value && props.url ? mcpFixPrompt(r.value, props.session ? "mcp-session.json" : props.url) : "",
 );
 const report = computed(() => !!r.value && !props.step);
 const canPick = computed(

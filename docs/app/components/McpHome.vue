@@ -10,7 +10,7 @@ import { copied, copy } from "../lib/ui";
   tools list whose `run_query` has `"required": true`, with the target shown as a URL's origin.
 */
 const FIX_PROMPT =
-  'Fix `run_query` in my MCP server. Its input schema has `"required": true`. Make `required` an array of property names valid in JSON Schema draft 2020-12 and draft-07 so Claude Code and VS Code keep the tool.';
+  'Replace `"required": true` in the input schema of `run_query` with an array of required property names.';
 
 const BUDGET = [
   { tool: "ask_wiki_question", description: 45, input: 148, total: 244 },
