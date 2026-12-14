@@ -437,6 +437,25 @@ export function mcpAuthPrompt(command: string, host: string, login = false): str
 /** The hosted instructions an agent follows to record a session and measure its answers. */
 export const MCP_SESSION_GUIDE = "https://ismcpok.dev/mcp-session.md";
 
+export function mcpSessionFixPrompt(problems: McpProblem[]): string {
+  const findings = problems.flatMap(({ code, items }) => {
+    const toolsByFix = new Map<string, Set<string>>();
+    for (const { tool, fix } of items) {
+      const tools = toolsByFix.get(fix) ?? new Set<string>();
+      tools.add(tool === undefined ? "server" : `\`${tool}\``);
+      toolsByFix.set(fix, tools);
+    }
+    return [...toolsByFix].map(([fix, tools]) => `- ${code} — ${[...tools].join(", ")}: ${fix}`);
+  });
+  return [
+    "Fix these MCP errors and warnings from my recorded session:",
+    "",
+    ...findings,
+    "",
+    `After fixing, follow ${MCP_SESSION_GUIDE} to record a fresh session from the updated server. Save it as fresh-session.json and run \`${localCommand("fresh-session.json")}\` to verify the fixes. Don't upload the session or link without my explicit approval.`,
+  ].join("\n");
+}
+
 /**
   The short prompt that hands answer measuring to the visitor's agent: it reads the hosted instructions, picks
   realistic arguments for the read-only tools, and comes back with a report or a link to one.

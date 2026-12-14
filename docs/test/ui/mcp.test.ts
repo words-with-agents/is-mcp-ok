@@ -1,7 +1,8 @@
-import { createSSRApp, h } from "vue";
+// @vitest-environment happy-dom
+import { createApp, createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { MCP_CLIENT_LABELS, mcpBudget, mcpReport } from "is-mcp-ok";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import deepWiki from "../../../test/fixtures/deepwiki.json";
 import Mcp from "../../app/components/Mcp.vue";
 import Overlays from "../../app/components/Overlays.vue";
@@ -170,10 +171,41 @@ describe("the MCP check's reading of an answer", () => {
     expect(mcpFixPrompt(check, URL)).toBe(
       `Run \`npx is-mcp-ok@latest ${URL}\` and fix the reported MCP errors and warnings. Rerun it to verify the fixes.`,
     );
-    expect(mcpFixPrompt(check, "mcp-session.json")).toContain(
-      "npx is-mcp-ok@latest mcp-session.json",
-    );
   });
+
+  it.each([undefined, "/session#s=recording"])(
+    "copies findings and verifies a fresh recording for a session (link: %s)",
+    async (sessionLink) => {
+      const result = {
+        ...check,
+        diagnostics: [...check.diagnostics, { ...check.diagnostics[0]!, tool: "find" }],
+      };
+      const root = document.createElement("div");
+      const app = createApp({
+        render: () => h(Mcp, { url: "Example", result, session: true, sessionLink }),
+      });
+      app.mount(root);
+      const clipboard = vi.spyOn(navigator.clipboard, "write").mockResolvedValue(undefined);
+      try {
+        root.querySelector<HTMLButtonElement>(".mc-copy")!.click();
+        const [item] = clipboard.mock.calls[0]![0];
+        const prompt = await (await item!.getType("text/plain")).text();
+        expect(prompt).toContain("MCP0005");
+        expect(prompt).toContain("`fetch_everything`: Split the tool.");
+        expect(prompt).toContain("MCP0001");
+        expect(prompt).toContain("`search`, `find`: Add `title` to the tool's annotations.");
+        expect(prompt).not.toContain("MCP0007");
+        expect(prompt).toContain("After fixing");
+        expect(prompt).toContain("record a fresh session");
+        expect(prompt).toContain("npx is-mcp-ok@latest fresh-session.json");
+        expect(prompt).not.toContain("mcp-session.json");
+        expect(prompt).not.toContain("#s=recording");
+      } finally {
+        app.unmount();
+        clipboard.mockRestore();
+      }
+    },
+  );
 
   it("includes sign-in in the verification command for a signed-in report", () => {
     expect(mcpFixPrompt({ ...check, signedIn: "browser" }, URL)).toContain(
