@@ -198,6 +198,8 @@ describe("the MCP check's reading of an answer", () => {
         expect(prompt).toContain("After fixing");
         expect(prompt).toContain("record a fresh session");
         expect(prompt).toContain("npx is-mcp-ok@latest fresh-session.json");
+        expect(prompt).toContain("`npx is-mcp-ok@latest <url> --call samples.json`");
+        expect(prompt).toContain("use that report directly");
         expect(prompt).not.toContain("mcp-session.json");
         expect(prompt).not.toContain("#s=recording");
       } finally {

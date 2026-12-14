@@ -452,7 +452,10 @@ export function mcpSessionFixPrompt(problems: McpProblem[]): string {
     "",
     ...findings,
     "",
-    `After fixing, follow ${MCP_SESSION_GUIDE} to record a fresh session from the updated server. Save it as fresh-session.json and run \`${localCommand("fresh-session.json")}\` to verify the fixes. Don't upload the session or link without my explicit approval.`,
+    `After fixing, follow ${MCP_SESSION_GUIDE} to record a fresh session from the updated server.`,
+    `- With an MCP client connection, save the recording as fresh-session.json and verify with \`${localCommand("fresh-session.json")}\`.`,
+    `- Without a client connection, use the guide's HTTP CLI path: run \`npx is-mcp-ok@latest <url> --call samples.json\` and use that report directly.`,
+    "Don't upload the session or link without my explicit approval.",
   ].join("\n");
 }
 
