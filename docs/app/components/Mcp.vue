@@ -31,6 +31,7 @@ import {
   mcpFixPrompt,
   mcpHash,
   mcpProblems,
+  mcpSessionFixPrompt,
   mcpTarget,
   mcpUrl,
   mcpVerdict,
@@ -113,11 +114,11 @@ const real = computed(() => problems.value.filter((p) => p.severity !== "info"))
 const notes = computed(() => problems.value.filter((p) => p.severity === "info"));
 const verdict = computed(() => (r.value ? mcpVerdict(r.value, problems.value) : undefined));
 const sampled = computed(() => r.value?.answers.map((a) => a.tool) ?? []);
-const prompt = computed(() =>
-  r.value && props.url
-    ? mcpFixPrompt(r.value, props.session ? "mcp-session.json" : props.url, problems.value)
-    : "",
-);
+const prompt = computed(() => {
+  if (!r.value) return "";
+  if (props.session) return mcpSessionFixPrompt(real.value);
+  return props.url ? mcpFixPrompt(r.value, props.url) : "";
+});
 const report = computed(() => !!r.value && !props.step);
 const canPick = computed(
   () =>

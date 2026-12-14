@@ -418,30 +418,9 @@ export function problemTools(problem: McpProblem) {
   return new Set(problem.items.flatMap((d) => (d.tool === undefined ? [] : [d.tool]))).size;
 }
 
-/** The request that hands every problem to the user's agent, with the command that confirms the fix. */
-export function mcpFixPrompt(r: McpCheck, url: string, problems = mcpProblems(r)): string {
-  const label = Object.fromEntries(r.clients.map((c) => [c.id, c.label]));
-  const lines = [
-    `Fix my MCP server's tools/list. ismcpok.dev checked it at ${url} against ${r.clients.length} MCP clients and found these problems, worst first:`,
-    "",
-  ];
-  let n = 0;
-  for (const p of problems.filter((p) => p.severity !== "info"))
-    for (const d of p.items) {
-      const who = d.clients.length
-        ? d.clients.map((c) => label[c] ?? c).join(", ")
-        : "every client";
-      const what = d.tool ? `tool \`${d.tool}\`` : "server";
-      lines.push(
-        `${++n}. ${d.code} (${d.severity}) ${what} in ${who}: ${d.fix} Docs: ${mcpDocs(d.code)}`,
-      );
-    }
-  lines.push(
-    "",
-    "Only change what each fix names. Where a fix asks you to choose (for example readOnlyHint), check what the tool does first.",
-    `Then run \`${localCommand(url, r.signedIn ? "login" : undefined)}\` and confirm no errors or warnings remain.`,
-  );
-  return lines.join("\n");
+export function mcpFixPrompt(r: McpCheck, url: string): string {
+  const command = localCommand(url, r.signedIn ? "login" : undefined);
+  return `Run \`${command}\` and fix the reported MCP errors and warnings. Rerun it to verify the fixes.`;
 }
 
 /**
@@ -451,12 +430,34 @@ export function mcpFixPrompt(r: McpCheck, url: string, problems = mcpProblems(r)
 */
 export function mcpAuthPrompt(command: string, host: string, login = false): string {
   return login
-    ? `Run \`${command}\`. If it shows a link to sign in to ${host}, give it to me and wait while I sign in. Then fix what it reports in my MCP server's tools/list.`
-    : `Run \`${command}\` with my token for ${host} in TOKEN, then fix what it reports in my MCP server's tools/list.`;
+    ? `Run \`${command}\`. Let me sign in to ${host} through any login link it shows, then fix the reported MCP issues.`
+    : `Run \`${command}\` with my token for ${host} in TOKEN, then fix the reported MCP issues.`;
 }
 
 /** The hosted instructions an agent follows to record a session and measure its answers. */
 export const MCP_SESSION_GUIDE = "https://ismcpok.dev/mcp-session.md";
+
+export function mcpSessionFixPrompt(problems: McpProblem[]): string {
+  const findings = problems.flatMap(({ code, items }) => {
+    const toolsByFix = new Map<string, Set<string>>();
+    for (const { tool, fix } of items) {
+      const tools = toolsByFix.get(fix) ?? new Set<string>();
+      tools.add(tool === undefined ? "server" : `\`${tool}\``);
+      toolsByFix.set(fix, tools);
+    }
+    return [...toolsByFix].map(([fix, tools]) => `- ${code} — ${[...tools].join(", ")}: ${fix}`);
+  });
+  return [
+    "Fix these MCP errors and warnings from my recorded session:",
+    "",
+    ...findings,
+    "",
+    `After fixing, follow ${MCP_SESSION_GUIDE} to record a fresh session from the updated server.`,
+    `- With an MCP client connection, save the recording as fresh-session.json and verify with \`${localCommand("fresh-session.json")}\`.`,
+    `- Without a client connection, use the guide's HTTP CLI path: run \`npx is-mcp-ok@latest <url> --call samples.json\` and use that report directly.`,
+    "Don't upload the session or link without my explicit approval.",
+  ].join("\n");
+}
 
 /**
   The short prompt that hands answer measuring to the visitor's agent: it reads the hosted instructions, picks
