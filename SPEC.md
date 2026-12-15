@@ -45,7 +45,7 @@ Checks an MCP server's `tools/list` against what each MCP client does with it. T
 
 ## The Vue console (`is-mcp-ok/console`)
 
-`docs/console.ts` exports the same Vue components the site uses. `McpConsole` takes a report and emits navigation and link requests. `McpExplorer` filters tools, resources, templates or prompts and exposes the selected item to the host. `McpAnswers` shows the cost and client findings for each call. The host owns the URL, clipboard, account, permission checks and calls. The separate build in `docs/console.vite.config.ts` leaves Vue to the host and emits scoped styles in `is-mcp-ok/console.css`. The library and CLI builds stay independent. `docs/test/ui/console.test.ts` mounts the package without Nuxt.
+`docs/console.ts` exports the same Vue components the site uses. `McpConsole` takes a report and emits navigation and link requests. `McpExplorer` filters tools, resources, templates, prompts or skills and exposes the selected item to the host. `McpAnswers` shows the cost and client findings for each call. The host owns the URL, clipboard, account, permission checks and calls. The separate build in `docs/console.vite.config.ts` leaves Vue to the host and emits scoped styles in `is-mcp-ok/console.css`. The library and CLI builds stay independent. `docs/test/ui/console.test.ts` mounts the package without Nuxt.
 
 ## The site (`docs`)
 

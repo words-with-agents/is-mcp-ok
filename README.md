@@ -72,7 +72,7 @@ const report = mcpReport(
 </template>
 ```
 
-`McpConsole` shows fixes, a client comparison and token costs. `show-tools` adds a searchable tool list. For a live connection, use `McpExplorer` with `:items`, `kind="tools"`, `"resources"` or `"prompts"`, and `v-model:selected`. Its default slot receives `{ item }` for your argument form and actions. Pass resource templates as `:templates`. Use `McpAnswers` with `:answers="[answer]"` from `checkMcpAnswer` and `:labels="MCP_CLIENT_LABELS"` to show result costs and findings.
+`McpConsole` shows fixes, a client comparison and token costs. `show-tools` adds a searchable tool list. For a live connection, use `McpExplorer` with `:items`, `kind="tools"`, `"resources"`, `"prompts"` or `"skills"`, and `v-model:selected`. Its default slot receives `{ item }` for your argument form and actions. Pass resource templates as `:templates`. For skills, pass the skill files as `:items`. The explorer selects each file by URI. Use `McpAnswers` with `:answers="[answer]"` from `checkMcpAnswer` and `:labels="MCP_CLIENT_LABELS"` to show result costs and findings.
 
 Your app handles connections, credentials and permission to call tools. The components make no requests and leave the page URL alone. Importing the checker or CLI alone needs no Vue.
 
