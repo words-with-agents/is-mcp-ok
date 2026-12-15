@@ -58,6 +58,7 @@ function openSession(connection: McpConnection, bearer?: string) {
           fetch(input, {
             ...init,
             credentials: connection.id === "app" ? "same-origin" : "omit",
+            keepalive: init?.method === "DELETE",
           }),
       },
       state,
@@ -127,6 +128,7 @@ export function createInspectorClient(endpoint: string, base: string) {
   const url = new URL(endpoint, location.origin);
   if (url.origin !== location.origin || url.username || url.password)
     throw new TypeError("Expected an MCP endpoint on this origin.");
+  // Discovery only admits this origin or the same loopback host on another port.
   const canAuthenticate = url.protocol === "https:" || isLoopback(url);
   const discovery = new AbortController();
   const connections = reactive<McpConnection[]>([]);
@@ -139,10 +141,7 @@ export function createInspectorClient(endpoint: string, base: string) {
     connection.status = "authorizing";
     connection.secondary = undefined;
     connection.server = undefined;
-    const session = openSession(
-      connection,
-      id === "app" && canAuthenticate ? token?.trim() : undefined,
-    );
+    const session = openSession(connection, canAuthenticate ? token?.trim() : undefined);
     sessions.set(id, session);
     try {
       await session.initialize();

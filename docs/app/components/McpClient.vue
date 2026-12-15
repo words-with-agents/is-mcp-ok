@@ -35,6 +35,7 @@ defineEmits<{
 defineSlots<
   McpLiveSlots & {
     server?(scope: { connection: McpConnection }): unknown;
+    serverActions?(scope: { connection: McpConnection }): unknown;
     actions?(): unknown;
     samples?(): unknown;
   }
@@ -172,6 +173,7 @@ watch([() => props.anchor, () => props.showCalls, () => props.sampling], () => {
                 {{ current.server?.version }}
               </h3>
               <code>{{ current.url }}</code>
+              <slot name="serverActions" :connection="current" />
               <p>{{ current.server?.description }}</p>
               <p>{{ current.server?.instructions }}</p>
             </section>

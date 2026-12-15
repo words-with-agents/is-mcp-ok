@@ -102,6 +102,8 @@ test("a persistent client negotiates once, pages through mixed JSON and SSE and 
   ]);
   client.dispose();
   expect(calls.at(-1)?.method).toBe("DELETE");
+  expect(calls.at(-1)?.request.keepalive).toBe(true);
+  expect(calls[0]?.request.keepalive).toBe(false);
   for (const { request } of calls.slice(2)) {
     expect(request.url).toBe(origin + "/project/mcp");
     expect(request.headers.get("mcp-session-id")).toBe("session");
@@ -131,7 +133,7 @@ test("DevTools discovery is independent and never receives app credentials, even
   ).rejects.toMatchObject({ status: 403 });
   expect(client.connections[0]?.status).toBe("signed-out");
   await client.retry("app", "different-token");
-  await client.retry("devtools", "temporary-token");
+  await client.retry("devtools");
   client.dispose();
   expect(calls.filter((c) => c.method === "tools/call")).toHaveLength(1);
   expect(JSON.stringify(client.connections)).not.toContain("token");
@@ -166,12 +168,14 @@ test("an advertised loopback sidecar uses its own port", async () => {
 });
 
 test("refuses off-origin apps and does not send bearer credentials over insecure HTTP", async () => {
-  const calls = serve();
+  const calls = serve({ path: "__mcp" });
   expect(() => createInspectorClient("https://external.test/mcp", "/")).toThrow("origin");
   vi.stubGlobal("location", new URL("http://dev.test"));
   const client = createInspectorClient("/mcp", "/app/");
   expect(client.canAuthenticate).toBe(false);
+  await vi.waitFor(() => expect(client.connections[1]?.status).toBe("connected"));
   await client.retry("app", "ignored-token");
+  await client.retry("devtools", "ignored-token");
   expect(calls.every(({ request }) => !request.headers.has("authorization"))).toBe(true);
   client.dispose();
 });
