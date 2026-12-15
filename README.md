@@ -1,4 +1,4 @@
-<h1><img src="docs/public/favicon.svg" alt="" height="28"> is-mcp-ok</h1>
+<h1><img src="https://raw.githubusercontent.com/words-with-agents/is-mcp-ok/main/docs/public/logo.svg" alt="" height="28"> is-mcp-ok</h1>
 
 <!-- automd:comark-badges packages=is-mcp-ok -->
 
@@ -104,6 +104,8 @@ For a live connection, pass `<McpClient :client="adapter" />`. The [Vite DevTool
 - Use `v-model:connection`, `v-model:view` and `v-model:selected` to keep state in your router. Pass `servers` and handle `@connect` to offer account setup. Slots for `server`, `arguments`, `result` and `error` let the host supply its own controls. Use `serverActions` to add controls below the server URL and keep the shared details.
 
 The smaller components remain available inside a `<div class="ismcpok">`. Use `McpConsole` for the report alone, `McpExplorer` for a searchable item list and `McpAnswers` for the cost and findings of a tool response. The checker and CLI work without Vue.
+
+For the same light and dark logo as the site and Vite DevTools, import `is-mcp-ok/logo.svg`.
 
 ## Repository
 

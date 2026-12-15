@@ -33,7 +33,11 @@ export default defineConfig({
   // alone), and the CLI, Node only, bundles its own copy of the library and readerly, and ships no
   // types. `dist` is cleaned once before both start.
   pack: [
-    { ...pack, entry: ["src/index.ts", "src/fixtures.ts", "src/vite.ts"] },
+    {
+      ...pack,
+      entry: ["src/index.ts", "src/fixtures.ts", "src/vite.ts"],
+      copy: [{ from: "docs/public/logo.svg", to: "dist/panel" }],
+    },
     {
       ...pack,
       entry: { cli: "src/cli/main.ts" },
