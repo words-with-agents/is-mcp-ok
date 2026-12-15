@@ -61,6 +61,8 @@ export interface McpReportOptions {
   clients?: McpClient[];
   /** Check Copilot Studio specifically on its standard harness. */
   copilotStudioStandard?: boolean;
+  /** The client-configured server alias used to prefix tool names. */
+  serverName?: string;
   /** The endpoint the list was read from, which the diagnostics' messages name. */
   url?: string;
 }
@@ -72,6 +74,7 @@ export interface McpReportOptions {
 export function mcpReport(list: McpSession, options: McpReportOptions = {}): McpReport {
   const diagnostics = checkMcpToolList(list, {
     ...(options.clients ? { clients: options.clients } : {}),
+    ...(options.serverName ? { serverName: options.serverName } : {}),
     ...(options.copilotStudioStandard ? { copilotStudioStandard: true } : {}),
     ...(options.url ? { url: options.url } : {}),
   });

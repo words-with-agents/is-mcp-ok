@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- the report ships as a Vue library without Nuxt
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
-import McpExplorer from "./McpExplorer.vue";
+import McpReportTools from "./McpReportTools.vue";
 import McpAdvice from "./McpAdvice.vue";
 import McpAnswers from "./McpAnswers.vue";
 import McpBudget from "./McpBudget.vue";
@@ -11,7 +11,6 @@ import McpStatusIcon from "./McpStatusIcon.vue";
 import {
   type McpCheck,
   type McpProblem as McpProblemGroup,
-  mcpAnchor,
   mcpProblems,
   mcpVerdict,
   mcpTarget,
@@ -40,11 +39,6 @@ const notes = computed(() => problems.value.filter((p) => p.severity === "info")
 const verdict = computed(() => mcpVerdict(r.value, problems.value));
 const tab = ref<"fixes" | "clients" | "cost" | "tools">(props.showCalls ? "cost" : "fixes");
 
-const tool = ref<string>();
-const tools = computed(() => r.value.matrix.tools.map(({ tool: name }) => ({ name })));
-const cost = computed(() => r.value.budget.tools.find((row) => row.tool === tool.value));
-const issues = computed(() => r.value.diagnostics.filter((d) => d.tool === tool.value));
-const answers = computed(() => r.value.answers.filter((a) => a.tool === tool.value));
 const code = ref("");
 const current = computed(() => real.value.find((p) => p.code === code.value) ?? real.value[0]);
 const groups = computed(() =>
@@ -100,7 +94,6 @@ async function aim(focus = false, anchor = props.anchor ?? "") {
 watch(
   [r, () => props.showCalls, () => props.sampling],
   () => {
-    tool.value = undefined;
     code.value = "";
     tab.value = props.showCalls ? "cost" : "fixes";
     if (!props.showCalls) void aim();
@@ -120,6 +113,7 @@ function go(anchor: string) {
   emit("navigate", anchor);
   void aim(true, anchor);
 }
+defineExpose({ go });
 </script>
 
 <template>
@@ -140,7 +134,7 @@ function go(anchor: string) {
         Token cost
       </button>
       <button
-        v-if="showTools && tools.length"
+        v-if="showTools && r.matrix.tools.length"
         type="button"
         :aria-pressed="tab === 'tools'"
         @click="tab = 'tools'"
@@ -149,19 +143,7 @@ function go(anchor: string) {
       </button>
       <slot name="actions" />
     </nav>
-    <McpExplorer v-if="tab === 'tools'" v-model:selected="tool" :items="tools" label="Tools">
-      <p v-if="cost">
-        ~{{ fmt(cost.total) }} Claude tokens · {{ fmt(cost.description) }} for the description ·
-        {{ fmt(cost.inputSchema) }} for the input schema
-      </p>
-      <p v-if="!issues.length">No tool-specific findings.</p>
-      <p v-for="issue in issues" :key="issue.code">
-        <button type="button" class="mc-more" @click="go(mcpAnchor(issue))">
-          {{ issue.code }} · {{ issue.fix }}
-        </button>
-      </p>
-      <McpAnswers v-if="answers.length" :answers="answers" :labels="labels" />
-    </McpExplorer>
+    <McpReportTools v-if="tab === 'tools'" :report="r" @navigate="go" />
     <section v-show="tab === 'fixes'" aria-label="Fixes">
       <div v-if="current" class="mc-split" :class="{ 'mc-single': real.length === 1 }">
         <template v-if="real.length > 1">

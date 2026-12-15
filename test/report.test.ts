@@ -39,6 +39,14 @@ test("mcpReport holds checkMcpToolList's diagnostics and a cell per client and t
   }
 });
 
+test("mcpReport checks prefixes using the configured server alias", () => {
+  const item = { tools: [{ name: "a".repeat(100) }] };
+  const names = (serverName: string) =>
+    mcpReport(item, { serverName }).diagnostics.flatMap((d) => d.findings.map((f) => f.rule));
+  expect(names("s".repeat(21))).not.toContain("codex/name-length");
+  expect(names("s".repeat(22))).toContain("codex/name-length");
+});
+
 test("mcpReport checks only the clients it is given", () => {
   const report = mcpReport(list, { clients: ["codex"] });
   expect(report.clients).toEqual([{ id: "codex", label: "Codex" }]);
