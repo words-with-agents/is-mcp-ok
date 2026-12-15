@@ -13,6 +13,6 @@ export default defineConfig({
       cssFileName: "console",
       fileName: () => "console.mjs",
     },
-    rolldownOptions: { external: ["vue"] },
+    rolldownOptions: { external: ["vue", "is-mcp-ok"] },
   },
 });

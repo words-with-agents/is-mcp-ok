@@ -1371,6 +1371,9 @@
 :where(.ismcpok) .land.mc-report {
   padding-bottom: 0;
 }
+:where(.ismcpok) .mc-report .w {
+  max-width: 1280px;
+}
 :where(.ismcpok) .mc-report .mc {
   padding-bottom: 24px;
 }
@@ -1744,6 +1747,7 @@
   }
 }
 :where(.ismcpok) .mc-more {
+  text-align: start;
   justify-self: start;
   min-height: 44px;
   font-size: 13px;

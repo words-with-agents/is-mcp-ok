@@ -3,7 +3,7 @@
   /* The base step: 6px controls (the kit's --ui-radius is 1.5×). */
   --radius: 0.25rem;
 
-  --background: var(--page-background);
+  --background: var(--page-background, var(--card));
   --signal: #ff5521;
   --foreground: #1c1c1a;
   --card: #ffffff;
