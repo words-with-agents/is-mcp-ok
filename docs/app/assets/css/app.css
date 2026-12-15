@@ -116,11 +116,10 @@
 :where(.ismcpok) .lock span span {
   color: var(--signal);
 }
-:where(.ismcpok) .lock > svg {
+:where(.ismcpok) .lock > img {
   flex: none;
   width: 24px;
   height: 24px;
-  overflow: visible;
 }
 :where(.ismcpok) .home-link {
   display: inline-flex;
@@ -1971,7 +1970,7 @@
     font-size: 19px;
     gap: 8px;
   }
-  :where(.ismcpok) .lock > svg {
+  :where(.ismcpok) .lock > img {
     width: 19px;
     height: 19px;
   }

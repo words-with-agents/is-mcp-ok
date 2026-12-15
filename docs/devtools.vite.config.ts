@@ -7,5 +7,5 @@ export default defineConfig({
   base: "./",
   publicDir: false,
   plugins: [vue()],
-  build: { outDir: "../../../dist/panel", emptyOutDir: true },
+  build: { outDir: "../../../dist/panel", emptyOutDir: false },
 });

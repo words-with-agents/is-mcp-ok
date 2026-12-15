@@ -26,6 +26,7 @@
       "import": "./dist/console.mjs"
     },
     "./console.css": "./dist/console.css",
+    "./logo.svg": "./dist/panel/logo.svg",
     "./vite": "./dist/vite.mjs"
   },
   "publishConfig": {

@@ -25,13 +25,14 @@ test("the public Vite plugin mounts one prebuilt panel under the app base", () =
   expect(register).toHaveBeenCalledExactlyOnceWith({
     id: "is-mcp-ok",
     title: "MCP client",
-    icon: "ph:stethoscope",
+    icon: "/shop/__mcp-client/logo.svg",
     type: "iframe",
     url: "/shop/__mcp-client/",
   });
   expect(hostStatic).toHaveBeenCalledTimes(1);
   const [base, directory] = hostStatic.mock.calls[0]!;
   expect(base).toBe("/shop/__mcp-client/");
+  expect(readFileSync(join(directory, "logo.svg"))).toEqual(readFileSync("docs/public/logo.svg"));
   const html = readFileSync(join(directory, "index.html"), "utf8");
   const assets = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((match) => match[1]!);
   expect(assets.length).toBeGreaterThanOrEqual(2);

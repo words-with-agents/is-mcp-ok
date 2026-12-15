@@ -44,7 +44,7 @@ export function mcpInspector({ endpoint }: { endpoint: string }) {
           response.end(JSON.stringify({ base, endpoint }));
         });
         views.hostStatic(url, `${import.meta.dirname}/panel`);
-        docks.register({ id, title: "MCP client", icon: "ph:stethoscope", type: "iframe", url });
+        docks.register({ id, title: "MCP client", icon: `${url}logo.svg`, type: "iframe", url });
       },
     },
   };
