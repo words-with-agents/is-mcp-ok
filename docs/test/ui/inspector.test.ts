@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { createApp, nextTick } from "vue";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
-import Panel from "../../app/devtools/Panel.vue";
+import Panel from "../../app/devtools/Panel.client.vue";
 
 function serve(locked = "/mcp") {
   const calls: Request[] = [];

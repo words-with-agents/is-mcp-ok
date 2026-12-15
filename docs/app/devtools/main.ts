@@ -1,5 +1,5 @@
 import { createApp } from "vue";
-import Panel from "./Panel.vue";
+import Panel from "./Panel.client.vue";
 import "../assets/css/console.css";
 
 async function mount() {

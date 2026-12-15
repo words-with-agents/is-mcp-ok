@@ -5,13 +5,6 @@ import { isRecord, parseJson } from "../../../src/json";
 import { isLoopback } from "../../../src/oauth";
 import type { McpClientAdapter, McpConnection, McpOutcome } from "./client";
 
-const lists = {
-  tools: ["tools/list", "tools"],
-  prompts: ["prompts/list", "prompts"],
-  resources: ["resources/list", "resources"],
-  "resource-templates": ["resources/templates/list", "resourceTemplates"],
-} as const;
-
 // Vite's hub advertises its own HTTP service relative to its connection descriptor.
 // An optional sidecar can change the port on loopback, never the host.
 async function discover(base: string, signal: AbortSignal) {
@@ -167,7 +160,7 @@ export function createInspectorClient(endpoint: string, base: string) {
   async function execute(
     id: string,
     method: string,
-    params: object,
+    params: { name: string; arguments: Record<string, unknown> } | { uri: string },
     signal: AbortSignal,
   ): Promise<McpOutcome> {
     const start = performance.now();
@@ -180,15 +173,16 @@ export function createInspectorClient(endpoint: string, base: string) {
   const client: McpClientAdapter = {
     connections,
     async list({ id, kind }, signal) {
-      const [method, key] = lists[kind];
+      const templates = kind === "resource-templates";
+      const method = templates ? "resources/templates/list" : `${kind}/list`;
+      const key = templates ? "resourceTemplates" : kind;
       try {
         return await sessions
           .get(id)!
           .run((client) => client.list(method, key, (items) => items.map(item)), signal);
       } catch (error) {
         // Servers can expose fixed resources without implementing resource templates.
-        if (kind === "resource-templates" && error instanceof McpRpcError && error.code === -32601)
-          return [];
+        if (templates && error instanceof McpRpcError && error.code === -32601) return [];
         throw error;
       }
     },
