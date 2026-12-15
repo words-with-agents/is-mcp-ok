@@ -1,6 +1,6 @@
 {
   "name": "is-mcp-ok",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Checks an MCP server's tools/list against what each MCP client does with it; runs in Node, the browser and a Cloudflare Worker.",
   "homepage": "https://ismcpok.dev",
   "bugs": "https://github.com/words-with-agents/is-mcp-ok/issues",
