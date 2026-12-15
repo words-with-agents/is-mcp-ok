@@ -3,7 +3,7 @@ import { createApp, nextTick } from "vue";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import Panel from "../../app/devtools/Panel.client.vue";
 
-function serve(locked = "/mcp") {
+function serve(locked = "/mcp", tools?: object[]) {
   const calls: Request[] = [];
   vi.stubGlobal("location", new URL("http://localhost:5173"));
   vi.stubGlobal("fetch", async (input: URL | string, init: RequestInit) => {
@@ -16,13 +16,14 @@ function serve(locked = "/mcp") {
     if (path === locked && !request.headers.has("authorization"))
       return new Response(null, { status: 401 });
     const { method, id } = await request.json();
+    if (method === "tools/list") return Response.json({ id, result: { tools } });
     if (method === "notifications/initialized") return new Response(null, { status: 202 });
     return Response.json(
       {
         id,
         result: {
           protocolVersion: "2025-06-18",
-          capabilities: {},
+          capabilities: tools ? { tools: {} } : {},
           serverInfo: { name: path === "/mcp" ? "Greeter" : "DevTools", version: "1.0" },
           instructions: "Local server details",
         },
@@ -53,6 +54,16 @@ function mount() {
   }
   return { root, server, token, submit, click };
 }
+
+it("keeps an unmarked tool inspectable and explains why Run is unavailable", async () => {
+  serve("", [{ name: "write", description: "Update a record." }]);
+  const { root, click } = mount();
+  await vi.waitFor(() => expect(root.querySelector(".mc-entry")).toBeTruthy());
+  await click(".mc-entry");
+  expect(root.textContent).toContain("Update a record.");
+  expect(root.textContent).toContain("Inspection only");
+  expect(root.querySelector(".mc-run")).toBeNull();
+});
 
 it("retries a signed-out app and replaces the token form with its server information", async () => {
   serve();

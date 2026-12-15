@@ -69,7 +69,7 @@ export default defineConfig({
 });
 ```
 
-Open **MCP client** in the Vite DevTools dock. Run a tool, then open **Doctor** to check the list and the result without running the tool again. Switch connections to inspect Vite DevTools' own MCP server when it advertises one.
+Open **MCP client** in the Vite DevTools dock. You can inspect every tool and run those marked with `readOnlyHint: true`. Run a read-only tool, then open **Doctor** to check the list and the result without running the tool again. Switch connections to inspect Vite DevTools' own MCP server when it advertises one.
 
 Use a path on the app's origin, including any base path, without a query or fragment. The app connection uses your app session. The DevTools connection sends no cookies. For a server that requires a bearer token, open **Server** and check the URL. If you already have access to public tools, select **Reconnect with a token**. Each connection keeps its own token in memory. Token entry requires HTTPS or localhost. Reconnecting never repeats a tool call.
 

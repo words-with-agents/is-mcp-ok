@@ -1,6 +1,12 @@
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- the inspector runs without Nuxt
-import { reactive } from "vue";
-import { createRequester, McpFetchError, McpRpcError, readBody } from "../../../src/fetch";
+import { reactive, shallowRef } from "vue";
+import {
+  createRequester,
+  McpFetchError,
+  McpRpcError,
+  readBody,
+  toolReadOnlyHints,
+} from "../../../src/fetch";
 import { isRecord, parseJson } from "../../../src/json";
 import { isLoopback } from "../../../src/oauth";
 import type { McpClientAdapter, McpConnection, McpOutcome } from "./client";
@@ -39,6 +45,8 @@ async function discover(base: string, signal: AbortSignal) {
 
 function openSession(connection: McpConnection, bearer?: string) {
   const controller = new AbortController();
+  const hints = shallowRef<Map<string, boolean>>();
+  let revision = 0;
   const state = { id: 0 };
   const url = new URL(connection.url);
   function requester(signal?: AbortSignal) {
@@ -84,6 +92,18 @@ function openSession(connection: McpConnection, bearer?: string) {
 
   return {
     run,
+    canCall: (name: string) => connection.status === "connected" && hints.value?.get(name) === true,
+    async listTools(signal: AbortSignal) {
+      const current = ++revision;
+      hints.value = undefined;
+      const tools = await run(
+        (client) => client.list("tools/list", "tools", (items) => items.map(item)),
+        signal,
+      );
+      signal.throwIfAborted();
+      if (current === revision) hints.value = toolReadOnlyHints(tools);
+      return tools;
+    },
     async initialize() {
       const result = await run((client) => client.initialize());
       controller.signal.throwIfAborted();
@@ -170,9 +190,16 @@ export function createInspectorClient(endpoint: string, base: string) {
     return { result, durationMs: Math.round(performance.now() - start) };
   }
 
+  function callRestriction(id: string, tool: string) {
+    if (!sessions.get(id)?.canCall(tool))
+      return "Inspection only. The server must mark every entry for this tool as read-only.";
+  }
+
   const client: McpClientAdapter = {
+    callRestriction,
     connections,
     async list({ id, kind }, signal) {
+      if (kind === "tools") return sessions.get(id)!.listTools(signal);
       const templates = kind === "resource-templates";
       const method = templates ? "resources/templates/list" : `${kind}/list`;
       const key = templates ? "resourceTemplates" : kind;
@@ -186,8 +213,11 @@ export function createInspectorClient(endpoint: string, base: string) {
         throw error;
       }
     },
-    call: ({ id, tool: name, arguments: args }, signal) =>
-      execute(id, "tools/call", { name, arguments: args }, signal),
+    async call({ id, tool: name, arguments: args }, signal) {
+      const restriction = callRestriction(id, name);
+      if (restriction) throw new Error(restriction);
+      return execute(id, "tools/call", { name, arguments: args }, signal);
+    },
     prompt: ({ id, name, arguments: args }, signal) =>
       execute(id, "prompts/get", { name, arguments: args }, signal),
     read: ({ id, uri }, signal) => execute(id, "resources/read", { uri }, signal),

@@ -103,6 +103,17 @@ export interface McpRefusedCall {
   status?: number;
 }
 
+/** A name listed twice is read-only only when every entry says so. */
+export function toolReadOnlyHints(tools: readonly Record<string, unknown>[]) {
+  const hints = new Map<string, boolean>();
+  for (const { name, annotations } of tools) {
+    if (typeof name !== "string") continue;
+    const readOnly = isRecord(annotations) && annotations.readOnlyHint === true;
+    hints.set(name, (hints.get(name) ?? true) && readOnly);
+  }
+  return hints;
+}
+
 /**
  * Connects like `fetchMcpToolList`, then calls each listed read-only tool of `calls` in the same
  * MCP session and records its answer. A tool that isn't listed, isn't marked read-only, or whose
@@ -115,13 +126,7 @@ export async function fetchMcpSession(
   const requester = connect(url, options);
   try {
     const list = await readToolList(requester);
-    // A name listed twice is read-only only when every entry says so.
-    const readOnly = new Map<string, boolean>();
-    for (const tool of list.tools)
-      readOnly.set(
-        tool.name,
-        (readOnly.get(tool.name) ?? true) && tool.annotations?.readOnlyHint === true,
-      );
+    const readOnly = toolReadOnlyHints(list.tools);
     const made: McpCall[] = [];
     const refused: McpRefusedCall[] = [];
     for (const call of typeof calls === "function" ? calls(list) : calls) {

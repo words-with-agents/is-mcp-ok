@@ -4,6 +4,9 @@ import { createInspectorClient } from "../app/lib/inspector.ts";
 const origin = "http://127.0.0.1:5173";
 const descriptor = "/app/__devtools/__connection.json";
 const signal = new AbortController().signal;
+function readOnly(name: string) {
+  return { name, annotations: { readOnlyHint: true } };
+}
 const initialize = {
   serverInfo: { name: "Greeter", version: "2.0", description: "Local example" },
   capabilities: { tools: {}, prompts: {}, resources: {} },
@@ -56,7 +59,7 @@ test("a persistent client negotiates once, pages through mixed JSON and SSE and 
             `data: ${JSON.stringify({ id, result: { tools: [{ name: "second" }] } })}\n\n`,
             { headers: { "content-type": "text/event-stream" } },
           )
-        : Response.json({ id, result: { tools: [{ name: "first" }], nextCursor: "page2" } });
+        : Response.json({ id, result: { tools: [readOnly("first")], nextCursor: "page2" } });
     if (method === "resources/list")
       return Response.json({ id, result: { resources: [{ uri: "skill://local/README.md" }] } });
     if (method === "resources/templates/list")
@@ -80,7 +83,7 @@ test("a persistent client negotiates once, pages through mixed JSON and SSE and 
   expect(calls.map((c) => c.method)).toEqual(["initialize", "GET", "notifications/initialized"]);
   const id = "app";
   expect(await client.list({ id, kind: "tools" }, signal)).toEqual([
-    { name: "first" },
+    readOnly("first"),
     { name: "second" },
   ]);
   expect(await client.list({ id, kind: "resources" }, signal)).toEqual([
@@ -114,10 +117,44 @@ test("a persistent client negotiates once, pages through mixed JSON and SSE and 
   expect(calls.filter((c) => c.id).map((c) => c.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
 });
 
+test("only calls tools marked read-only across the complete current session list", async () => {
+  const calls = serve(undefined, ({ id, method, params }) => {
+    if (method === "tools/list")
+      return Response.json({
+        id,
+        result: params.cursor
+          ? { tools: [{ name: "duplicate" }, readOnly("safe")] }
+          : {
+              tools: [
+                { name: "unmarked" },
+                { name: "write", annotations: { readOnlyHint: false } },
+                readOnly("duplicate"),
+              ],
+              nextCursor: "next",
+            },
+      });
+  });
+  const client = createInspectorClient("/mcp", "/");
+  await vi.waitFor(() => expect(client.connections[0]?.status).toBe("connected"));
+  const call = (tool: string) => client.call!({ id: "app", tool, arguments: {} }, signal);
+  expect(await client.list({ id: "app", kind: "tools" }, signal)).toHaveLength(5);
+  for (const name of ["unknown", "unmarked", "write", "duplicate"])
+    await expect(call(name)).rejects.toThrow("read-only");
+  await call("safe");
+  await client.retry("app");
+  await expect(call("safe")).rejects.toThrow("read-only");
+  expect(
+    calls.filter(({ method }) => method === "tools/call").map(({ params }) => params.name),
+  ).toEqual(["safe"]);
+  client.dispose();
+});
+
 test("DevTools discovery is independent and never receives app credentials, even when the app needs a new session", async () => {
-  const calls = serve({ path: "__mcp" }, ({ request, method }) => {
+  const calls = serve({ path: "__mcp" }, ({ request, method, id }) => {
     if (request.url !== origin + "/mcp") return;
     if (!request.headers.get("authorization")) return new Response(null, { status: 401 });
+    if (method === "tools/list")
+      return Response.json({ id, result: { tools: [readOnly("once")] } });
     if (method === "tools/call") return new Response(null, { status: 403 });
   });
   const client = createInspectorClient("/mcp", "/app/");
@@ -128,6 +165,7 @@ test("DevTools discovery is independent and never receives app credentials, even
   expect(calls.find((c) => c.method === "GET")?.request.url).toBe(origin + descriptor);
   await client.retry("app", "temporary-token");
   expect(client.connections[0]?.status).toBe("connected");
+  await client.list({ id: "app", kind: "tools" }, signal);
   await expect(
     client.call!({ id: "app", tool: "once", arguments: {} }, signal),
   ).rejects.toMatchObject({ status: 403 });
@@ -195,7 +233,9 @@ test("an unsupported templates method does not hide resources or mask other fail
 });
 
 test("an interrupted call stops immediately and leaves the connection usable", async () => {
-  const calls = serve(undefined, ({ request, method }) => {
+  const calls = serve(undefined, ({ request, method, id }) => {
+    if (method === "tools/list")
+      return Response.json({ id, result: { tools: [readOnly("wait")] } });
     if (method === "tools/call")
       return new Promise<Response>((_, reject) => {
         request.signal.addEventListener("abort", () => reject(request.signal.reason));
@@ -203,6 +243,7 @@ test("an interrupted call stops immediately and leaves the connection usable", a
   });
   const client = createInspectorClient("/mcp", "/");
   await vi.waitFor(() => expect(client.connections[0]?.status).toBe("connected"));
+  await client.list({ id: "app", kind: "tools" }, signal);
   const action = new AbortController();
   const result = client.call!({ id: "app", tool: "wait", arguments: {} }, action.signal);
   action.abort();
