@@ -3,8 +3,8 @@ import { computed, nextTick, reactive, ref, useId, watch } from "vue";
 import McpImpact from "./McpImpact.vue";
 import McpStatusIcon from "./McpStatusIcon.vue";
 import CopyIcon from "./CopyIcon.vue";
-import { nth } from "~/lib/nth";
-import { copied, hideTip, tipUnder } from "../lib/ui";
+import { nth } from "../lib/nth";
+import { copied, hideTip, tipUnder } from "../lib/reportUi";
 import {
   andList,
   plural,

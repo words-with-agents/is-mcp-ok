@@ -29,7 +29,7 @@ const report = (name: keyof typeof mcpSessionFixtures): McpCheck =>
   mcpReport(mcpSessionFixtures[name]);
 /** The rendered text of one section, from its heading to the next one, tags and comments stripped. */
 function section(html: string, heading: string) {
-  const start = html.indexOf(heading === "mc-answers" ? 'id="mc-answers"' : heading);
+  const start = html.indexOf(heading === "mc-answers" ? 'id="mc-answers-' : heading);
   expect(start, heading).toBeGreaterThan(-1);
   const end = html.indexOf("<h3", start + 1);
   return html

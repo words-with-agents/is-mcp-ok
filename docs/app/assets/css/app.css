@@ -1381,8 +1381,12 @@
   color: var(--muted-foreground);
   font-size: 13px;
 }
+:where(.ismcpok) .mc-main > .mc-explorer {
+  height: min(60vh, 36rem);
+}
 :where(.ismcpok) .mc-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: clamp(16px, 3vw, 26px);
   margin-bottom: 26px;
   border-bottom: 1px solid var(--border);
@@ -1634,12 +1638,25 @@
 :where(.ismcpok) .mc-clients {
   min-width: 0;
   .mc-overview,
+  .mc-comparison-filter,
   .mc-tools li,
   .mc-legend,
   .mc-legend span {
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+  .mc-comparison-filter {
+    margin-inline-start: auto;
+    flex-wrap: wrap;
+  }
+  .mc-client-filter {
+    font: inherit;
+    padding: 5px 8px;
+    color: var(--foreground);
+    background-color: var(--card);
+    border: 1px solid var(--input);
+    border-radius: 6px;
   }
   .mc-overview {
     justify-content: space-between;

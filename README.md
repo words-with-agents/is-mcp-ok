@@ -50,6 +50,32 @@ const list = await fetchMcpToolList("https://mcp.example.com/mcp");
 for (const d of checkMcpToolList(list)) console.log(d.code, d.severity, mcpDocsUrl(d.code));
 ```
 
+## Embed the Vue console
+
+With Vue 3.5, show the same report as ismcpok.dev from a tools list you already have.
+
+```vue
+<script setup lang="ts">
+import { mcpReport, normalizeToolList } from "is-mcp-ok";
+import { McpConsole } from "is-mcp-ok/console";
+import "is-mcp-ok/console.css";
+
+const report = mcpReport(
+  normalizeToolList({ tools: [{ name: "search", inputSchema: { type: "object" } }] }),
+);
+</script>
+
+<template>
+  <div class="ismcpok">
+    <McpConsole :report="report" show-tools />
+  </div>
+</template>
+```
+
+`McpConsole` shows fixes, a client comparison and token costs. `show-tools` adds a searchable tool list. For a live connection, use `McpExplorer` with `:items`, `kind="tools"`, `"resources"` or `"prompts"`, and `v-model:selected`. Its default slot receives `{ item }` for your argument form and actions. Pass resource templates as `:templates`. Use `McpAnswers` with `:answers="[answer]"` from `checkMcpAnswer` and `:labels="MCP_CLIENT_LABELS"` to show result costs and findings.
+
+Your app handles connections, credentials and permission to call tools. The components make no requests and leave the page URL alone. Importing the checker or CLI alone needs no Vue.
+
 ## Repository
 
 `src` is the `is-mcp-ok` package on npm, with the CLI in `src/cli`. `docs` is ismcpok.dev: the check page at `/`, its API and fixture servers, and the docs at `/docs`. `SPEC.md` describes how the parts fit, and `AGENTS.md` lists the rules a change must keep.

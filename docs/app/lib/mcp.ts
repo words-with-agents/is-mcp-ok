@@ -4,7 +4,7 @@
 */
 
 import { localCommand } from "../../shared/localCommand";
-import { esc } from "./ui";
+import { esc } from "./reportUi";
 
 /**
   The clients the check covers, for the home before any result. The library's `MCP_CLIENT_LABELS` holds the same list;
@@ -250,10 +250,11 @@ export interface McpClientCell {
   first: Finding | undefined;
 }
 
-export function mcpClients(r: McpCheck) {
+export function mcpClients(r: McpCheck, client = "") {
   const rows = new Map<string | undefined, Map<string, Finding[]>>();
   for (const d of r.diagnostics) {
     for (const f of d.findings) {
+      if (client && f.client !== client) continue;
       const row = rows.get(d.tool) ?? new Map<string, Finding[]>();
       rows.set(d.tool, row);
       const cell = row.get(f.client) ?? [];
@@ -262,7 +263,9 @@ export function mcpClients(r: McpCheck) {
     }
   }
   const status = clientStatus(r);
-  const clients = [...r.clients].sort((a, b) => RANK[status.get(b.id)!] - RANK[status.get(a.id)!]);
+  const clients = r.clients
+    .filter((c) => !client || c.id === client)
+    .sort((a, b) => RANK[status.get(b.id)!] - RANK[status.get(a.id)!]);
   const severities = new Set<McpStatus>();
   const tools = [...rows]
     .map(([tool, row]) => {
