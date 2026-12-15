@@ -1638,6 +1638,7 @@
 :where(.ismcpok) .mc-clients {
   min-width: 0;
   .mc-overview,
+  .mc-comparison-filter,
   .mc-tools li,
   .mc-legend,
   .mc-legend span {
@@ -1645,8 +1646,11 @@
     align-items: center;
     gap: 6px;
   }
-  .mc-client-filter {
+  .mc-comparison-filter {
     margin-inline-start: auto;
+    flex-wrap: wrap;
+  }
+  .mc-client-filter {
     font: inherit;
     padding: 5px 8px;
     color: var(--foreground);

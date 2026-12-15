@@ -4,6 +4,7 @@ import { createApp, h, nextTick, ref, type VNode } from "vue";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import Mcp from "../../app/components/Mcp.vue";
 import McpClients from "../../app/components/McpClients.vue";
+import McpConsole from "../../app/components/McpConsole.vue";
 import { type McpCheck, type McpCheckDiagnostic, mcpClients } from "../../app/lib/mcp";
 
 const ok = { status: "ok" as const };
@@ -82,6 +83,27 @@ function mountReport(render: () => VNode) {
 }
 
 describe("the MCP report's clients and fixes", () => {
+  it("labels the comparison filter and leaves the overall verdict and notes intact", async () => {
+    const root = mountReport(() => h(McpConsole, { report: check }));
+    const filter = root.querySelector<HTMLSelectElement>(".mc-client-filter")!;
+    const verdict = root.querySelector(".mc-checks .mc-summary")!;
+    const notes = root.querySelector(".mc-checks .mc-probs")!;
+    const overall = verdict.textContent;
+    const allNotes = notes.textContent;
+    expect(filter.labels?.[0]?.textContent).toContain("Filter client comparison");
+    expect(overall).toContain("Overall compatibility");
+    expect(root.querySelector(".mc-notes")?.textContent).toContain("all checked clients");
+    filter.value = "codex";
+    filter.dispatchEvent(new Event("change"));
+    await nextTick();
+    expect(root.querySelectorAll(".mc-clients thead th")).toHaveLength(2);
+    expect(
+      root.querySelector(".mc-clients thead th:nth-child(2)")?.getAttribute("aria-label"),
+    ).toBe("Codex");
+    expect(verdict.textContent).toBe(overall);
+    expect(notes.textContent).toBe(allNotes);
+  });
+
   it("sorts clients by severity and puts server findings above affected tools", () => {
     const { clients, tools, clear } = mcpClients({
       ...check,

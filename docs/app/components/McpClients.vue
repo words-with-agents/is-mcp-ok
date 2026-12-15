@@ -22,18 +22,15 @@ const selected = shallowRef<McpClientCell>();
   <div class="mc-clients">
     <div class="mc-overview">
       <slot />
-      <select
-        v-if="report.clients.length > 1"
-        v-model="filter"
-        class="mc-client-filter"
-        aria-label="Filter by MCP client"
-        @change="selected = undefined"
-      >
-        <option value="">All clients</option>
-        <option v-for="client in report.clients" :key="client.id" :value="client.id">
-          {{ client.label }}
-        </option>
-      </select>
+      <label v-if="report.clients.length > 1" class="mc-comparison-filter">
+        Filter client comparison
+        <select v-model="filter" class="mc-client-filter" @change="selected = undefined">
+          <option value="">All clients</option>
+          <option v-for="client in report.clients" :key="client.id" :value="client.id">
+            {{ client.label }}
+          </option>
+        </select>
+      </label>
       <div v-if="grid.tools.length" class="mc-legend">
         <template v-for="(label, status) in labels" :key="status">
           <span v-if="grid.severities.has(status)"

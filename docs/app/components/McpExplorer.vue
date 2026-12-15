@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- hosts mount the explorer without Nuxt
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, useTemplateRef } from "vue";
 import { mcpItemKey, type McpItem } from "../lib/items";
 
 const props = withDefaults(
@@ -16,6 +16,25 @@ const props = withDefaults(
 
 const selected = defineModel<string>("selected");
 const filter = ref("");
+const search = useTemplateRef<HTMLInputElement>("search");
+const back = useTemplateRef<HTMLButtonElement>("back");
+let origin: HTMLButtonElement | undefined;
+
+async function open(key: string, event: MouseEvent) {
+  origin = event.currentTarget as HTMLButtonElement;
+  selected.value = key;
+  await nextTick();
+  if (selected.value === key && back.value?.getClientRects().length) back.value.focus();
+}
+
+async function close() {
+  const row = origin?.getAttribute("aria-current") === "true" ? origin : undefined;
+  origin = undefined;
+  selected.value = undefined;
+  await nextTick();
+  if (!current.value) (row?.isConnected ? row : search.value)?.focus();
+}
+
 const query = computed(() => filter.value.trim().toLowerCase());
 function text(value: unknown) {
   return typeof value === "string" ? value : "";
@@ -49,6 +68,7 @@ function caption(item: McpItem) {
     <section class="mc-browser" :class="{ 'mc-has-item': current }" :aria-label="label || kind">
       <div class="mc-filter">
         <input
+          ref="search"
           v-model="filter"
           type="search"
           :placeholder="`Filter ${kind}…`"
@@ -73,7 +93,7 @@ function caption(item: McpItem) {
               type="button"
               class="mc-entry"
               :aria-current="selected === mcpItemKey(item) || undefined"
-              @click="selected = mcpItemKey(item)"
+              @click="open(mcpItemKey(item), $event)"
             >
               <strong>{{
                 kind === "resources" ? text(item.title) || text(item.name) : text(item.name)
@@ -91,9 +111,7 @@ function caption(item: McpItem) {
       :aria-label="text(current.name) || mcpItemKey(current)"
     >
       <header>
-        <button type="button" class="mc-back" @click="selected = undefined">
-          ← All {{ kind }}
-        </button>
+        <button ref="back" type="button" class="mc-back" @click="close">← All {{ kind }}</button>
         <div>
           <h3>{{ text(current.name) || mcpItemKey(current) }}</h3>
           <slot name="badges" :item="current" />
@@ -103,6 +121,7 @@ function caption(item: McpItem) {
           text(current.title)
         }}</b>
         <code v-if="text(current.uri)">{{ text(current.uri) }}</code>
+        <code v-if="text(current.uriTemplate)">{{ text(current.uriTemplate) }}</code>
         <p v-if="text(current.description)">{{ text(current.description) }}</p>
       </header>
       <slot :item="current" />

@@ -47,11 +47,12 @@ it("opens a tool and its fix without changing the host's route or making a reque
 it("filters templates and selects the URI when resource names repeat", async () => {
   const root = document.createElement("div");
   const select = vi.fn();
+  const uriTemplate = "docs:{workspace}/{project}/{directory}/{subdirectory}/{path}";
   const app = createApp({
     render: () =>
       h(McpExplorer, {
         items: [{ name: "doc", uri: "docs:home" }],
-        templates: [{ name: "doc", uriTemplate: "docs:{path}" }],
+        templates: [{ name: "doc", uriTemplate }],
         kind: "resources",
         "onUpdate:selected": select,
       }),
@@ -64,9 +65,40 @@ it("filters templates and selects the URI when resource names repeat", async () 
     await nextTick();
     expect(root.querySelectorAll(".mc-entry")).toHaveLength(1);
     root.querySelector<HTMLButtonElement>(".mc-entry")!.click();
-    expect(select).toHaveBeenCalledWith("docs:{path}");
+    expect(select).toHaveBeenCalledWith(uriTemplate);
+    await nextTick();
+    expect(root.querySelector(".mc-detail header code")?.textContent).toBe(uriTemplate);
   } finally {
     app.unmount();
+  }
+});
+
+it.each([true, false])("moves focus only when the Back button is visible (%s)", async (narrow) => {
+  const root = document.createElement("div");
+  document.body.append(root);
+  const app = createApp(McpExplorer, { items: [{ name: "first" }, { name: "second" }] });
+  const boxes = vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return (this.matches(".mc-back") && !narrow ? [] : [new DOMRect()]) as unknown as DOMRectList;
+  });
+  try {
+    app.mount(root);
+    const row = root.querySelectorAll<HTMLButtonElement>(".mc-entry")[1]!;
+    row.focus();
+    row.click();
+    await nextTick();
+    const back = root.querySelector<HTMLButtonElement>(".mc-back")!;
+    expect(document.activeElement).toBe(narrow ? back : row);
+    if (narrow) {
+      back.click();
+      await nextTick();
+      expect(document.activeElement).toBe(row);
+    }
+  } finally {
+    boxes.mockRestore();
+    app.unmount();
+    root.remove();
   }
 });
 

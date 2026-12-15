@@ -215,11 +215,11 @@ function go(anchor: string) {
     <section v-show="tab === 'clients'" class="mc-checks" aria-label="Client checks">
       <McpClients :report="r" @go="go">
         <h2 class="mc-summary">
-          <b v-if="verdict.title">{{ verdict.title }}</b>{{ verdict.detail }}
+          Overall compatibility: <b v-if="verdict.title">{{ verdict.title }}</b>{{ verdict.detail }}
         </h2>
       </McpClients>
       <template v-if="notes.length">
-        <h3 class="mc-notes">Notes on client behavior</h3>
+        <h3 class="mc-notes">Notes on client behavior (all checked clients)</h3>
         <ol class="mc-probs">
           <McpProblem
             v-for="p in notes"
