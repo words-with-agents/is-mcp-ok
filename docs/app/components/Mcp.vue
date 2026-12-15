@@ -1,24 +1,18 @@
 <script setup lang="ts">
-import { useEventListener, usePreferredReducedMotion } from "@vueuse/core";
-import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { useEventListener } from "@vueuse/core";
+import { computed, onMounted, ref, watch } from "vue";
+import McpConsole from "./McpConsole.vue";
 import { localCommand } from "../../shared/localCommand";
 import Cmd from "./Cmd.vue";
 import CopyIcon from "./CopyIcon.vue";
-import McpAdvice from "./McpAdvice.vue";
-import McpAnswers from "./McpAnswers.vue";
-import McpBudget from "./McpBudget.vue";
 import McpClientMark from "./McpClientMark.vue";
-import McpClients from "./McpClients.vue";
 import McpHome from "./McpHome.vue";
-import McpProblem from "./McpProblem.vue";
 import McpSamples from "./McpSamples.vue";
-import McpStatusIcon from "./McpStatusIcon.vue";
 import McpStep from "./McpStep.vue";
 import SiteTop from "./SiteTop.vue";
 import {
   type McpCheck,
   type McpCheckError,
-  type McpProblem as McpProblemGroup,
   type McpRefusedCall,
   type McpSampleCall,
   type McpSamplePreview,
@@ -32,16 +26,10 @@ import {
   mcpHash,
   mcpProblems,
   mcpSessionFixPrompt,
-  mcpTarget,
   mcpUrl,
-  mcpVerdict,
   plural,
-  problemClients,
-  problemLabel,
-  problemTools,
   shortUrl,
 } from "../lib/mcp";
-import { fmt } from "../lib/format";
 import { copied, copy } from "../lib/ui";
 
 /**
@@ -106,13 +94,8 @@ function check(value = draft.value) {
 }
 
 const r = computed(() => (props.pending ? undefined : props.result));
-const labels = computed(() =>
-  Object.fromEntries(r.value?.clients.map((c) => [c.id, c.label]) ?? []),
-);
 const problems = computed(() => (r.value ? mcpProblems(r.value) : []));
 const real = computed(() => problems.value.filter((p) => p.severity !== "info"));
-const notes = computed(() => problems.value.filter((p) => p.severity === "info"));
-const verdict = computed(() => (r.value ? mcpVerdict(r.value, problems.value) : undefined));
 const sampled = computed(() => r.value?.answers.map((a) => a.tool) ?? []);
 const prompt = computed(() => {
   if (!r.value) return "";
@@ -138,89 +121,22 @@ const showCalls = computed(
       (props.canSample && r.value?.answers.length)
     ),
 );
-const tab = ref<"fixes" | "clients" | "cost">(showCalls.value ? "cost" : "fixes");
 const showCi = ref(false);
-const code = ref("");
-const current = computed(() => real.value.find((p) => p.code === code.value) ?? real.value[0]);
-const groups = computed(() =>
-  (["error", "warn"] as const)
-    .map((severity) => ({
-      label: severity === "error" ? "Blocking" : "Warnings",
-      issues: real.value.filter((p) => p.severity === severity),
-    }))
-    .filter((g) => g.issues.length),
-);
-function scope(p: McpProblemGroup) {
-  const clients = problemClients(p);
-  const [first] = clients;
-  const who =
-    first && clients.length === 1
-      ? first === "claude-directory"
-        ? "Directory review"
-        : labels.value[first]
-      : plural(clients.length, "client");
-  const count = problemTools(p);
-  return [count ? plural(count, "tool") : "Server", clients.length && who]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-// The problem the URL fragment points at: marked, unfolded and scrolled to whenever a result lands or the fragment changes.
-// Shallow, so `target.problem` stays the very object `problems` holds and the cards can compare against it.
-const target = shallowRef<ReturnType<typeof mcpTarget>>();
-// A card's id is its code, on the first card of each code: notes on a code can follow its problems.
-const cardIds = computed(() => {
-  const ids = new Map<McpProblemGroup, string>();
-  for (const p of problems.value) if (![...ids.values()].includes(p.code)) ids.set(p, p.code);
-  return ids;
+watch(r, () => {
+  showCi.value = false;
 });
-const motion = usePreferredReducedMotion();
-const reportMain = useTemplateRef<HTMLElement>("reportMain");
-async function aim(focus = false, anchor = props.session ? "" : anchorOf(location.hash)) {
-  target.value = r.value ? mcpTarget(problems.value, anchor) : undefined;
-  if (!target.value) return;
-  const problem = target.value.problem;
-  tab.value = problem.severity === "info" ? "clients" : "fixes";
-  if (tab.value === "fixes") code.value = problem.code;
-  await nextTick();
-  const el =
-    reportMain.value?.querySelector<HTMLElement>(".mc-prob[data-on] li[data-on]") ??
-    reportMain.value?.querySelector<HTMLElement>(".mc-prob[data-on]");
-  if (focus) el?.focus({ preventScroll: true });
-  el?.scrollIntoView({
-    block: "center",
-    behavior: motion.value === "reduce" ? "auto" : "smooth",
-  });
+const anchor = ref("");
+function readAnchor() {
+  anchor.value = props.session ? "" : anchorOf(location.hash);
 }
-watch(
-  [r, showCalls, () => props.sampling],
-  () => {
-    showCi.value = false;
-    code.value = "";
-    tab.value = showCalls.value ? "cost" : "fixes";
-    if (!showCalls.value) void aim();
-  },
-  { flush: "post" },
-);
-useEventListener("hashchange", () => aim());
-onMounted(() => {
-  if (r.value) void aim();
-});
-/** Puts an anchor in the address bar and copies the whole link, the server's URL with it. */
-function link(anchor: string) {
-  if (props.session && !props.sessionLink) return;
-  // A session's fragment is the session itself, so its link goes out whole, without the anchor.
-  if (!props.session) history.replaceState(history.state, "", mcpHash(anchor));
-  target.value = mcpTarget(problems.value, anchor);
-  copy(props.sessionLink ?? location.href, "Link copied", `link:${anchor}`);
+onMounted(readAnchor);
+useEventListener("hashchange", readAnchor);
+function navigate(id: string) {
+  if (!props.session) history.replaceState(history.state, "", mcpHash(id));
 }
-/** Shows the problem an anchor names, as a shared link would, without copying anything. */
-function go(anchor: string) {
-  if (props.session) {
-    return void aim(true, anchor);
-  }
-  history.replaceState(history.state, "", mcpHash(anchor));
-  void aim(true);
+function link(id: string) {
+  navigate(id);
+  copy(props.sessionLink ?? location.href, "Link copied", `link:${id}`);
 }
 
 const failed = computed(() => (props.pending ? undefined : props.error));
@@ -383,158 +299,68 @@ const ask = computed(() =>
             </p>
           </div>
 
-          <McpStep
-            v-else-if="r && step"
-            :url="url ?? ''"
-            :reading="step === 'reading'"
-            :preview="samplePreview"
-            :refused="previewRefused"
-            :signed-in="r.signedIn === 'browser'"
-            @call="emit('sample', $event)"
-            @skip="emit('skipStep')"
-          />
+          <template v-else-if="r">
+            <McpStep
+              v-if="step"
+              :url="url ?? ''"
+              :reading="step === 'reading'"
+              :preview="samplePreview"
+              :refused="previewRefused"
+              :signed-in="r.signedIn === 'browser'"
+              @call="emit('sample', $event)"
+              @skip="emit('skipStep')"
+            />
 
-          <template v-else-if="r && verdict">
-            <div ref="reportMain" class="mc-main">
-              <nav class="mc-tabs" aria-label="Report">
-                <button type="button" :aria-pressed="tab === 'fixes'" @click="tab = 'fixes'">
-                  Fixes <span>{{ real.length }}</span>
-                </button>
-                <button type="button" :aria-pressed="tab === 'clients'" @click="tab = 'clients'">
-                  Clients
-                </button>
-                <button
-                  v-if="r.advice.length || r.budget.tools.length || r.answers.length || showCalls"
-                  type="button"
-                  :aria-pressed="tab === 'cost'"
-                  @click="tab = 'cost'"
-                >
-                  Token cost
-                </button>
-                <button
-                  v-if="canPick"
-                  type="button"
-                  class="mc-try-tools"
-                  @click="emit('reopenStep')"
-                >
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 12 12"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-linejoin="round"
-                    stroke-width="1.25"
-                    aria-hidden="true"
+            <KeepAlive>
+              <McpConsole
+                v-if="!step"
+                :report="r"
+                show-tools
+                :server="session ? url : host"
+                :anchor="anchor"
+                :shareable="!session || !!sessionLink"
+                :show-calls="showCalls"
+                :sampling="sampling"
+                @link="link"
+                @navigate="navigate"
+              >
+                <template #actions>
+                  <button
+                    v-if="canPick"
+                    type="button"
+                    class="mc-try-tools"
+                    @click="emit('reopenStep')"
                   >
-                    <path d="M3 1.5 10 6 3 10.5Z" />
-                  </svg>
-                  Try tools
-                </button>
-              </nav>
-              <section v-show="tab === 'fixes'" aria-label="Fixes">
-                <div v-if="current" class="mc-split" :class="{ 'mc-single': real.length === 1 }">
-                  <template v-if="real.length > 1">
-                    <span class="mc-select">
-                      <select
-                        class="mc-picker"
-                        :value="current.code"
-                        aria-label="Choose a problem"
-                        @change="code = ($event.target as HTMLSelectElement).value"
-                      >
-                        <optgroup v-for="group in groups" :key="group.label" :label="group.label">
-                          <option v-for="p in group.issues" :key="p.code" :value="p.code">
-                            {{ problemLabel(p) }}
-                          </option>
-                        </optgroup>
-                      </select>
-                    </span>
-                    <aside aria-label="Problems">
-                      <div v-for="group in groups" :key="group.label">
-                        <h2>{{ group.label }} <span>{{ group.issues.length }}</span></h2>
-                        <button
-                          v-for="p in group.issues"
-                          :key="p.code"
-                          type="button"
-                          :aria-pressed="current.code === p.code"
-                          @click="code = p.code"
-                        >
-                          <span>{{ problemLabel(p) }}<small>{{ scope(p) }}</small></span>
-                        </button>
-                      </div>
-                    </aside>
-                  </template>
-                  <ol class="mc-probs">
-                    <McpProblem
-                      :id="current.code"
-                      :key="current.code"
-                      :problem="current"
-                      :server="r.server?.name || (session ? url : host)"
-                      :labels="labels"
-                      :tools="r.toolCount"
-                      :target="target?.problem === current ? target : undefined"
-                      :no-copy="session && !sessionLink"
-                      @link="link"
-                    />
-                  </ol>
-                </div>
-                <h2 v-else class="mc-summary">
-                  <McpStatusIcon :status="verdict.status" />{{ verdict.detail }}
-                </h2>
-              </section>
-              <section v-show="tab === 'clients'" class="mc-checks" aria-label="Client checks">
-                <McpClients :report="r" @go="go">
-                  <h2 class="mc-summary">
-                    <b v-if="verdict.title">{{ verdict.title }}</b>{{ verdict.detail }}
-                  </h2>
-                </McpClients>
-                <template v-if="notes.length">
-                  <h3 class="mc-notes">Notes on client behavior</h3>
-                  <ol class="mc-probs">
-                    <McpProblem
-                      v-for="p in notes"
-                      :id="cardIds.get(p)"
-                      :key="p.code"
-                      :problem="p"
-                      :labels="labels"
-                      :tools="r.toolCount"
-                      :target="target?.problem === p ? target : undefined"
-                      :no-copy="session && !sessionLink"
-                      @link="link"
-                    />
-                  </ol>
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 12 12"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-linejoin="round"
+                      stroke-width="1.25"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 1.5 10 6 3 10.5Z" />
+                    </svg>
+                    Try tools
+                  </button>
                 </template>
-              </section>
-              <section v-show="tab === 'cost'" class="mc-measurements" aria-label="Token cost">
-                <McpAnswers
-                  v-if="r.answers.length && !sampling"
-                  :answers="r.answers"
-                  :labels="labels"
-                />
-                <details
-                  v-if="r.advice.length || r.budget.tools.length"
-                  :open="!r.answers.length && !showCalls"
-                >
-                  <summary class="mc-sh">Tools list · ~{{ fmt(r.budget.total) }} tokens</summary>
-                  <McpBudget v-if="r.budget.tools.length" :budget="r.budget" />
-                  <details v-if="r.advice.length" class="mc-advice">
-                    <summary>Advice on the tools list</summary>
-                    <McpAdvice :advice="r.advice" />
-                  </details>
-                </details>
-                <McpSamples
-                  v-if="showCalls"
-                  :class="{ 'mc-pending': sampling || sampleFailed || !r.budget.tools.length }"
-                  :url="url ?? ''"
-                  :sampled="sampled"
-                  :refused="refused"
-                  :sampling="sampling"
-                  :failed="sampleFailed"
-                  :no-read-only="samplePreview?.length === 0"
-                />
-              </section>
-            </div>
-            <p v-if="session" class="mc-privacy mc-small">
+                <template #samples>
+                  <McpSamples
+                    v-if="showCalls"
+                    :class="{ 'mc-pending': sampling || sampleFailed || !r.budget.tools.length }"
+                    :url="url ?? ''"
+                    :sampled="sampled"
+                    :refused="refused"
+                    :sampling="sampling"
+                    :failed="sampleFailed"
+                    :no-read-only="samplePreview?.length === 0"
+                  />
+                </template>
+              </McpConsole>
+            </KeepAlive>
+            <p v-if="session && !step" class="mc-privacy mc-small">
               Checked in this tab.
               {{
                 sessionLink

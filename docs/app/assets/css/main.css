@@ -10,4 +10,4 @@
 @import "@vite-hub/kit/styles/tokens.css";
 @import "@vite-hub/kit/styles/default.scoped.css";
 @import "./tokens.css";
-@import "./app.css";
+@import "./console.css";

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, useId } from "vue";
 import McpList from "./McpList.vue";
 import { fmt } from "../lib/format";
 import {
@@ -12,9 +12,14 @@ import {
   placesOf,
   plural,
 } from "../lib/mcp";
-const props = defineProps<{ answers: McpCheckAnswer[]; labels: Record<string, string> }>();
+const props = defineProps<{
+  answers: McpCheckAnswer[];
+  labels: Record<string, string>;
+  open?: boolean;
+}>();
 
-const expanded = ref<number>();
+const heading = `mc-answers-${useId()}`;
+const expanded = ref<number | undefined>(props.open ? props.answers[0]?.call : undefined);
 const total = computed(() => props.answers.reduce((n, a) => n + a.tokens, 0));
 const savings = computed(() => props.answers.reduce((n, a) => n + a.removable.tokens, 0));
 const rows = computed(() =>
@@ -24,8 +29,8 @@ const causes = (a: McpCheckAnswer) => [...a.causes].sort((x, y) => y.tokens - x.
 </script>
 
 <template>
-  <section class="mc-sec" aria-labelledby="mc-answers">
-    <h3 id="mc-answers" class="mc-sh">
+  <section class="mc-sec" :aria-labelledby="heading">
+    <h3 :id="heading" class="mc-sh">
       {{ plural(answers.length, "answer") }} · ~{{ fmt(total) }} tokens
       <span class="mc-saving">~{{ fmt(savings) }} removable</span>
     </h3>

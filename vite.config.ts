@@ -20,13 +20,12 @@ const generated = ["src/generated/**"];
 // What `nuxt build` and `wrangler dev` write in docs.
 const nuxtOutput = ["docs/.nuxt/**", "docs/.output/**", "docs/.vitehub/**", "docs/.wrangler/**"];
 
-// ESM only, and publint fails the build on a broken package.json.
+// The build runs publint after the optional Vue entry is ready.
 const pack: PackUserConfig = {
   format: ["esm"],
   fixedExtension: true,
   dts: true,
   clean: true,
-  publint: true,
 };
 
 export default defineConfig({

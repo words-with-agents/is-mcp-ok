@@ -20,14 +20,19 @@
   "exports": {
     ".": "./dist/index.mjs",
     "./fixtures": "./dist/fixtures.mjs",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./console": {
+      "types": "./dist/console/console.d.ts",
+      "import": "./dist/console.mjs"
+    },
+    "./console.css": "./dist/console.css"
   },
   "publishConfig": {
     "access": "public",
     "provenance": true
   },
   "scripts": {
-    "build": "vp pack",
+    "build": "vp pack && pnpm --filter is-mcp-ok-docs build:console && publint",
     "lint": "vp lint",
     "fmt": "vp fmt",
     "typecheck": "tsrs --noEmit && pnpm --filter is-mcp-ok-docs typecheck",
@@ -51,6 +56,14 @@
     "typescript": "catalog:",
     "vite-doctor": "catalog:",
     "vite-plus": "catalog:"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "vue": {
+      "optional": true
+    }
   },
   "engines": {
     "node": ">=22.12.0"

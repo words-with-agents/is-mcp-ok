@@ -8,7 +8,8 @@ import McpStatusIcon from "./McpStatusIcon.vue";
 
 const props = defineProps<{ report: McpCheck }>();
 defineEmits<{ go: [anchor: string] }>();
-const grid = computed(() => mcpClients(props.report));
+const filter = shallowRef("");
+const grid = computed(() => mcpClients(props.report, filter.value));
 const labels = { error: "Error", warn: "Warning", info: "Note" };
 const short: Record<string, string> = {
   "claude-directory": "Directory",
@@ -21,6 +22,18 @@ const selected = shallowRef<McpClientCell>();
   <div class="mc-clients">
     <div class="mc-overview">
       <slot />
+      <select
+        v-if="report.clients.length > 1"
+        v-model="filter"
+        class="mc-client-filter"
+        aria-label="Filter by MCP client"
+        @change="selected = undefined"
+      >
+        <option value="">All clients</option>
+        <option v-for="client in report.clients" :key="client.id" :value="client.id">
+          {{ client.label }}
+        </option>
+      </select>
       <div v-if="grid.tools.length" class="mc-legend">
         <template v-for="(label, status) in labels" :key="status">
           <span v-if="grid.severities.has(status)"

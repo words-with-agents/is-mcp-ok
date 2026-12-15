@@ -3,6 +3,8 @@ import viteHubNuxt from "vite-hub/nuxt";
 
 export default defineNuxtConfig({
   compatibilityDate: "2026-11-01",
+  // Nuxt's template types and the app must use the same Vue when the package has its own peer.
+  typescript: { tsConfig: { compilerOptions: { paths: { vue: ["../node_modules/vue"] } } } },
   modules: [
     "vite-doctor/nuxt",
     "@nuxt/ui",
