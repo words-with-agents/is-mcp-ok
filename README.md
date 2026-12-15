@@ -57,7 +57,7 @@ With Vue 3.5, show the same report as ismcpok.dev from a tools list you already 
 ```vue
 <script setup lang="ts">
 import { mcpReport, normalizeToolList } from "is-mcp-ok";
-import { McpConsole } from "is-mcp-ok/console";
+import { McpClient } from "is-mcp-ok/console";
 import "is-mcp-ok/console.css";
 
 const report = mcpReport(
@@ -66,15 +66,19 @@ const report = mcpReport(
 </script>
 
 <template>
-  <div class="ismcpok">
-    <McpConsole :report="report" show-tools />
-  </div>
+  <McpClient :report="report" />
 </template>
 ```
 
-`McpConsole` shows fixes, a client comparison and token costs. `show-tools` adds a searchable tool list. For a live connection, use `McpExplorer` with `:items`, `kind="tools"`, `"resources"` or `"prompts"`, and `v-model:selected`. Its default slot receives `{ item }` for your argument form and actions. Pass resource templates as `:templates`. Use `McpAnswers` with `:answers="[answer]"` from `checkMcpAnswer` and `:labels="MCP_CLIENT_LABELS"` to show result costs and findings.
+With a report, the client opens **Doctor**. Switch to **Tools** to filter tools, see their cost and jump to a finding. This mode needs no connection. To check a client-specific server alias, pass `{ serverName }` as the second argument to `mcpReport`.
 
-Your app handles connections, credentials and permission to call tools. The components make no requests and leave the page URL alone. Importing the checker or CLI alone needs no Vue.
+For a live connection, pass `<McpClient :client="adapter" />`. The [Vite DevTools example](examples/vite-devtools) shows a complete `McpClientAdapter` with a local tool. Import the same stylesheet in each host.
+
+- Supply `connections` and `list({ id, kind }, signal)`. Each list returns all items of that kind. The client shows the views the server supports. Skills come from resources with a `skill://` URI.
+- Add `call`, `prompt` or `read` to enable the matching actions. Each method receives an input and an abort signal. The host checks permissions and keeps credentials private. Doctor checks the current tools and responses without repeating a request.
+- Use `v-model:connection`, `v-model:view` and `v-model:selected` to keep state in your router. Pass `servers` and handle `@connect` to offer account setup. Slots for `server`, `arguments`, `result` and `error` let the host supply its own controls.
+
+The smaller components remain available inside a `<div class="ismcpok">`. Use `McpConsole` for the report alone, `McpExplorer` for a searchable item list and `McpAnswers` for the cost and findings of a tool response. The checker and CLI work without Vue.
 
 ## Repository
 

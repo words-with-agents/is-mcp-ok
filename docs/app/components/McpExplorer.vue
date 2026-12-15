@@ -7,7 +7,7 @@ const props = withDefaults(
   defineProps<{
     items: McpItem[];
     templates?: McpItem[];
-    kind?: "tools" | "resources" | "prompts";
+    kind?: "tools" | "resources" | "prompts" | "skills";
     label?: string;
     loading?: boolean;
   }>(),
@@ -57,8 +57,9 @@ const current = computed(() => {
   const match = (item: McpItem) => mcpItemKey(item) === selected.value;
   return props.items.find(match) ?? props.templates?.find(match);
 });
+const resourceList = computed(() => props.kind === "resources" || props.kind === "skills");
 function caption(item: McpItem) {
-  if (props.kind === "resources") return mcpItemKey(item);
+  if (resourceList.value) return mcpItemKey(item);
   return text(item.description).trim().split("\n")[0] || text(item.title);
 }
 </script>
@@ -96,7 +97,7 @@ function caption(item: McpItem) {
               @click="open(mcpItemKey(item), $event)"
             >
               <strong>{{
-                kind === "resources" ? text(item.title) || text(item.name) : text(item.name)
+                resourceList ? text(item.title) || text(item.name) : text(item.name)
               }}</strong>
               <span v-if="caption(item)">{{ caption(item) }}</span>
             </button>
@@ -127,8 +128,7 @@ function caption(item: McpItem) {
       <slot :item="current" />
     </section>
     <p v-else-if="items.length || templates?.length" class="mc-choose">
-      Choose {{ kind === "resources" ? "a resource" : kind === "tools" ? "a tool" : "a prompt" }} to
-      inspect it.
+      Choose a {{ kind.slice(0, -1) }} to inspect it.
     </p>
   </div>
 </template>

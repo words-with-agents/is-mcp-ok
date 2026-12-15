@@ -1,0 +1,216 @@
+<script setup lang="ts">
+// doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- the same entry runs in Vue hosts and on the Nuxt site
+import { computed, defineAsyncComponent, nextTick, useTemplateRef, watch } from "vue";
+import {
+  itemKind,
+  supports,
+  type McpClientAdapter,
+  type McpConnection,
+  type McpView,
+  type McpLiveSlots,
+  type McpConnect,
+} from "../lib/client";
+import { plural, type McpCheck } from "../lib/mcp";
+import McpAccounts from "./McpAccounts.vue";
+import McpConsole from "./McpConsole.vue";
+import McpPicker from "./McpPicker.vue";
+import McpReportTools from "./McpReportTools.vue";
+import McpViewIcon from "./McpViewIcon.vue";
+
+const McpLive = defineAsyncComponent(() => import("./McpLive.vue"));
+const props = defineProps<{
+  client?: McpClientAdapter;
+  report?: McpCheck;
+  server?: string;
+  anchor?: string;
+  shareable?: boolean;
+  showCalls?: boolean;
+  sampling?: boolean;
+}>();
+defineEmits<{
+  link: [anchor: string];
+  navigate: [anchor: string];
+  connect: [request?: McpConnect];
+}>();
+defineSlots<
+  McpLiveSlots & {
+    server?(scope: { connection: McpConnection }): unknown;
+    actions?(): unknown;
+    samples?(): unknown;
+  }
+>();
+const connection = defineModel<string>("connection");
+const view = defineModel<string>("view");
+const selected = defineModel<string>("selected");
+const doctor = useTemplateRef("doctor");
+const live = useTemplateRef<{ findings: number }>("live");
+const current = computed(() => {
+  const connections = props.client?.connections;
+  return connections?.find(({ id }) => id === connection.value) ?? connections?.[0];
+});
+const views = ["tools", "prompts", "resources", "skills", "server", "doctor"] as const;
+const available = computed(() =>
+  views.filter((tab) => {
+    if (props.report) return tab === "tools" || tab === "doctor";
+    const kind = itemKind(tab);
+    if (kind === "server") return true;
+    return current.value && supports(current.value, kind === "skills" ? "resources" : kind);
+  }),
+);
+const active = computed(
+  () =>
+    available.value.find((tab) => tab === view.value) ??
+    (props.report ? "doctor" : available.value[0]!),
+);
+const kind = computed(() => itemKind(active.value));
+const count = computed(() => props.report?.diagnostics.length ?? live.value?.findings);
+function label(tab: McpView) {
+  return tab[0]!.toUpperCase() + tab.slice(1);
+}
+function switchView(tab: McpView) {
+  if (itemKind(tab) !== kind.value) selected.value = undefined;
+  view.value = tab;
+}
+function switchAccount(id: string) {
+  if (current.value?.id === id) return;
+  selected.value = undefined;
+  connection.value = id;
+}
+async function navigate(anchor: string) {
+  view.value = "doctor";
+  await nextTick();
+  doctor.value?.go(anchor);
+}
+watch([() => props.anchor, () => props.showCalls, () => props.sampling], () => {
+  if (props.report) view.value = "doctor";
+});
+</script>
+
+<template>
+  <div class="ismcpok mc-client" :class="{ 'mc-saved': report }">
+    <div class="mc-shell">
+      <div v-if="report || current" class="mc-rail">
+        <McpAccounts
+          v-if="client && current"
+          :client
+          :current
+          @select="switchAccount"
+          @connect="$emit('connect', $event)"
+        />
+        <nav aria-label="Connection views">
+          <button
+            v-for="tab in available"
+            :key="tab"
+            class="mc-rail-button"
+            type="button"
+            :aria-current="active === tab ? 'page' : undefined"
+            @click="switchView(tab)"
+          >
+            <McpViewIcon :name="tab" />{{ label(tab) }}
+            <span v-if="tab === 'doctor' && count" class="mc-findings"
+              >{{ count }} <span class="sr">findings</span></span
+            >
+          </button>
+        </nav>
+        <McpPicker class="mc-view-picker" menu :label="`Choose view, ${label(active)}`">
+          <template #trigger
+            ><McpViewIcon :name="active" />{{ label(active) }}<McpViewIcon name="down"
+          /></template>
+          <template #default="{ close }">
+            <button
+              v-for="tab in available"
+              :key="tab"
+              role="menuitem"
+              class="mc-rail-button"
+              type="button"
+              :aria-current="active === tab ? 'page' : undefined"
+              @click="
+                close();
+                switchView(tab);
+              "
+            >
+              <McpViewIcon :name="tab" />{{ label(tab) }}
+            </button>
+          </template>
+        </McpPicker>
+      </div>
+      <div v-if="report" class="mc-report-body mc-res">
+        <p class="sr" role="status">
+          {{ plural(report.toolCount, "tool") }},
+          {{ plural(report.diagnostics.filter((d) => d.severity === "error").length, "error") }},
+          {{ plural(report.diagnostics.filter((d) => d.severity === "warn").length, "warning") }},
+          {{ plural(report.diagnostics.filter((d) => d.severity === "info").length, "note") }}.
+        </p>
+        <McpConsole
+          v-show="active === 'doctor'"
+          ref="doctor"
+          :report
+          :server
+          :anchor
+          :shareable
+          :show-calls
+          :sampling
+          @link="$emit('link', $event)"
+          @navigate="$emit('navigate', $event)"
+        >
+          <template #actions><slot name="actions" /></template>
+          <template #samples><slot name="samples" /></template>
+        </McpConsole>
+        <McpReportTools
+          v-if="active === 'tools'"
+          v-model:selected="selected"
+          :report
+          @navigate="navigate"
+        />
+      </div>
+      <template v-else-if="client && current">
+        <div v-if="kind === 'server'" class="mc-server" :key="current.id">
+          <slot name="server" :connection="current">
+            <section aria-label="Server" class="mc-page">
+              <h3>
+                {{ current.server?.title ?? current.server?.name ?? current.label }}
+                {{ current.server?.version }}
+              </h3>
+              <code>{{ current.url }}</code>
+              <p>{{ current.server?.description }}</p>
+              <p>{{ current.server?.instructions }}</p>
+            </section>
+          </slot>
+        </div>
+        <McpLive
+          v-else
+          ref="live"
+          :key="JSON.stringify([current.id, kind])"
+          v-model:selected="selected"
+          :client
+          :connection="current"
+          :kind
+          :doctor="active === 'doctor'"
+        >
+          <template v-if="$slots.arguments" #arguments="scope"
+            ><slot name="arguments" v-bind="scope"
+          /></template>
+          <template v-if="$slots.result" #result="scope"
+            ><slot name="result" v-bind="scope"
+          /></template>
+          <template v-if="$slots.error" #error="scope"
+            ><slot name="error" v-bind="scope"
+          /></template>
+        </McpLive>
+      </template>
+      <div v-else class="mc-page">
+        <button
+          v-if="client?.servers"
+          class="mc-rail-button"
+          type="button"
+          @click="$emit('connect')"
+        >
+          Connect to a server
+        </button>
+        <p v-else>No MCP connections.</p>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style src="../assets/css/client.css"></style>

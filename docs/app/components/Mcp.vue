@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useEventListener } from "@vueuse/core";
 import { computed, onMounted, ref, watch } from "vue";
-import McpConsole from "./McpConsole.vue";
+import McpClient from "./McpClient.vue";
 import { localCommand } from "../../shared/localCommand";
 import Cmd from "./Cmd.vue";
 import CopyIcon from "./CopyIcon.vue";
@@ -312,10 +312,9 @@ const ask = computed(() =>
             />
 
             <KeepAlive>
-              <McpConsole
+              <McpClient
                 v-if="!step"
                 :report="r"
-                show-tools
                 :server="session ? url : host"
                 :anchor="anchor"
                 :shareable="!session || !!sessionLink"
@@ -358,7 +357,7 @@ const ask = computed(() =>
                     :no-read-only="samplePreview?.length === 0"
                   />
                 </template>
-              </McpConsole>
+              </McpClient>
             </KeepAlive>
             <p v-if="session && !step" class="mc-privacy mc-small">
               Checked in this tab.

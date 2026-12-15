@@ -1,0 +1,82 @@
+<script setup lang="ts">
+// doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- the standalone argument form has no Nuxt auto-imports
+import { computed, useId, useTemplateRef } from "vue";
+import { isMcpItem, type McpItem } from "../lib/items";
+const props = defineProps<{ schema: McpItem; values: McpItem }>();
+const emit = defineEmits<{ change: [name: string, value: unknown] }>();
+const group = useId();
+const form = useTemplateRef<HTMLFormElement>("form");
+defineExpose({ validate: () => form.value?.reportValidity() });
+const fields = computed(() =>
+  Object.entries(isMcpItem(props.schema.properties) ? props.schema.properties : {}).map(
+    ([name, value]) => {
+      const field = isMcpItem(value) ? value : {};
+      const options = Array.isArray(field.enum)
+        ? field.enum
+        : field.type === "boolean"
+          ? [true, false]
+          : undefined;
+      return {
+        name,
+        options,
+        type: field.type,
+        description: field.description,
+        required: Array.isArray(props.schema.required) && props.schema.required.includes(name),
+      };
+    },
+  ),
+);
+function edit(name: string, type: unknown, event: Event) {
+  const input = event.currentTarget;
+  if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) return;
+  let value: unknown = input.value || undefined;
+  if (value && input instanceof HTMLInputElement && input.type === "number")
+    value = input.valueAsNumber;
+  input.setCustomValidity("");
+  if (value && (type === "object" || type === "array")) {
+    try {
+      value = JSON.parse(input.value);
+    } catch {
+      input.setCustomValidity("Enter valid JSON.");
+      return;
+    }
+  }
+  emit("change", name, value);
+}
+</script>
+<template>
+  <form ref="form" class="mc-arguments" @submit.prevent>
+    <div v-for="field in fields" :key="field.name" class="mc-input">
+      <fieldset v-if="field.options">
+        <legend>{{ field.name }}</legend>
+        <label v-for="option in field.options" :key="String(option)">
+          <input
+            type="radio"
+            :name="group + field.name"
+            :checked="values[field.name] === option"
+            :required="field.required"
+            @change="emit('change', field.name, option)"
+          />{{ String(option) }}
+        </label>
+      </fieldset>
+      <label v-else>
+        {{ field.name }}
+        <textarea
+          v-if="field.type === 'object' || field.type === 'array'"
+          :required="field.required"
+          placeholder="JSON"
+          @input="edit(field.name, field.type, $event)"
+        />
+        <input
+          v-else
+          :type="field.type === 'integer' || field.type === 'number' ? 'number' : 'text'"
+          :required="field.required"
+          :step="field.type === 'integer' ? 1 : 'any'"
+          autocomplete="off"
+          @input="edit(field.name, field.type, $event)"
+        />
+      </label>
+      <small v-if="field.description">{{ field.description }}</small>
+    </div>
+  </form>
+</template>

@@ -73,6 +73,38 @@ it("filters templates and selects the URI when resource names repeat", async () 
   }
 });
 
+it("shows skill labels and selects a skill by URI", async () => {
+  const root = document.createElement("div");
+  document.body.append(root);
+  const uri = "skill://billing/SKILL.md";
+  const items = shallowRef<McpItem[]>([]);
+  const app = createApp({
+    render: () => h(McpExplorer, { kind: "skills", items: items.value }),
+  });
+  try {
+    app.mount(root);
+    expect(root.querySelector("input")?.getAttribute("aria-label")).toBe("Filter skills");
+    expect(root.textContent).toContain("This server lists no skills.");
+    items.value = [{ name: "SKILL.md", title: "Billing", uri }];
+    await nextTick();
+    expect(root.textContent).toContain("Choose a skill to inspect it.");
+    const row = root.querySelector<HTMLButtonElement>(".mc-entry")!;
+    expect(row.querySelector("strong")?.textContent).toBe("Billing");
+    expect(row.querySelector("span")?.textContent).toBe(uri);
+    row.click();
+    await nextTick();
+    expect(root.querySelector(".mc-detail header code")?.textContent).toBe(uri);
+    const back = root.querySelector<HTMLButtonElement>(".mc-back")!;
+    expect(back.textContent).toContain("All skills");
+    back.click();
+    await nextTick();
+    expect(document.activeElement).toBe(row);
+  } finally {
+    app.unmount();
+    root.remove();
+  }
+});
+
 it.each([true, false])("moves focus only when the Back button is visible (%s)", async (narrow) => {
   const root = document.createElement("div");
   document.body.append(root);
