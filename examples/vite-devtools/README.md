@@ -1,5 +1,7 @@
 # MCP client in Vite DevTools
 
+This vanilla Vite app serves a local Greeter MCP server at `/mcp`. The plugin opens the shared client in a DevTools iframe. The app does not need Vue or a separate panel build.
+
 Run these commands from the repository root with Node.js 24 and pnpm.
 
 ```sh
@@ -10,8 +12,6 @@ npm install --install-links --ignore-scripts --no-package-lock
 npm run dev
 ```
 
-Open the Vite URL and choose **MCP client** in the DevTools dock. Run **greet** under **Tools**, then open **Doctor** to check the tool and its response. The example uses an in-memory adapter. It makes no MCP requests and reads no credentials or project files.
+Open the Vite URL and authorize Vite DevTools. In the **MCP client** dock, choose **Tools**, select **greet**, enter your name and press **Run**. Open **Doctor** to check the tool and response. Switch back to **Tools** to see the same result. Try **welcome** under **Prompts**, **Style guide** under **Resources** and **Welcome guests** under **Skills**.
 
-The dev script builds the panel separately so it can load in an iframe without another dock. The plugin registers the panel only during development. To inspect your own server, replace the adapter in `panel/main.ts` with operations your app already authorizes.
-
-The example installs the local build of `is-mcp-ok`. In another project, install the published package and Vue instead.
+The example installs the local build of `is-mcp-ok`. For an app with its own server, install the published package and `@vitejs/devtools`. Remove `exampleServer` from the plugin list and set `endpoint` to your server's path on the same origin. Run `npm run build` to build the app without the inspector.

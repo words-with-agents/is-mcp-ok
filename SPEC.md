@@ -9,11 +9,12 @@ flowchart LR
   site["docs (ismcpok.dev)"]
   cli --> lib
   site --> lib
+  panel["Vite DevTools panel"] --> lib
 ```
 
 ## The library (`src`)
 
-Checks an MCP server's `tools/list` against what each MCP client does with it. The site and the CLI both report through it. It builds two entries: `index.mjs`, one self-contained module that runs in Workers and the browser, and `cli.mjs`, Node only, with its own copy of the library (`pack` in `vite.config.ts`).
+Checks an MCP server's `tools/list` against what each MCP client does with it. The site and the CLI both report through it. The `pack` config in `vite.config.ts` builds the self-contained Worker and browser module in `index.mjs`, fixtures in `fixtures.mjs`, the Vite plugin in `vite.mjs` and the Node CLI with its own copy of the library in `cli.mjs`.
 
 - `checkMcpToolList(list, options)` (`tool-list.ts`) returns one `McpDiagnostic` per Diagnostic Code and tool: `{ code, ruleId, severity, confidence, tool?, clients, message, fix, brief, findings }`. It covers MCP0001 to MCP0003 and MCP0005 to MCP0010, in the order of `MCP_TOOL_LIST_CODES`. MCP0004 needs the server's source, so nothing here reports it. Grouping and suppression: MCP0010 hides `/annotations` findings, ChatGPT's hint finding folds into MCP0002, and a rename of a tool in `definedTools` that MCP0003 covers is dropped.
 - The client rules live in `src/clients/`, one module per client, each citing its source. `checkMcpClientLimits` (`check.ts`) runs the rules on a list, `checkMcpToolResult` (`result.ts`) on one `tools/call` result, and `formatMcpFindings` (`format.ts`) prints findings at `warn` or above as text, worst first. Diagnostics, the report matrix, client summaries, text output and the CLI's `--summary` table all use the order in `severity.ts` (`ok`, `info`, `warn`, `error`).
@@ -45,7 +46,13 @@ Checks an MCP server's `tools/list` against what each MCP client does with it. T
 
 ## The Vue console (`is-mcp-ok/console`)
 
-`docs/console.ts` exports the same Vue components the site uses. `McpClient` opens saved reports in Doctor and can inspect a live connection through a host's `McpClientAdapter`. Only the live view loads `McpLive.vue` and the checker. Tools and Doctor keep the same list, arguments and results. The host supplies the transport and authorizes each operation. Results are checked against the tool list for the account that fetched it. `McpConsole` takes a report and emits navigation and link requests. `McpExplorer` filters tools, resources, templates, prompts or skills and exposes the selected item to the host. `McpAnswers` shows the cost and client findings for each call. The host owns the URL, clipboard, account, permission checks and calls. The separate build in `docs/console.vite.config.ts` leaves Vue to the host and emits scoped styles in `is-mcp-ok/console.css`. The library and CLI builds stay independent. `docs/test/ui/console.test.ts` and `docs/test/ui/client.test.ts` mount the package without Nuxt. `examples/vite-devtools` mounts the same client in a Vite DevTools iframe.
+`docs/console.ts` exports the same Vue components the site uses. `McpClient` opens saved reports in Doctor and can inspect a live connection through a host's `McpClientAdapter`. Only the live view loads `McpLive.vue` and the checker. Tools and Doctor keep the same list, arguments and results. The host supplies the transport and authorizes each operation. Results are checked against the tool list for the account that fetched it. `McpConsole` takes a report and emits navigation and link requests. `McpExplorer` filters tools, resources, templates, prompts or skills and exposes the selected item to the host. `McpAnswers` shows the cost and client findings for each call. The host owns the URL, clipboard, account, permission checks and calls. The separate build in `docs/console.vite.config.ts` leaves Vue to the host and emits scoped styles in `is-mcp-ok/console.css`. The library and CLI builds stay independent. `docs/test/ui/console.test.ts` and `docs/test/ui/client.test.ts` mount the package without Nuxt.
+
+## The Vite DevTools plugin (`is-mcp-ok/vite`)
+
+`mcpInspector({ endpoint })` in `src/vite.ts` registers one **MCP client** dock in development. The Vite server serves the prebuilt iframe and its endpoint configuration under the Vite base. `docs/devtools.vite.config.ts` bundles `McpClient`, its styles and Vue into `dist/panel` so the host can use any framework. `test/vite.test.ts` checks the published entry, assets, base path and registration. `examples/vite-devtools` runs a vanilla Vite app with a local MCP server.
+
+`docs/app/lib/inspector.ts` connects to the configured same-origin path and looks for the Vite DevTools MCP service in the hub's connection descriptor. Each has a separate Streamable HTTP session. Only the app gets its cookies and optional in-memory bearer token. The app must use HTTPS or loopback for token entry. `docs/test/mcp-inspector.test.ts` checks discovery, credentials, calls, retries and cancellation. `docs/test/ui/inspector.test.ts` checks the sign-in form and the transition to the shared server view.
 
 ## The site (`docs`)
 
