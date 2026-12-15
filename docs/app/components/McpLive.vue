@@ -32,6 +32,7 @@ const templates = shallowRef<McpItem[]>([]);
 const loading = ref(true);
 const error = shallowRef<unknown>();
 const form = useTemplateRef("form");
+const formKey = ref(0);
 const values = shallowRef<McpItem>({});
 const templateUri = ref("");
 const runAs = ref([props.connection.id]);
@@ -193,15 +194,12 @@ function change(name: string, value: unknown) {
 function update(next: McpItem) {
   values.value = next;
 }
-watch(selected, () => {
+watch(current, (item) => {
   batch?.abort();
+  formKey.value++;
   values.value = {};
   results.value = {};
-  templateUri.value = "";
-});
-watch(current, (item) => {
-  if (typeof item?.uriTemplate === "string" && !templateUri.value)
-    templateUri.value = item.uriTemplate;
+  templateUri.value = typeof item?.uriTemplate === "string" ? item.uriTemplate : "";
 });
 onMounted(load);
 onBeforeUnmount(() => {
@@ -272,17 +270,22 @@ onBeforeUnmount(() => {
         @keydown.meta.enter.prevent="run"
         @keydown.ctrl.enter.prevent="run"
       >
-        <section v-if="listKind !== 'resources'" class="mc-arguments" aria-label="Arguments">
+        <section
+          v-if="listKind !== 'resources'"
+          :key="formKey"
+          class="mc-arguments"
+          aria-label="Arguments"
+        >
           <h4>Arguments</h4>
-          <slot
-            v-if="schema?.properties && Object.keys(schema.properties).length"
-            name="arguments"
-            :schema
-            :values
-            :update
-            :submit="run"
-          >
-            <McpArguments ref="form" :values :schema @change="change" />
+          <slot v-if="schema" name="arguments" :schema :values :update :submit="run">
+            <McpArguments
+              v-if="schema.properties && Object.keys(schema.properties).length"
+              ref="form"
+              :values
+              :schema
+              @change="change"
+            />
+            <p v-else>No argument fields are listed.</p>
           </slot>
           <p v-else>This {{ kind === "tools" ? "tool" : "prompt" }} takes no arguments.</p>
         </section>

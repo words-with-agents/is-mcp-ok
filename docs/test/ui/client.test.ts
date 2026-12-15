@@ -6,7 +6,7 @@ import {
   type McpConnection,
   type McpItem,
 } from "is-mcp-ok/console";
-import { createApp, nextTick, reactive } from "vue";
+import { createApp, h, nextTick, reactive, type Slots } from "vue";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
 const account: McpConnection = {
@@ -24,14 +24,17 @@ const tool = {
   },
 };
 
-function mount(props: {
-  client?: McpClientAdapter;
-  report?: ReturnType<typeof mcpReport>;
-  selected?: string;
-}) {
+function mount(
+  props: {
+    client?: McpClientAdapter;
+    report?: ReturnType<typeof mcpReport>;
+    selected?: string;
+  },
+  slots?: Slots,
+) {
   const root = document.createElement("div");
   document.body.append(root);
-  const app = createApp(McpClient, props);
+  const app = createApp(() => h(McpClient, props, slots));
   app.mount(root);
   onTestFinished(() => {
     app.unmount();
@@ -108,6 +111,46 @@ it("keeps the call and its input across Doctor without listing or calling again"
   await click(".mc-run");
   expect(list).toHaveBeenCalledOnce();
   expect(call).toHaveBeenCalledOnce();
+});
+
+it("lets the host edit arguments defined through allOf", async () => {
+  const inputSchema = { type: "object", allOf: [tool.inputSchema] };
+  const list = async () => [{ name: tool.name, inputSchema }];
+  const call = vi.fn<NonNullable<McpClientAdapter["call"]>>(async () => ({ durationMs: 1 }));
+  const { click, ready } = mount(
+    { client: { connections: [account], list, call } },
+    {
+      arguments: ({ update }) => [
+        h("button", { class: "edit-count", onClick: () => update({ count: 3 }) }),
+      ],
+    },
+  );
+  await ready();
+  await click(".mc-entry");
+  await click(".edit-count");
+  await click(".mc-run");
+  expect(call.mock.calls[0]![0].arguments).toStrictEqual({ count: 3 });
+});
+
+it("drops previous results and removed arguments when a tool changes on reload", async () => {
+  const list = vi
+    .fn<McpClientAdapter["list"]>()
+    .mockResolvedValueOnce([tool])
+    .mockResolvedValue([{ name: tool.name, inputSchema: { type: "object" } }]);
+  const call = vi.fn<NonNullable<McpClientAdapter["call"]>>(async () => ({ durationMs: 1 }));
+  const { root, click, ready } = mount({ client: { connections: [account], list, call } });
+  await ready();
+  await click(".mc-entry");
+  const field = root.querySelector<HTMLInputElement>("input[type=number]")!;
+  field.value = "2";
+  field.dispatchEvent(new Event("input"));
+  await click(".mc-run");
+  expect(root.querySelector(".mc-results")).toBeTruthy();
+  await click(".mc-reload");
+  await vi.waitFor(() => expect(root.querySelector("input[type=number]")).toBeNull());
+  expect(root.querySelector(".mc-results")).toBeNull();
+  await click(".mc-run");
+  expect(call.mock.calls[1]![0].arguments).toStrictEqual({});
 });
 
 it("drops a stale list when the account changes and respects missing capabilities", async () => {
