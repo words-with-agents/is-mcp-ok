@@ -2,7 +2,7 @@ import pkg from "../package.json" with { type: "json" };
 import { parseMcpEndpoint } from "./endpoint.ts";
 import { isRecord, parseJson } from "./json.ts";
 import { normalizeToolResult, validateInitialize, validateTools } from "./input.ts";
-import type { McpCall, McpInitializeResult, McpSession, McpTool, McpToolList } from "./types.ts";
+import type { McpCall, McpInitializeResult, McpSession, McpToolList } from "./types.ts";
 
 const PROTOCOL_VERSION = "2025-11-25";
 
@@ -73,7 +73,7 @@ export async function fetchMcpToolList(
 ): Promise<McpToolList> {
   const requester = connect(url, options);
   try {
-    return await readToolList(requester, options);
+    return await readToolList(requester);
   } finally {
     await requester.close();
   }
@@ -103,6 +103,17 @@ export interface McpRefusedCall {
   status?: number;
 }
 
+/** A name listed twice is read-only only when every entry says so. */
+export function toolReadOnlyHints(tools: readonly Record<string, unknown>[]) {
+  const hints = new Map<string, boolean>();
+  for (const { name, annotations } of tools) {
+    if (typeof name !== "string") continue;
+    const readOnly = isRecord(annotations) && annotations.readOnlyHint === true;
+    hints.set(name, (hints.get(name) ?? true) && readOnly);
+  }
+  return hints;
+}
+
 /**
  * Connects like `fetchMcpToolList`, then calls each listed read-only tool of `calls` in the same
  * MCP session and records its answer. A tool that isn't listed, isn't marked read-only, or whose
@@ -114,14 +125,8 @@ export async function fetchMcpSession(
 ): Promise<{ session: McpSession; refused: McpRefusedCall[] }> {
   const requester = connect(url, options);
   try {
-    const list = await readToolList(requester, options);
-    // A name listed twice is read-only only when every entry says so.
-    const readOnly = new Map<string, boolean>();
-    for (const tool of list.tools)
-      readOnly.set(
-        tool.name,
-        (readOnly.get(tool.name) ?? true) && tool.annotations?.readOnlyHint === true,
-      );
+    const list = await readToolList(requester);
+    const readOnly = toolReadOnlyHints(list.tools);
     const made: McpCall[] = [];
     const refused: McpRefusedCall[] = [];
     for (const call of typeof calls === "function" ? calls(list) : calls) {
@@ -165,59 +170,46 @@ function connect(url: string | URL, options: FetchMcpToolListOptions) {
   return createRequester(endpoint, options);
 }
 
-type Requester = ReturnType<typeof createRequester>;
-
-/** One `tools/list` page: its tools and the cursor of the next page, when there is one. */
-function parseToolsPage(result: unknown): { tools: McpTool[]; nextCursor: string | undefined } {
-  if (!isRecord(result) || !Array.isArray(result.tools))
-    throw new TypeError("The server's tools/list result has no `tools` array.");
-  return {
-    tools: validateTools(result.tools),
-    nextCursor: typeof result.nextCursor === "string" ? result.nextCursor : undefined,
-  };
+async function readToolList(requester: ReturnType<typeof createRequester>): Promise<McpToolList> {
+  const initialize = await requester.initialize();
+  const tools = await requester.list("tools/list", "tools", validateTools);
+  return { initialize, tools };
 }
 
-async function readToolList(
-  requester: Requester,
-  options: FetchMcpToolListOptions,
-): Promise<McpToolList> {
-  const maxPages = options.maxPages ?? 40;
-  const initialize = await requester.initialize(
-    options.clientInfo ?? { name: pkg.name, version: pkg.version },
-  );
-  await requester.notify("notifications/initialized");
-  const tools: McpTool[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < maxPages; page++) {
-    const result = await requester.request("tools/list", cursor ? { cursor } : {}, parseToolsPage);
-    tools.push(...result.tools);
-    cursor = result.nextCursor;
-    if (!cursor) return { initialize, tools };
+/** A persistent client shares only negotiated state across reads. Each action gets a fresh deadline and byte budget. */
+interface HttpSession {
+  id: number;
+  sessionId?: string;
+  protocolVersion?: string;
+}
+
+export class McpRpcError extends McpFetchError {
+  readonly code: number;
+  constructor(method: string, code: number) {
+    super(`${method} returned JSON-RPC error ${code}.`, "invalid-response");
+    this.code = code;
   }
-  throw new McpFetchError(
-    `The server's tools/list kept paginating past ${maxPages} pages; raise \`maxPages\` to read more.`,
-    "too-many-pages",
-  );
 }
 
-function createRequester(url: URL, options: FetchMcpToolListOptions) {
+export function createRequester(
+  url: URL,
+  options: FetchMcpToolListOptions,
+  session: HttpSession = { id: 0 },
+) {
   // Workers throw "Illegal invocation" when `fetch` is called detached from the global.
   const fetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const timeout = options.timeout ?? 10_000;
   const deadlineMs = options.deadline ?? 30_000;
   const deadline = AbortSignal.timeout(deadlineMs);
   const budget = { left: options.maxBytes ?? 8 * 1024 * 1024 };
-  let sessionId: string | undefined;
-  let protocolVersion: string | undefined;
-  let id = 0;
   function headers() {
     const result = new Headers({
       accept: "application/json, text/event-stream",
       "content-type": "application/json",
       ...options.headers,
     });
-    if (sessionId) result.set("mcp-session-id", sessionId);
-    if (protocolVersion) result.set("mcp-protocol-version", protocolVersion);
+    if (session.sessionId) result.set("mcp-session-id", session.sessionId);
+    if (session.protocolVersion) result.set("mcp-protocol-version", session.protocolVersion);
     return result;
   }
   async function send(method: "POST" | "DELETE", body?: unknown) {
@@ -234,7 +226,7 @@ function createRequester(url: URL, options: FetchMcpToolListOptions) {
     });
   }
   async function close() {
-    if (!sessionId) return;
+    if (!session.sessionId) return;
     try {
       cancelBody(await send("DELETE"));
     } catch {
@@ -261,7 +253,8 @@ function createRequester(url: URL, options: FetchMcpToolListOptions) {
         (auth && response.headers.get("www-authenticate")) || undefined,
       );
     }
-    if (method === "initialize") sessionId = response.headers.get("mcp-session-id") ?? undefined;
+    if (method === "initialize")
+      session.sessionId = response.headers.get("mcp-session-id") ?? undefined;
     return response;
   }
   /** Runs one exchange, turning a failure to send or read it into an `McpFetchError`. */
@@ -290,7 +283,7 @@ function createRequester(url: URL, options: FetchMcpToolListOptions) {
   /** Sends a request and returns its result as `parse` reads it; a `TypeError` from `parse` is an invalid response. */
   function request<T>(method: string, params: unknown, parse: (result: unknown) => T): Promise<T> {
     return exchange(method, async () => {
-      const requestId = ++id;
+      const requestId = ++session.id;
       const body = {
         jsonrpc: "2.0",
         id: requestId,
@@ -299,11 +292,9 @@ function createRequester(url: URL, options: FetchMcpToolListOptions) {
       };
       const message = await readMessage(await postMessage(method, body), requestId, budget);
       if (message.error) {
-        const code =
-          isRecord(message.error) && typeof message.error.code === "number"
-            ? ` ${message.error.code}`
-            : "";
-        throw new McpFetchError(`${method} returned JSON-RPC error${code}.`, "invalid-response");
+        if (isRecord(message.error) && typeof message.error.code === "number")
+          throw new McpRpcError(method, message.error.code);
+        throw new McpFetchError(`${method} returned JSON-RPC error.`, "invalid-response");
       }
       try {
         return parse(message.result);
@@ -318,16 +309,40 @@ function createRequester(url: URL, options: FetchMcpToolListOptions) {
       cancelBody(await postMessage(method, { jsonrpc: "2.0", method }));
     });
   }
-  async function initialize(clientInfo: object): Promise<McpInitializeResult> {
+  async function initialize(): Promise<McpInitializeResult> {
+    const clientInfo = options.clientInfo ?? { name: pkg.name, version: pkg.version };
     const result = await request(
       "initialize",
       { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo },
       validateInitialize,
     );
-    protocolVersion = result.protocolVersion;
+    session.protocolVersion = result.protocolVersion;
+    await notify("notifications/initialized");
     return result;
   }
-  return { request, notify, initialize, close, hasBudget: () => budget.left > 0 };
+  async function list<T>(
+    method: string,
+    key: string,
+    parse: (items: unknown[]) => T[],
+  ): Promise<T[]> {
+    const items: T[] = [];
+    let cursor: string | undefined;
+    const maxPages = options.maxPages ?? 40;
+    for (let page = 0; page < maxPages; page++) {
+      cursor = await request(method, cursor ? { cursor } : {}, (result) => {
+        if (!isRecord(result) || !Array.isArray(result[key]))
+          throw new TypeError(`The server's ${method} result has no \`${key}\` array.`);
+        for (const item of parse(result[key])) items.push(item);
+        return typeof result.nextCursor === "string" ? result.nextCursor : undefined;
+      });
+      if (!cursor) return items;
+    }
+    throw new McpFetchError(
+      `The server's ${method} kept paginating past ${maxPages} pages; raise \`maxPages\` to read more.`,
+      "too-many-pages",
+    );
+  }
+  return { request, list, initialize, close, hasBudget: () => budget.left > 0 };
 }
 
 function cancelBody(response: Response): void {
@@ -384,7 +399,7 @@ async function* chunks(body: Response["body"], budget: ByteBudget) {
   }
 }
 
-async function readBody(body: Response["body"], budget: ByteBudget): Promise<string> {
+export async function readBody(body: Response["body"], budget: ByteBudget): Promise<string> {
   const decoder = new TextDecoder();
   let text = "";
   for await (const chunk of chunks(body, budget)) text += decoder.decode(chunk, { stream: true });

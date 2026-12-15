@@ -25,7 +25,8 @@
       "types": "./dist/console/console.d.ts",
       "import": "./dist/console.mjs"
     },
-    "./console.css": "./dist/console.css"
+    "./console.css": "./dist/console.css",
+    "./vite": "./dist/vite.mjs"
   },
   "publishConfig": {
     "access": "public",

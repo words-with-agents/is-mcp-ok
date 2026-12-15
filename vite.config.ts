@@ -20,7 +20,7 @@ const generated = ["src/generated/**"];
 // What `nuxt build` and `wrangler dev` write in docs.
 const nuxtOutput = ["docs/.nuxt/**", "docs/.output/**", "docs/.vitehub/**", "docs/.wrangler/**"];
 
-// The build runs publint after the optional Vue entry is ready.
+// The build runs publint after the Vue entry and DevTools panel are ready.
 const pack: PackUserConfig = {
   format: ["esm"],
   fixedExtension: true,
@@ -33,7 +33,7 @@ export default defineConfig({
   // alone), and the CLI, Node only, bundles its own copy of the library and readerly, and ships no
   // types. `dist` is cleaned once before both start.
   pack: [
-    { ...pack, entry: ["src/index.ts", "src/fixtures.ts"] },
+    { ...pack, entry: ["src/index.ts", "src/fixtures.ts", "src/vite.ts"] },
     {
       ...pack,
       entry: { cli: "src/cli/main.ts" },

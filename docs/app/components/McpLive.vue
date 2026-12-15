@@ -59,6 +59,10 @@ const targets = computed(() => peers.value.filter((peer) => runAs.value.includes
 const current = computed(() =>
   [...items.value, ...templates.value].find((item) => mcpItemKey(item) === selected.value),
 );
+const restriction = computed(() => {
+  if (props.kind === "tools" && current.value)
+    return props.client.callRestriction?.(props.connection.id, String(current.value.name));
+});
 const isTemplate = computed(() => typeof current.value?.uriTemplate === "string");
 const schema = computed(() => {
   const item = current.value;
@@ -154,6 +158,7 @@ function invoke(id: string, name: string, signal: AbortSignal) {
 async function run() {
   if (
     !execute.value ||
+    restriction.value ||
     !targets.value.length ||
     !current.value ||
     running.value ||
@@ -263,7 +268,8 @@ onBeforeUnmount(() => {
       >
     </template>
     <template #default>
-      <p v-if="!execute">This connection only allows inspection.</p>
+      <p v-if="restriction">{{ restriction }}</p>
+      <p v-else-if="!execute">This connection only allows inspection.</p>
       <div
         v-else
         class="mc-operation"

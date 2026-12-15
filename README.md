@@ -50,6 +50,31 @@ const list = await fetchMcpToolList("https://mcp.example.com/mcp");
 for (const d of checkMcpToolList(list)) console.log(d.code, d.severity, mcpDocsUrl(d.code));
 ```
 
+## Inspect a server in Vite DevTools
+
+If your Vite app serves MCP over Streamable HTTP, install the plugin and point it at that path.
+
+```sh
+npm install -D is-mcp-ok @vitejs/devtools
+```
+
+```ts
+// vite.config.ts
+import { DevTools } from "@vitejs/devtools";
+import { mcpInspector } from "is-mcp-ok/vite";
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  plugins: [DevTools(), mcpInspector({ endpoint: "/mcp" })],
+});
+```
+
+Open **MCP client** in the Vite DevTools dock. You can inspect every tool and run those marked with `readOnlyHint: true`. Run a read-only tool, then open **Doctor** to check the list and the result without running the tool again. Switch connections to inspect Vite DevTools' own MCP server when it advertises one.
+
+Use a path on the app's origin, including any base path, without a query or fragment. The app connection uses your app session. The DevTools connection sends no cookies. For a server that requires a bearer token, open **Server** and check the URL. If you already have access to public tools, select **Reconnect with a token**. Each connection keeps its own token in memory. Token entry requires HTTPS or localhost. Reconnecting never repeats a tool call.
+
+The panel ships with Vue and loads only in development. Try the [vanilla Vite example](examples/vite-devtools) with a tool, a prompt, a resource and a skill.
+
 ## Embed the Vue console
 
 With Vue 3.5, show the same report as ismcpok.dev from a tools list you already have.
@@ -72,11 +97,11 @@ const report = mcpReport(
 
 With a report, the client opens **Doctor**. Switch to **Tools** to filter tools, see their cost and jump to a finding. This mode needs no connection. To check a client-specific server alias, pass `{ serverName }` as the second argument to `mcpReport`.
 
-For a live connection, pass `<McpClient :client="adapter" />`. The [Vite DevTools example](examples/vite-devtools) shows a complete `McpClientAdapter` with a local tool. Import the same stylesheet in each host.
+For a live connection, pass `<McpClient :client="adapter" />`. The [Vite DevTools adapter](docs/app/lib/inspector.ts) implements `McpClientAdapter` over Streamable HTTP. Import the same stylesheet in each host.
 
 - Supply `connections` and `list({ id, kind }, signal)`. Each list returns all items of that kind. The client shows the views the server supports. Skills come from resources with a `skill://` URI.
 - Add `call`, `prompt` or `read` to enable the matching actions. Each method receives an input and an abort signal. The host checks permissions and keeps credentials private. Doctor checks the current tools and responses without repeating a request.
-- Use `v-model:connection`, `v-model:view` and `v-model:selected` to keep state in your router. Pass `servers` and handle `@connect` to offer account setup. Slots for `server`, `arguments`, `result` and `error` let the host supply its own controls.
+- Use `v-model:connection`, `v-model:view` and `v-model:selected` to keep state in your router. Pass `servers` and handle `@connect` to offer account setup. Slots for `server`, `arguments`, `result` and `error` let the host supply its own controls. Use `serverActions` to add controls below the server URL and keep the shared details.
 
 The smaller components remain available inside a `<div class="ismcpok">`. Use `McpConsole` for the report alone, `McpExplorer` for a searchable item list and `McpAnswers` for the cost and findings of a tool response. The checker and CLI work without Vue.
 

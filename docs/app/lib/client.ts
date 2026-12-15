@@ -32,6 +32,7 @@ export interface McpClientAdapter {
   /** Supply a list (even an empty one) to offer connection setup through the connect event. */
   servers?: readonly { label: string; url: string; auth?: "console" }[];
   list(input: { id: string; kind: McpListKind }, signal: AbortSignal): Promise<McpItem[]>;
+  callRestriction?(id: string, tool: string): string | undefined;
   call?(
     input: { id: string; tool: string; arguments: Record<string, unknown> },
     signal: AbortSignal,

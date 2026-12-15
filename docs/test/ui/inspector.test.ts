@@ -1,0 +1,119 @@
+// @vitest-environment happy-dom
+import { createApp, nextTick } from "vue";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
+import Panel from "../../app/devtools/Panel.client.vue";
+
+function serve(locked = "/mcp", tools?: object[]) {
+  const calls: Request[] = [];
+  vi.stubGlobal("location", new URL("http://localhost:5173"));
+  vi.stubGlobal("fetch", async (input: URL | string, init: RequestInit) => {
+    if (input === "./config.json") return Response.json({ endpoint: "/mcp", base: "/" });
+    const request = new Request(input, init);
+    if (request.method === "GET") return Response.json({ mcp: { path: "__mcp" } });
+    calls.push(request);
+    if (request.method === "DELETE") return new Response(null, { status: 204 });
+    const path = new URL(request.url).pathname;
+    if (path === locked && !request.headers.has("authorization"))
+      return new Response(null, { status: 401 });
+    const { method, id } = await request.json();
+    if (method === "tools/list") return Response.json({ id, result: { tools } });
+    if (method === "notifications/initialized") return new Response(null, { status: 202 });
+    return Response.json(
+      {
+        id,
+        result: {
+          protocolVersion: "2025-06-18",
+          capabilities: tools ? { tools: {} } : {},
+          serverInfo: { name: path === "/mcp" ? "Greeter" : "DevTools", version: "1.0" },
+          instructions: "Local server details",
+        },
+      },
+      { headers: { "mcp-session-id": "session" } },
+    );
+  });
+  onTestFinished(() => vi.unstubAllGlobals());
+  return calls;
+}
+
+function mount() {
+  const root = document.createElement("div");
+  const app = createApp(Panel, { endpoint: "/mcp", base: "/" });
+  onTestFinished(() => app.unmount());
+  app.mount(root);
+  const server = () => root.querySelector('[aria-label="Server"]');
+  const token = () => root.querySelector<HTMLInputElement>("input[type=password]")!;
+  function submit(value: string) {
+    const field = token();
+    field.value = value;
+    root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(field.value).toBe("");
+  }
+  async function click(selector: string) {
+    root.querySelector<HTMLButtonElement>(selector)!.click();
+    await nextTick();
+  }
+  return { root, server, token, submit, click };
+}
+
+it("keeps an unmarked tool inspectable and explains why Run is unavailable", async () => {
+  serve("", [{ name: "write", description: "Update a record." }]);
+  const { root, click } = mount();
+  await vi.waitFor(() => expect(root.querySelector(".mc-entry")).toBeTruthy());
+  await click(".mc-entry");
+  expect(root.textContent).toContain("Update a record.");
+  expect(root.textContent).toContain("Inspection only");
+  expect(root.querySelector(".mc-run")).toBeNull();
+});
+
+it("retries a signed-out app and replaces the token form with its server information", async () => {
+  serve();
+  const { root, server, submit } = mount();
+  await vi.waitFor(() => expect(server()?.textContent).toContain("Access token"));
+  submit("example");
+  await vi.waitFor(() => expect(server()?.textContent).toContain("Greeter"));
+  expect(root.querySelector("form")).toBeNull();
+});
+
+it("reconnects a public app and isolates credentials when switching to a locked DevTools server", async () => {
+  const calls = serve("/__devtools/__mcp");
+  const { server, token, submit, click } = mount();
+  await vi.waitFor(() => expect(server()?.textContent).toContain("Reconnect with a token"));
+  await click(".mc-run");
+  expect(server()?.textContent).toContain("Local server details");
+  submit("app-token");
+  await vi.waitFor(() => expect(server()?.textContent).toContain("Reconnect with a token"));
+  await click(".mc-run");
+  token().value = "unsent";
+  await click(".mc-accounts button");
+  await click("aside button:last-child");
+  expect(server()?.textContent).toContain("http://localhost:5173/__devtools/__mcp");
+  expect(token().value).toBe("");
+  submit("dev-token");
+  await vi.waitFor(() => expect(server()?.textContent).toContain("DevTools 1.0"));
+  const credentials = calls.flatMap((request) => {
+    const token = request.headers.get("authorization");
+    return token ? [[new URL(request.url).pathname, token]] : [];
+  });
+  expect(credentials).toEqual([
+    ["/mcp", "Bearer app-token"],
+    ["/mcp", "Bearer app-token"],
+    ["/__devtools/__mcp", "Bearer dev-token"],
+    ["/__devtools/__mcp", "Bearer dev-token"],
+  ]);
+});
+
+it("keeps a cached page alive and closes its sessions when the iframe leaves", async () => {
+  const calls = serve();
+  const root = document.createElement("div");
+  root.id = "app";
+  document.body.append(root);
+  onTestFinished(() => root.remove());
+  await import("../../app/devtools/main");
+  await vi.waitFor(() => expect(calls).toHaveLength(3));
+  window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: true }));
+  expect(root.querySelector(".mc-client")).toBeTruthy();
+  expect(calls).toHaveLength(3);
+  window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: false }));
+  expect(root.querySelector(".mc-client")).toBeNull();
+  expect(calls.at(-1)?.method).toBe("DELETE");
+});
