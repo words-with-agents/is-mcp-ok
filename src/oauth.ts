@@ -647,7 +647,7 @@ function secureUrl(value: string, loopback: boolean): URL | undefined {
   if (loopback && url?.protocol === "http:" && isLoopback(url)) return url;
 }
 
-function isLoopback(url: URL): boolean {
+export function isLoopback(url: URL): boolean {
   return ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
 }
 
