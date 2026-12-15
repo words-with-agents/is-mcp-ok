@@ -21,7 +21,7 @@ const back = useTemplateRef<HTMLButtonElement>("back");
 let origin: HTMLButtonElement | undefined;
 
 async function open(key: string, event: MouseEvent) {
-  origin = event.currentTarget as HTMLButtonElement;
+  origin = event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : undefined;
   selected.value = key;
   await nextTick();
   if (selected.value === key && back.value?.getClientRects().length) back.value.focus();
