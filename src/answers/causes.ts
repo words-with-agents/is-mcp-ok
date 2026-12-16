@@ -120,7 +120,7 @@ interface Part {
  * The answer as data, measured the way `answerChars` measures it: each text item that holds a JSON
  * object or array, or the structured content when the answer has no text.
  */
-function answerParts(call: McpCall): Part[] {
+export function answerParts(call: McpCall): Part[] {
   const texts = answerTexts(call.result);
   if (texts.some((text) => text.length > 0)) {
     const parts: Part[] = [];

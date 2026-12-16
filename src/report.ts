@@ -1,5 +1,6 @@
 import { answerChars } from "./answers/answer.ts";
 import { answerCauses } from "./answers/causes.ts";
+import { answerDetailsAdvice } from "./answers/details.ts";
 import { answerErrorAdvice } from "./answers/errors.ts";
 import { answerMismatchAdvice } from "./answers/mismatch.ts";
 import { mcpBudget } from "./budget.ts";
@@ -223,7 +224,11 @@ export function checkMcpAnswer(
     tokens,
     causes,
     removable: { ...removable, share: tokens ? removable.tokens / tokens : 0 },
-    advice: [...answerErrorAdvice(call, context), ...answerMismatchAdvice(call, context)],
+    advice: [
+      ...answerErrorAdvice(call, context),
+      ...answerMismatchAdvice(call, context),
+      ...answerDetailsAdvice(call),
+    ],
     clientFindings: checkMcpToolResult(call.result, {
       ...(clients ? { clients } : {}),
       ...(context.tool ? { tool: context.tool } : {}),

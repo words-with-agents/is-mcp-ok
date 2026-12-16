@@ -573,6 +573,7 @@ const RULES: Record<string, string> = {
   "answer/raw-http-error": "A raw HTTP error",
   "answer/error-no-next-step": "An error with no next step",
   "answer/text-structured-mismatch": "Text and structuredContent disagree",
+  "answer/list-details": "Every row of a list in full",
 };
 export const adviceTitle = (rule: string) => RULES[rule] ?? rule;
 
