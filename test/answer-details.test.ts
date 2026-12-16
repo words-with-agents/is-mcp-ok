@@ -42,6 +42,21 @@ test("names the long fields every row of a large list carries", () => {
   expect(JSON.stringify(found)).not.toContain(S);
 });
 
+test("measures a pretty-printed list without its indentation", () => {
+  const properties = Object.fromEntries(Array.from({ length: 20 }, (_, n) => [`f${n}`, { t: n }]));
+  const rows = Array.from({ length: 100 }, (_, n) => ({
+    n,
+    a: 1,
+    b: 2,
+    c: 3,
+    schema: { properties },
+  }));
+  const result: McpToolResult = {
+    content: [{ type: "text", text: JSON.stringify(rows, null, 8) }],
+  };
+  expect(advice(result)).toMatchObject([{ keys: ["schema"], count: 100 }]);
+});
+
 test("finds the list inside an object and in structuredContent alone", () => {
   const data = { page: { items: matches(130, 130) }, total: 130 };
   expect(advice(text(data))).toEqual([details]);
@@ -65,6 +80,7 @@ const quiet: Record<string, McpToolResult> = {
       .slice(0, 9)
       .map((row) => ({ ...row, body: S.repeat(1_000) })),
   ),
+  "a list with long fields in fewer than half of its rows": text(matches(100, 40)),
   "a large list of short rows": text(matches(1_000, 0)),
   "one large document beside a list": text({ body: S.repeat(20_000), items: matches(12, 12) }),
   prose: { content: [{ type: "text", text: ONE_LINE.repeat(2_000) }] },

@@ -5,7 +5,7 @@ import type { McpAdvice, McpCall } from "../types.ts";
 import { answerChars } from "./answer.ts";
 import { answerParts } from "./causes.ts";
 
-/** Below this, Claude Code shows no size warning and every row can stay whole. */
+/** Below this, an answer is small enough for every row to stay whole. */
 const LARGE_TOKENS = 10_000;
 /** Fewer rows are more likely records the model asked for than a list to choose from. */
 const MANY_ROWS = 10;
@@ -28,11 +28,14 @@ export function answerDetailsAdvice(call: McpCall): McpAdvice[] {
   if (call.result.isError || claudeTokens(chars, MCP_CHARS_PER_TOKEN.answer) <= LARGE_TOKENS)
     return [];
   let largest: LongFields | undefined;
+  // The fields are measured compact, so the answer is too, or indentation would hide them.
+  let compact = chars;
   for (const part of answerParts(call)) {
+    if (part.text !== undefined) compact -= part.text.length - jsonSize(part.data);
     const found = largestList(part.data);
     if (found && found.chars > (largest?.chars ?? 0)) largest = found;
   }
-  if (!largest || largest.chars < chars / 2) return [];
+  if (!largest || largest.chars < compact / 2) return [];
   const keys = reportableKeys(largest.keys);
   return [
     {
