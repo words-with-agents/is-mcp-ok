@@ -101,7 +101,7 @@ Each call becomes one entry of `answers`:
 
 - **Size**: `chars` and `tokens`, at 2.2 characters per token, the median of the recorded answers.
 - **Causes**: what in a JSON answer the model could do without, such as [`null`](/docs/reference/mcp#null) fields, a [`constant-column`](/docs/reference/mcp#constant-column), or [`indent`](/docs/reference/mcp#indent) from pretty-printing. `removable` applies them all at once.
-- **Advice**: an error answer that names no next step, or `structuredContent` with keys the text leaves out. See [Answer advice](/docs/reference/mcp#answer-advice).
+- **Advice**: an error answer that names no next step, `structuredContent` with keys the text leaves out, or a large list that sends every row in full. See [Answer advice](/docs/reference/mcp#answer-advice).
 - **Client findings**: what each client does with the result, such as Claude Code saving a large one to a file.
 
 A client finding at `warn` fails the run. None of them is an `error`, since the client still gets the answer, but it cuts it, saves it to a file, or drops the part the model needed. Causes and advice never fail it.

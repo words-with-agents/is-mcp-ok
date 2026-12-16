@@ -15,6 +15,7 @@ const ADVICE_RULES = [
   "answer/raw-http-error",
   "answer/error-no-next-step",
   "answer/text-structured-mismatch",
+  "answer/list-details",
   "list/no-instructions",
   "list/description-no-when",
   "list/description-short",

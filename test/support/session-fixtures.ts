@@ -1,4 +1,5 @@
 import { answerCauseSession } from "./answers/causes.fixtures.ts";
+import { answerDetailsFixtures } from "./answers/details.fixtures.ts";
 import { answerErrorFixtures } from "./answers/errors.fixtures.ts";
 import { answerMismatchFixtures } from "./answers/mismatch.fixtures.ts";
 import { listRuleFixtures } from "./list-rules.fixtures.ts";
@@ -101,4 +102,5 @@ export const mcpSessionFixtures = {
   ...listRuleFixtures(S),
   ...answerErrorFixtures(S),
   ...answerMismatchFixtures(S),
+  ...answerDetailsFixtures(S),
 } satisfies Record<string, McpSession>;

@@ -1,5 +1,6 @@
 export { answerChars, answerText } from "./answers/answer.ts";
 export { answerCauses, type McpAnswerCauses } from "./answers/causes.ts";
+export { answerDetailsAdvice } from "./answers/details.ts";
 export { answerErrorAdvice } from "./answers/errors.ts";
 export { answerMismatchAdvice } from "./answers/mismatch.ts";
 export { mcpBudget, mcpBudgetCost, mcpBudgetDiff } from "./budget.ts";
