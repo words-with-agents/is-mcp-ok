@@ -3,6 +3,7 @@ import { mcpReport } from "is-mcp-ok";
 import {
   McpClient,
   type McpClientAdapter,
+  type McpCatalogEntry,
   type McpConnection,
   type McpItem,
 } from "is-mcp-ok/console";
@@ -31,6 +32,7 @@ const tool = {
 function mount(
   props: {
     client?: McpClientAdapter;
+    onCatalog?: (entries: McpCatalogEntry[]) => void;
     report?: ReturnType<typeof mcpReport>;
     selected?: string;
     view?: string;
@@ -359,4 +361,15 @@ it("drops arguments when Server unmounts the tool form", async () => {
   expect(root.querySelector<HTMLInputElement>("input[type=text]")!.value).toBe("");
   await click(".mc-run");
   expect(call.mock.calls[0]![0].arguments).toStrictEqual({});
+});
+
+it("clears host search when the last account disconnects", async () => {
+  const client = reactive({ connections: [account], list: async () => [tool] });
+  const onCatalog = vi.fn();
+  const { ready } = mount({ client, onCatalog });
+  await ready();
+  expect(onCatalog).toHaveBeenLastCalledWith([expect.objectContaining({ key: tool.name })]);
+  client.connections.pop();
+  await nextTick();
+  expect(onCatalog).toHaveBeenLastCalledWith([]);
 });

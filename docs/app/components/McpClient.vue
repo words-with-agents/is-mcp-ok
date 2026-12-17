@@ -28,7 +28,7 @@ const props = defineProps<{
   sampling?: boolean;
   loading?: boolean;
 }>();
-defineEmits<{
+const emit = defineEmits<{
   catalog: [items: CatalogEntry[]];
   link: [anchor: string];
   navigate: [anchor: string];
@@ -86,6 +86,12 @@ async function navigate(anchor: string) {
   await nextTick();
   doctor.value?.go(anchor);
 }
+watch(
+  () => !props.report && !!current.value,
+  (live) => {
+    if (!live) emit("catalog", []);
+  },
+);
 watch([() => props.anchor, () => props.showCalls, () => props.sampling], () => {
   if (props.report) view.value = "doctor";
 });
