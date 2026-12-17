@@ -13,7 +13,7 @@
 
 is-mcp-ok checks an MCP server's `tools/list` against what each MCP client does with it. Claude Code, Claude, Anthropic's Connectors Directory, ChatGPT, Codex, Cursor, VS Code, Gemini CLI and Copilot Studio each drop, cut or rewrite different things, and the server never hears about it. is-mcp-ok lists what each one does, worst first, with the fix. It also reports what the list costs in Claude tokens, and, from a recorded session or sample calls, what each answer costs.
 
-[Check a server](https://ismcpok.dev) · [Docs](https://ismcpok.dev/docs) · [Installation](https://ismcpok.dev/docs/guide/installation) · [Run in CI](https://ismcpok.dev/docs/guide/ci) · [CLI](https://ismcpok.dev/docs/reference/cli) · [Codes and rules](https://ismcpok.dev/docs/reference/mcp) · [For agents](https://ismcpok.dev/docs/guide/agents)
+[Check a server](https://ismcpok.dev) · [Docs](https://ismcpok.dev/docs) · [Installation](https://ismcpok.dev/docs/guide/installation)
 
 ## Check a server
 
