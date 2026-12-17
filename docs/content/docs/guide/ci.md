@@ -35,7 +35,8 @@ Pass the token from a secret. It goes only to the server and is never printed:
 
 ```yaml [.github/workflows/checks.yml]
 - name: Check the staging MCP server
-  run: pnpm exec is-mcp-ok https://staging.example.com/mcp --header "Authorization: Bearer $MCP_TOKEN" --max-warnings 0
+  run: |
+    pnpm exec is-mcp-ok https://staging.example.com/mcp --header "Authorization: Bearer $MCP_TOKEN" --max-warnings 0
   env:
     MCP_TOKEN: ${{ secrets.MCP_TOKEN }}
 ```

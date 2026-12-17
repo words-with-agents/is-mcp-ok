@@ -10,7 +10,7 @@ Use [ismcpok.dev](/) to check a public HTTPS server, sign in from a tab or open 
 | Step                    | In your tab                                                              | Sent to ismcpok.dev                                                                                   |
 | ----------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
 | Public URL              | Shows report                                                             | Reads `tools/list` (`POST /api/mcp`, rejects `calls`)                                                 |
-| Direct sign-in          | Exchanges code, holds token in memory, checks list                       | Nothing                                                                                               |
+| Direct sign-in          | Exchanges code, holds token in memory, checks list                       | Callback query on `/` (`code`, `state`, `iss`) and sign-in event names via `POST /api/mcp/event`      |
 | Hosted sign-in          | Starts fresh sign-in                                                     | Exchanges code once, reads list, discards token                                                       |
 | Sample calls            | Drafts args (`null` if unknown), calls chosen `readOnlyHint: true` tools | Nothing                                                                                               |
 | Session link / drop     | Reads `#s=…` or dropped `mcp-session.json`                               | Plain page (`#` never sent)                                                                           |
@@ -18,6 +18,8 @@ Use [ismcpok.dev](/) to check a public HTTPS server, sign in from a tab or open 
 
 ## Hosted sign-in and tab state
 
-Hosted sign-in runs only when the tab cannot reach the server or its OAuth endpoints. It needs the server and those endpoints on one HTTPS origin that supports the client metadata document `https://ismcpok.dev/oauth/web-client.json` (redirect `https://ismcpok.dev/`). The site never saves tokens or calls tools.
+Hosted sign-in runs only if the tab cannot reach the server or its OAuth endpoints. The server and OAuth endpoints must share an HTTPS origin supporting the client metadata document `https://ismcpok.dev/oauth/web-client.json` (redirect `https://ismcpok.dev/`). The site never saves tokens or calls tools.
 
-The tab keeps a pending sign-in in session storage for up to 10 minutes. Before the exchange it clears that entry, removes the code from the address bar and checks `iss`. Opening a shared link never calls a tool, and sample calls run only after you click **Call**. Sample calls are unavailable after a hosted sign-in, and none starts preselected after a direct sign-in. If the server blocks CORS from your tab, the report offers the coding-agent prompt instead. The `POST /api/mcp/session` route stores and logs nothing (counting pass/fail only); local CLI and `/session` checks upload nothing. Standard hosting request logs still apply.
+Direct sign-in never sends the PKCE verifier or access token to the hosted exchange.
+
+The tab keeps a pending sign-in in session storage for up to 10 minutes. Before the exchange it clears that entry, removes the code from the address bar and checks `iss`. Shared links never call tools. Sample calls require a click on **Call**. Hosted sign-in disables sample calls. Direct sign-in preselects none. If the server blocks CORS from your tab, the report offers the coding-agent prompt instead. The `POST /api/mcp/session` route stores and logs nothing (counting pass/fail only); local CLI and `/session` checks upload nothing. Standard hosting request logs still apply.
