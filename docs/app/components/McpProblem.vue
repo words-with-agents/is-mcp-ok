@@ -152,22 +152,39 @@ async function showAll(index: number, event: MouseEvent) {
     :data-on="target ? '' : undefined"
     :tabindex="target ? -1 : undefined"
   >
-    <McpImpact v-if="problem.severity !== 'info'" :problem :tools :labels :server :target />
+    <McpImpact
+      v-if="!$slots.clients && problem.severity !== 'info'"
+      :problem
+      :tools
+      :labels
+      :server
+      :target
+    />
     <details class="mc-pd" :open="open" @toggle="open = ($event.target as HTMLDetailsElement).open">
       <summary class="mc-pt">
-        <template v-if="problem.severity === 'info'">
+        <template v-if="$slots.clients || problem.severity === 'info'">
           <span class="mc-action">
             <b
-              ><McpStatusIcon status="info" />{{
-                problem.code === "MCP0002" ? "Read-only permissions" : problemTitle(problem.code)
+              ><McpStatusIcon :status="problem.severity" />{{
+                problem.code === "MCP0002" && problem.severity === "info"
+                  ? "Read-only permissions"
+                  : problemTitle(problem.code)
               }}</b
             >
-            <span class="mc-reach">{{ clients }} · {{ reach }}</span>
+            <span class="mc-reach"><slot name="clients">{{ clients }}</slot> · {{ reach }}</span>
           </span>
           <span class="mc-rule mono">{{ problem.code }}</span>
         </template>
         <span v-else>Technical details</span>
       </summary>
+      <McpImpact
+        v-if="$slots.clients && open && problem.severity !== 'info'"
+        :problem
+        :tools
+        :labels
+        :server
+        :target
+      />
       <div class="mc-pl">
         <a class="mc-code" :href="mcpDocs(problem.code)" target="_blank" rel="noopener">{{
           problem.code

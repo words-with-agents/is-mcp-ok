@@ -1,10 +1,18 @@
 <script setup lang="ts" generic="T">
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- the standalone report tests render this slot without Nuxt auto-imports
-import { type ComponentPublicInstance, nextTick, ref } from "vue";
+import { type ComponentPublicInstance, nextTick, ref, watch } from "vue";
 
-defineProps<{ items: T[] }>();
-const limit = 5;
+const props = withDefaults(defineProps<{ items: T[]; limit?: number; active?: number }>(), {
+  limit: 5,
+});
 const open = ref(false);
+watch(
+  () => props.active,
+  (index) => {
+    if (index !== undefined && index >= props.limit) open.value = true;
+  },
+  { immediate: true },
+);
 let firstExtra: HTMLElement | undefined;
 
 function setFirstExtra(element: Element | ComponentPublicInstance | null) {
@@ -12,7 +20,7 @@ function setFirstExtra(element: Element | ComponentPublicInstance | null) {
 }
 
 function extraRef(index: number) {
-  return index === limit ? setFirstExtra : undefined;
+  return index === props.limit ? setFirstExtra : undefined;
 }
 
 async function toggle() {

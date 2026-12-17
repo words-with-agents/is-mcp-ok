@@ -9,10 +9,14 @@ import {
 import { createApp, h, nextTick, reactive, type Slots } from "vue";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
+// happy-dom has no FontFaceSet. Comark listens for font loads to measure line wrapping.
+Object.defineProperty(document, "fonts", { value: new EventTarget(), configurable: true });
+
 const account: McpConnection = {
   id: "ada",
   url: "https://example.org/mcp",
   label: "Ada",
+  server: { name: "Demo", capabilities: { tools: true } },
   status: "connected",
 };
 const tool = {
@@ -102,10 +106,10 @@ it("keeps the call and its input across Doctor without listing or calling again"
   expect(call.mock.calls[0]![0].arguments).toStrictEqual({ count: 2 });
   await view("Doctor");
   expect(root.querySelector("[aria-label='Result compatibility']")).toBeTruthy();
-  await view("Tools");
+  await click(".mc-entry");
   expect(root.querySelector(".mc-results")?.textContent).toContain("hello");
   expect(field.value).toBe("2");
-  await click(".mc-entry:last-child");
+  await click(".mc-catalog-row:last-child .mc-entry");
   expect(root.querySelector<HTMLInputElement>("input[type=number]")?.value).toBe("");
   expect(root.querySelector(".mc-results")).toBeNull();
   await click(".mc-run");
@@ -146,7 +150,7 @@ it("drops previous results and removed arguments when a tool changes on reload",
   field.dispatchEvent(new Event("input"));
   await click(".mc-run");
   expect(root.querySelector(".mc-results")).toBeTruthy();
-  await click(".mc-reload");
+  await click('[aria-label="Refresh catalog"]');
   await vi.waitFor(() => expect(root.querySelector("input[type=number]")).toBeNull());
   expect(root.querySelector(".mc-results")).toBeNull();
   await click(".mc-run");
@@ -178,36 +182,42 @@ it("drops a stale list when the account changes and respects missing capabilitie
   expect(root.querySelector(".mc-run")).toBeNull();
 });
 
-it("lists resource templates after resources and limits Skills to skill files", async () => {
+it("keeps templates usable and opens SKILL.md from the shared resource list", async () => {
   const resources = Promise.withResolvers<McpItem[]>();
   const list = vi.fn<McpClientAdapter["list"]>(async ({ kind }) => {
     if (kind === "resources") return resources.promise;
     if (kind === "resource-templates") return [{ name: "doc", uriTemplate: "doc://{id}" }];
     return [tool];
   });
-  const { root, click, view, ready } = mount({
-    client: { connections: [account], list, read: async () => ({ durationMs: 0 }) },
+  const read = vi.fn<NonNullable<McpClientAdapter["read"]>>(async () => ({ durationMs: 0 }));
+  const { root, click, ready } = mount({
+    client: {
+      connections: [
+        { ...account, server: { name: "Demo", capabilities: { resources: true, tools: true } } },
+      ],
+      list,
+      read,
+    },
   });
   await ready();
-  await view("Resources");
-  expect(list.mock.calls.map(([request]) => request.kind)).toEqual(["tools", "resources"]);
+  expect(list.mock.calls.map(([input]) => input.kind)).toEqual(["tools", "resources"]);
   resources.resolve([
-    { name: "readme", uri: "docs:readme" },
+    { name: "note", uri: "skill://billing/docs/note.md" },
     { name: "billing", uri: "skill://billing/SKILL.md" },
   ]);
-  await ready();
-  await click(".mc-entry:last-child");
+  await vi.waitFor(() => expect(root.querySelector('[title="billing"]')).toBeTruthy());
+  await click('[title="doc://{id}"]');
   expect(root.querySelector<HTMLInputElement>(".mc-input input")?.value).toBe("doc://{id}");
-  await view("Skills");
-  await ready();
-  expect(root.querySelectorAll(".mc-entry")).toHaveLength(1);
-  expect(root.querySelector(".mc-entry")?.textContent).toContain("skill://billing/SKILL.md");
-  expect(list.mock.calls.map(([request]) => request.kind)).toEqual([
-    "tools",
-    "resources",
-    "resource-templates",
-    "resources",
-  ]);
+  expect(read).not.toHaveBeenCalled();
+  await click('[title="billing"]');
+  await nextTick();
+  expect(read).toHaveBeenCalledWith(
+    { id: "ada", uri: "skill://billing/SKILL.md" },
+    expect.any(AbortSignal),
+  );
+  await click('[aria-label="Files in billing"]');
+  expect(root.querySelector(".mc-files")?.textContent).toContain("docs/note.md");
+  expect(list.mock.calls.filter(([input]) => input.kind === "resources")).toHaveLength(1);
 });
 
 it("offers an explicit choice when the only selected account loses access", async () => {
@@ -239,4 +249,55 @@ it("offers an explicit choice when the only selected account loses access", asyn
   await click(group + " button[aria-pressed=false]");
   await click(".mc-run");
   expect(call.mock.calls[0]![0].id).toBe("ada");
+});
+
+it("can retry one list without dropping another, and shows the submitted input without any session details", async () => {
+  const list = vi
+    .fn<McpClientAdapter["list"]>()
+    .mockResolvedValueOnce([{ name: "hello", inputSchema: { type: "object", properties: {} } }])
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce([{ name: "translate" }]);
+  const call = vi.fn<NonNullable<McpClientAdapter["call"]>>(async () => ({
+    durationMs: 37,
+    result: { content: [{ type: "text", text: "hello" }] },
+  }));
+  const { root, click, ready, view } = mount({
+    client: {
+      connections: [
+        { ...account, server: { name: "Demo", capabilities: { tools: true, prompts: true } } },
+      ],
+      list,
+      call,
+    },
+  });
+  await ready();
+  expect(root.querySelector("[aria-label=Arguments]")).toBeNull();
+  await click("[role=alert] button");
+  await vi.waitFor(() => expect(root.querySelector('[title="translate"]')).toBeTruthy());
+  expect(list.mock.calls.map(([input]) => input.kind)).toEqual(["tools", "prompts", "prompts"]);
+  await click(".mc-run");
+  await vi.waitFor(() => expect(root.querySelector(".mc-result")).toBeTruthy());
+  expect(root.querySelector(".mc-result [role=status]")?.textContent).toContain("37 ms");
+  expect(root.querySelector(".mc-result .mc-json button")?.getAttribute("aria-expanded")).toBe(
+    "true",
+  );
+  const tabs = root.querySelectorAll(".mc-result [role=tabpanel]");
+  expect(JSON.parse(tabs[2]!.querySelector("code")!.textContent)).toEqual({
+    method: "tools/call",
+    params: { name: "hello", arguments: {} },
+  });
+  await view("Token cost");
+  expect(root.querySelector(".mc-costs")?.textContent).toContain("output tokens");
+  expect(call).toHaveBeenCalledOnce();
+});
+it("shows seven entries by default and opens a deep link beyond the first seven", async () => {
+  const items = Array.from({ length: 10 }, (_, i) => ({ name: "tool_" + i }));
+  const { root, ready, click } = mount({
+    client: { connections: [account], list: async () => items },
+    selected: "tool_9",
+  });
+  await ready();
+  expect(root.querySelector(".mc-entry[aria-current]")?.textContent).toBe("tool_9");
+  await click(".mc-more");
+  expect(root.querySelectorAll(".mc-entry")).toHaveLength(7);
 });

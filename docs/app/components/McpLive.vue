@@ -1,8 +1,11 @@
 <script setup lang="ts">
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- DevTools loads this view without Nuxt
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, onBeforeUnmount, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
 import {
   accountName,
+  itemKind,
+  type McpView,
+  type McpConnect,
   supports,
   type McpClientAdapter,
   type McpConnection,
@@ -13,36 +16,107 @@ import { mcpChecks, type McpChecks } from "../lib/checks";
 import { isMcpItem, mcpItemKey, promptSchema, toolHints, type McpItem } from "../lib/items";
 import McpArguments from "./McpArguments.vue";
 import McpChecksPanel from "./McpChecks.vue";
-import McpExplorer from "./McpExplorer.vue";
+import McpAccounts from "./McpAccounts.vue";
+import McpCatalog from "./McpCatalog.vue";
+import McpCosts from "./McpCosts.vue";
+import McpJson from "./McpJson.vue";
+import { useCatalog, type CatalogEntry, type CatalogKind } from "../lib/catalog";
+import { plural } from "../lib/mcp";
 import McpResult from "./McpResult.vue";
 import McpViewIcon from "./McpViewIcon.vue";
 
 const props = defineProps<{
   connection: McpConnection;
   client: McpClientAdapter;
-  doctor: boolean;
-  kind: "prompts" | "resources" | "skills" | "tools";
+  active: McpView;
+  available: readonly McpView[];
 }>();
-defineSlots<McpLiveSlots>();
+defineSlots<McpLiveSlots & { server?(): unknown; railActions?(): unknown }>();
+const emit = defineEmits<{
+  view: [view: McpView];
+  select: [id: string];
+  connect: [request?: McpConnect];
+  catalog: [entries: CatalogEntry[]];
+}>();
+const { catalog, groups, errors, requests, load, sources } = useCatalog(props);
+const kind = computed<CatalogKind>(() => {
+  const view = itemKind(props.active);
+  return view === "server" ? "tools" : view;
+});
+const items = computed(() => catalog.value[kind.value]);
+const checks = computed(() =>
+  supports(props.connection, "tools") && !requests.has("tools") && !errors.tools
+    ? mcpChecks({ server: props.connection.server, tools: catalog.value.tools })
+    : undefined,
+);
+const report = computed(() =>
+  checks.value && "budget" in checks.value ? checks.value : undefined,
+);
+const content = useTemplateRef<HTMLElement>("content");
+const collapsed = ref(false);
+const menu = ref(false);
+const trigger = useTemplateRef<HTMLButtonElement>("trigger");
+const rail = useTemplateRef<HTMLElement>("rail");
+const target = ref("");
+const output = ref(new Map<string, number>());
+const pages = computed(() =>
+  (["server", "doctor", "costs"] as const).filter((tab) => props.available.includes(tab)),
+);
+watch(
+  groups,
+  (available) =>
+    emit(
+      "catalog",
+      available.flatMap(({ kind, items }) =>
+        items.map((item) => ({
+          kind,
+          key: mcpItemKey(item),
+          label: String(item.name ?? mcpItemKey(item)),
+        })),
+      ),
+    ),
+  { immediate: true },
+);
+async function openMenu() {
+  menu.value = true;
+  collapsed.value = false;
+  await nextTick();
+  rail.value?.querySelector("button")?.focus();
+}
+function navigate(view: McpView, key?: string) {
+  target.value = view === "doctor" ? (key ?? "") : "";
+  emit("view", view);
+  if (key && view !== "doctor") selected.value = key;
+  menu.value = false;
+  nextTick(() => {
+    content.value?.focus({ preventScroll: true });
+    if (content.value) content.value.scrollTop = 0;
+    if (view === "skills" && key && current.value && props.client.read && !running.value) {
+      runAs.value = [props.connection.id];
+      void run();
+    }
+  });
+}
 const selected = defineModel<string>("selected");
-type Result = { checks?: McpChecks; error?: unknown; outcome?: McpOutcome; pending?: boolean };
-const items = shallowRef<McpItem[]>([]);
-const checks = shallowRef<McpChecks>();
-const templates = shallowRef<McpItem[]>([]);
-const loading = ref(true);
-const error = shallowRef<unknown>();
+type Result = {
+  checks?: McpChecks;
+  error?: unknown;
+  outcome?: McpOutcome;
+  request?: McpItem;
+  pending?: boolean;
+};
 const form = useTemplateRef("form");
 const formKey = ref(0);
 const values = shallowRef<McpItem>({});
 const templateUri = ref("");
 const runAs = ref([props.connection.id]);
 const results = ref<Record<string, Result>>({});
-let request: AbortController | undefined;
+
 let batch: AbortController | undefined;
 
-const listKind = computed(() => (props.kind === "skills" ? "resources" : props.kind));
+const listKind = computed(() => (kind.value === "skills" ? "resources" : kind.value));
 const action = computed(
-  () => ({ prompts: "Get prompt", resources: "Read", tools: "Run" })[listKind.value],
+  () => ({ prompts: "Get prompt", resources: "Read", tools: "Run tool" })[listKind.value],
 );
 const execute = computed(
   () =>
@@ -56,19 +130,32 @@ const peers = computed(() =>
   ),
 );
 const targets = computed(() => peers.value.filter((peer) => runAs.value.includes(peer.id)));
-const current = computed(() =>
-  [...items.value, ...templates.value].find((item) => mcpItemKey(item) === selected.value),
+const current = computed(
+  () => items.value.find((item) => mcpItemKey(item) === selected.value) ?? items.value[0],
 );
+watch([items, () => requests.size, selected], () => {
+  if (
+    selected.value &&
+    !requests.size &&
+    !errors[listKind.value] &&
+    !items.value.some((item) => mcpItemKey(item) === selected.value)
+  )
+    selected.value = undefined;
+});
 const restriction = computed(() => {
-  if (props.kind === "tools" && current.value)
-    return props.client.callRestriction?.(props.connection.id, String(current.value.name));
+  if (kind.value === "tools" && current.value) {
+    for (const peer of targets.value) {
+      const reason = props.client.callRestriction?.(peer.id, String(current.value.name));
+      if (reason) return reason;
+    }
+  }
 });
 const isTemplate = computed(() => typeof current.value?.uriTemplate === "string");
-const schema = computed(() => {
+const schema = computed<McpItem | undefined>(() => {
   const item = current.value;
   if (!item) return;
-  if (props.kind === "prompts") return promptSchema(item);
-  if (props.kind === "tools" && isMcpItem(item.inputSchema)) return item.inputSchema;
+  if (kind.value === "prompts") return promptSchema(item);
+  if (kind.value === "tools" && isMcpItem(item.inputSchema)) return item.inputSchema;
 });
 const running = computed(() => Object.values(results.value).some((result) => result.pending));
 const shown = computed(() =>
@@ -82,52 +169,27 @@ const answers = computed(() =>
     result.checks ? [{ connection, report: result.checks }] : [],
   ),
 );
-function count(report: McpChecks) {
-  return "error" in report
-    ? 0
-    : "budget" in report
-      ? report.diagnostics.length
-      : report.clientFindings.length;
-}
-const findings = computed(() =>
-  answers.value.reduce(
-    (sum, { report }) => sum + count(report),
-    checks.value ? count(checks.value) : 0,
+const findings = computed(
+  () => report.value?.diagnostics.filter((d) => d.tool === current.value?.name) ?? [],
+);
+const hasFields = computed(() => {
+  const shape = schema.value;
+  return (
+    shape &&
+    ((isMcpItem(shape.properties) && Object.keys(shape.properties).length > 0) ||
+      shape.allOf ||
+      shape.oneOf ||
+      shape.anyOf ||
+      shape.$ref ||
+      shape.additionalProperties)
+  );
+});
+const metadata = computed(() =>
+  Object.entries(current.value ?? {}).filter(
+    ([key]) => !["name", "description", "title"].includes(key),
   ),
 );
-defineExpose({ findings });
-
-async function load() {
-  request?.abort();
-  const controller = new AbortController();
-  request = controller;
-  const { signal } = controller;
-  const id = props.connection.id;
-  loading.value = true;
-  error.value = undefined;
-  try {
-    const list = await props.client.list({ id, kind: listKind.value }, signal);
-    if (signal.aborted) return;
-    const templateList =
-      props.kind === "resources"
-        ? await props.client.list({ id, kind: "resource-templates" }, signal)
-        : [];
-    if (signal.aborted) return;
-    if (props.kind === "tools")
-      checks.value = mcpChecks({ server: props.connection.server, tools: list });
-    items.value =
-      props.kind === "skills"
-        ? list.filter((item) => typeof item.uri === "string" && item.uri.startsWith("skill://"))
-        : list;
-    templates.value = templateList;
-    if (selected.value && !current.value) selected.value = undefined;
-  } catch (cause) {
-    if (!signal.aborted) error.value = cause;
-  } finally {
-    if (!signal.aborted) loading.value = false;
-  }
-}
-
+const expanded = ref(false);
 watch(peers, (available) => {
   const ids = new Set(available.map((peer) => peer.id));
   runAs.value = runAs.value.filter((id) => ids.has(id));
@@ -138,21 +200,33 @@ function toggle(id: string) {
   else if (targets.value.length > 1)
     runAs.value = runAs.value.filter((candidate) => candidate !== id);
 }
-function invoke(id: string, name: string, signal: AbortSignal) {
-  if (props.kind === "tools")
-    return props.client.call!({ id, tool: name, arguments: values.value }, signal);
-  if (props.kind === "prompts") {
-    const strings = Object.fromEntries(
+function operation(item: McpItem) {
+  const name = String(item.name);
+  if (kind.value === "tools") {
+    const args = values.value;
+    return {
+      request: { method: "tools/call", params: { name, arguments: args } },
+      invoke: (id: string, signal: AbortSignal) =>
+        props.client.call!({ id, tool: name, arguments: args }, signal),
+    };
+  }
+  if (kind.value === "prompts") {
+    const args = Object.fromEntries(
       Object.entries(values.value).flatMap(([key, value]) =>
         value === undefined || value === "" ? [] : [[key, String(value)]],
       ),
     );
-    return props.client.prompt!({ id, name, arguments: strings }, signal);
+    const params = { name, arguments: args };
+    return {
+      request: { method: "prompts/get", params },
+      invoke: (id: string, signal: AbortSignal) => props.client.prompt!({ id, ...params }, signal),
+    };
   }
-  return props.client.read!(
-    { id, uri: isTemplate.value ? templateUri.value : String(current.value!.uri) },
-    signal,
-  );
+  const uri = isTemplate.value ? templateUri.value : String(item.uri);
+  return {
+    request: { method: "resources/read", params: { uri } },
+    invoke: (id: string, signal: AbortSignal) => props.client.read!({ id, uri }, signal),
+  };
 }
 
 async function run() {
@@ -170,20 +244,23 @@ async function run() {
   const { signal } = batch;
   results.value = Object.fromEntries(targets.value.map(({ id }) => [id, { pending: true }]));
   const name = String(current.value.name);
+  const { invoke, request } = operation(current.value);
   await Promise.all(
     targets.value.map(async ({ id }) => {
       try {
-        const outcome = await invoke(id, name, signal);
+        const outcome = await invoke(id, signal);
         if (signal.aborted || !Object.hasOwn(results.value, id)) return;
         const checks =
-          props.kind === "tools" && outcome.result
+          kind.value === "tools" && outcome.result
             ? mcpChecks({
                 name,
                 result: outcome.result,
                 tools: id === props.connection.id ? items.value : undefined,
               })
             : undefined;
-        results.value[id] = { checks, outcome };
+        if (checks && "tokens" in checks && id === props.connection.id)
+          output.value.set(name, checks.tokens);
+        results.value[id] = { checks, outcome, request };
       } catch (cause) {
         if (!signal.aborted && Object.hasOwn(results.value, id))
           results.value[id] = { error: cause };
@@ -201,127 +278,227 @@ function update(next: McpItem) {
 }
 watch(current, (item) => {
   batch?.abort();
+  expanded.value = false;
   formKey.value++;
   values.value = {};
   results.value = {};
   templateUri.value = typeof item?.uriTemplate === "string" ? item.uriTemplate : "";
 });
-onMounted(load);
+
 onBeforeUnmount(() => {
-  request?.abort();
   batch?.abort();
 });
 </script>
 
 <template>
-  <section v-if="doctor" class="mc-page" aria-label="Doctor" :aria-busy="loading">
-    <slot v-if="error" name="error" :error title="Couldn't load the tools" :retry="load">
-      <p role="alert">
-        Couldn't load the tools.
-        <button type="button" class="mc-retry" @click="load">Try again</button>
-      </p>
-    </slot>
-    <template v-else-if="checks">
-      <article v-for="answer in answers" :key="answer.connection.id">
-        <h3>{{ accountName(answer.connection) }} · {{ selected }}</h3>
-        <McpChecksPanel :report="answer.report" />
-      </article>
-      <McpChecksPanel :report="checks" />
-    </template>
-    <p v-else>Loading tools…</p>
-  </section>
-  <McpExplorer
-    v-show="!doctor"
-    v-model:selected="selected"
-    :items
-    :templates
-    :kind
-    :label="`${connection.label} ${kind}`"
-    :loading
+  <div
+    class="mc-workspace"
+    :class="{ 'mc-collapsed': collapsed, 'mc-open': menu }"
+    @keydown.esc="
+      menu = false;
+      trigger?.focus();
+    "
   >
-    <template #reload>
-      <button
-        type="button"
-        class="mc-reload"
-        :aria-label="`Reload ${kind}`"
-        :disabled="loading"
-        @click="load"
-      >
-        <McpViewIcon name="reload" />
-      </button>
-    </template>
-    <template v-if="!doctor && error" #status>
-      <slot name="error" :error :title="`Couldn't load the ${kind}`" :retry="load">
-        <p role="alert">
-          Couldn't load the {{ kind }}.
-          <button type="button" class="mc-retry" @click="load">Try again</button>
-        </p>
-      </slot>
-    </template>
-    <template #badges="{ item }">
-      <span
-        v-for="hint in toolHints(item)"
-        :key="hint.label"
-        class="mc-hint"
-        :data-tone="hint.tone"
-        >{{ hint.label }}</span
-      >
-    </template>
-    <template #default>
-      <p v-if="restriction">{{ restriction }}</p>
-      <p v-else-if="!execute">This connection only allows inspection.</p>
-      <div
-        v-else
+    <div ref="rail" class="mc-rail">
+      <div class="mc-account-row">
+        <McpAccounts
+          :client
+          :current="connection"
+          @select="emit('select', $event)"
+          @connect="emit('connect', $event)"
+        />
+        <button
+          type="button"
+          class="mc-reload"
+          aria-label="Collapse navigation"
+          title="Collapse navigation"
+          @click="
+            collapsed = true;
+            menu = false;
+            nextTick(() => trigger?.focus());
+          "
+        >
+          <McpViewIcon name="panel" />
+        </button>
+      </div>
+      <nav aria-label="Connection views">
+        <div v-for="page in pages" :key="page" class="mc-catalog-row">
+          <button
+            type="button"
+            class="mc-rail-button"
+            :aria-current="active === page ? 'page' : undefined"
+            @click="navigate(page)"
+          >
+            <McpViewIcon :name="page" />{{
+              page === "costs" ? "Token cost" : page === "doctor" ? "Doctor" : "Server"
+            }}
+            <span
+              v-if="page === 'doctor' && report?.diagnostics.some((d) => d.severity === 'error')"
+              class="mc-alert"
+              role="img"
+              aria-label="Errors need attention"
+            />
+          </button>
+          <template v-if="page === 'server'">
+            <button
+              type="button"
+              v-if="sources.length"
+              class="mc-reload"
+              :disabled="!!requests.size"
+              aria-label="Refresh catalog"
+              title="Refresh catalog"
+              @click="sources.forEach(load)"
+            >
+              <McpViewIcon name="reload" />
+            </button>
+            <slot name="railActions" />
+          </template>
+        </div>
+        <div
+          v-if="requests.size && !groups.some((group) => group.items.length)"
+          class="mc-loading"
+          aria-label="Loading catalog"
+          aria-busy="true"
+        />
+        <McpCatalog
+          v-for="group in groups"
+          :key="group.kind"
+          :kind="group.kind"
+          :items="group.items"
+          :selected="active === group.kind && current ? mcpItemKey(current) : undefined"
+          @select="navigate(group.kind, $event)"
+        />
+      </nav>
+    </div>
+    <button
+      type="button"
+      class="mc-menu mc-reload"
+      ref="trigger"
+      @click="openMenu"
+      aria-label="Open MCP navigation"
+      :aria-expanded="menu"
+    >
+      <McpViewIcon name="panel" />MCP
+    </button>
+    <div class="mc-server" v-if="active === 'server'"><slot name="server" /></div>
+    <div ref="content" class="mc-page" v-else tabindex="-1" :aria-busy="requests.has(listKind)">
+      <template v-for="source in sources" :key="source">
+        <slot
+          v-if="errors[source]"
+          name="error"
+          :error="errors[source]"
+          :title="`Couldn't load the ${source}`"
+          :retry="() => load(source)"
+        >
+          <p role="alert">
+            Couldn’t load the {{ source }}.
+            <button type="button" class="mc-retry" @click="load(source)">Try again</button>
+          </p>
+        </slot>
+      </template>
+      <section v-if="active === 'doctor'" aria-label="Doctor">
+        <h2>Doctor</h2>
+        <article v-for="answer in answers" :key="answer.connection.id">
+          <h3>{{ accountName(answer.connection) }} · {{ current?.name }}</h3>
+          <McpChecksPanel :report="answer.report" />
+        </article>
+        <McpChecksPanel v-if="checks" :report="checks" :target />
+      </section>
+      <McpCosts
+        v-else-if="active === 'costs' && report"
+        :budget="report.budget"
+        :output
+        @select="navigate('tools', $event)"
+      />
+      <p v-else-if="active === 'costs' && checks && 'error' in checks" role="alert">
+        {{ checks.error }}
+      </p>
+      <p v-else-if="!current || active === 'costs'" role="status">
+        {{ requests.size ? "Loading…" : errors[listKind] ? "" : `This server lists no ${kind}.` }}
+      </p>
+      <section
+        v-show="active !== 'doctor' && active !== 'costs'"
+        v-if="current"
+        :key="formKey"
         class="mc-operation"
         @keydown.meta.enter.prevent="run"
         @keydown.ctrl.enter.prevent="run"
       >
-        <section
-          v-if="listKind !== 'resources'"
-          :key="formKey"
-          class="mc-arguments"
-          aria-label="Arguments"
-        >
-          <h4>Arguments</h4>
-          <slot v-if="schema" name="arguments" :schema :values :update :submit="run">
-            <McpArguments
-              v-if="schema.properties && Object.keys(schema.properties).length"
-              ref="form"
-              :values
-              :schema
-              @change="change"
-            />
-            <p v-else>No argument fields are listed.</p>
+        <header class="mc-title">
+          <h2>{{ current.name || mcpItemKey(current) }}</h2>
+          <button
+            v-if="kind === 'tools' && findings.length"
+            type="button"
+            class="mc-doctor-link"
+            @click="navigate('doctor', String(current.name))"
+          >
+            <McpViewIcon name="doctor" /> {{ plural(findings.length, "finding") }} in Doctor
+          </button>
+          <div class="mc-run-row">
+            <button
+              type="button"
+              class="mc-run"
+              v-if="execute && !restriction"
+              title="Run (Ctrl or Command + Enter)"
+              :disabled="(isTemplate && !templateUri.trim()) || running || !targets.length"
+              :aria-busy="running || undefined"
+              @click="run"
+            >
+              <McpViewIcon name="run" />{{ action }}
+            </button>
+
+            <div v-if="peers.length > 1 || !targets.length" role="group" aria-label="Run as">
+              Run as
+              <button
+                v-for="peer in peers"
+                :key="peer.id"
+                type="button"
+                :aria-pressed="runAs.includes(peer.id)"
+                @click="toggle(peer.id)"
+              >
+                {{ accountName(peer) }}
+              </button>
+            </div>
+          </div>
+        </header>
+        <div class="mc-description">
+          <span
+            v-for="hint in toolHints(current)"
+            :key="hint.label"
+            class="mc-hint"
+            :data-tone="hint.tone"
+            >{{ hint.label }}</span
+          >
+          <b v-if="current.title && current.title !== current.name">{{ current.title }}</b>
+          <p
+            v-if="current.description"
+            :class="{ 'mc-clamp': !expanded && String(current.description).length > 180 }"
+          >
+            {{ current.description }}
+          </p>
+          <button
+            v-if="String(current.description ?? '').length > 180"
+            type="button"
+            :aria-expanded="expanded"
+            @click="expanded = !expanded"
+          >
+            {{ expanded ? "Show less" : "Read more" }}
+          </button>
+          <details v-if="metadata.length">
+            <summary>Metadata</summary>
+            <McpJson v-for="[key, value] in metadata" :key="key" :field="key" :value />
+          </details>
+        </div>
+        <p v-if="restriction">{{ restriction }}</p>
+        <p v-else-if="!execute">This connection only allows inspection.</p>
+        <section v-else-if="schema && hasFields" class="mc-arguments" aria-label="Arguments">
+          <slot name="arguments" :schema :values :update :submit="run">
+            <McpArguments ref="form" :values :schema @change="change" />
           </slot>
-          <p v-else>This {{ kind === "tools" ? "tool" : "prompt" }} takes no arguments.</p>
         </section>
         <label v-else-if="isTemplate" class="mc-input"
           >URI<input v-model="templateUri" spellcheck="false" autocomplete="off"
         /></label>
-        <div class="mc-run-row">
-          <button
-            type="button"
-            class="mc-run"
-            :disabled="(isTemplate && !templateUri.trim()) || running || !targets.length"
-            :aria-busy="running || undefined"
-            @click="run"
-          >
-            <McpViewIcon name="run" />{{ action }}
-          </button>
-          <kbd title="Ctrl or Command + Enter">⌘ ↵</kbd>
-          <div v-if="peers.length > 1 || !targets.length" role="group" aria-label="Run as">
-            Run as
-            <button
-              v-for="peer in peers"
-              :key="peer.id"
-              type="button"
-              :aria-pressed="runAs.includes(peer.id)"
-              @click="toggle(peer.id)"
-            >
-              {{ accountName(peer) }}
-            </button>
-          </div>
-        </div>
         <div v-if="shown.length" class="mc-results" aria-live="polite">
           <article v-for="{ connection: peer, result } in shown" :key="peer.id">
             <header v-if="shown.length > 1">{{ accountName(peer) }} {{ peer.secondary }}</header>
@@ -334,12 +511,18 @@ onBeforeUnmount(() => {
             >
               <p role="alert">The request failed. {{ String(result.error) }}</p>
             </slot>
-            <slot v-else-if="result.outcome" name="result" :outcome="result.outcome">
-              <McpResult :outcome="result.outcome" />
-            </slot>
+            <McpResult
+              v-else-if="result.outcome && result.request"
+              :outcome="result.outcome"
+              :request="result.request"
+            >
+              <template v-if="$slots.result" #default="scope"
+                ><slot name="result" v-bind="scope"
+              /></template>
+            </McpResult>
           </article>
         </div>
-      </div>
-    </template>
-  </McpExplorer>
+      </section>
+    </div>
+  </div>
 </template>

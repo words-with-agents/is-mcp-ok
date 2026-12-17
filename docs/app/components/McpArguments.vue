@@ -1,12 +1,19 @@
 <script setup lang="ts">
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- the standalone argument form has no Nuxt auto-imports
-import { computed, useId, useTemplateRef } from "vue";
+import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
 import { isMcpItem, type McpItem } from "../lib/items";
 const props = defineProps<{ schema: McpItem; values: McpItem }>();
 const emit = defineEmits<{ change: [name: string, value: unknown] }>();
 const group = useId();
 const form = useTemplateRef<HTMLFormElement>("form");
-defineExpose({ validate: () => form.value?.reportValidity() });
+defineExpose({
+  validate() {
+    if (form.value?.checkValidity()) return true;
+    expanded.value = true;
+    void nextTick(() => form.value?.reportValidity());
+    return false;
+  },
+});
 const fields = computed(() =>
   Object.entries(isMcpItem(props.schema.properties) ? props.schema.properties : {}).map(
     ([name, value]) => {
@@ -26,6 +33,8 @@ const fields = computed(() =>
     },
   ),
 );
+const expanded = ref(false);
+const optional = computed(() => fields.value.filter((field) => !field.required));
 function edit(name: string, type: unknown, event: Event) {
   const input = event.currentTarget;
   if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) return;
@@ -46,7 +55,13 @@ function edit(name: string, type: unknown, event: Event) {
 </script>
 <template>
   <form ref="form" class="mc-arguments" @submit.prevent>
-    <div v-for="field in fields" :key="field.name" class="mc-input">
+    <div
+      v-for="field in fields"
+      v-show="expanded || field.required"
+      :key="field.name"
+      class="mc-input"
+      :class="{ 'mc-optional': !field.required }"
+    >
       <fieldset v-if="field.options">
         <legend>{{ field.name }}</legend>
         <label v-for="option in field.options" :key="String(option)">
@@ -78,5 +93,14 @@ function edit(name: string, type: unknown, event: Event) {
       </label>
       <small v-if="field.description">{{ field.description }}</small>
     </div>
+    <button
+      v-if="optional.length"
+      type="button"
+      class="mc-fold-fields"
+      :aria-expanded="expanded"
+      @click="expanded = !expanded"
+    >
+      Optional arguments ({{ optional.length }})
+    </button>
   </form>
 </template>

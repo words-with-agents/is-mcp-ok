@@ -100,9 +100,9 @@ With a report, the client opens **Doctor**. Switch to **Tools** to filter tools,
 
 For a live connection, pass `<McpClient :client="adapter" />`. The [Vite DevTools adapter](docs/app/lib/inspector.ts) implements `McpClientAdapter` over Streamable HTTP. Import the same stylesheet in each host.
 
-- Supply `connections` and `list({ id, kind }, signal)`. Each list returns all items of that kind. The client shows the views the server supports. Skills come from resources with a `skill://` URI.
-- Add `call`, `prompt` or `read` to enable the matching actions. Each method receives an input and an abort signal. The host checks permissions and keeps credentials private. Doctor checks the current tools and responses without repeating a request.
-- Use `v-model:connection`, `v-model:view` and `v-model:selected` to keep state in your router. Pass `servers` and handle `@connect` to offer account setup. Slots for `server`, `arguments`, `result` and `error` let the host supply its own controls. Use `serverActions` to add controls below the server URL and keep the shared details.
+- Supply `connections` and `list({ id, kind }, signal)`. Each list returns all items of that kind. The navigation groups the supported lists by account. Opening a skill reads its `skill://` entry file. Listen to `@catalog` for the full set of searchable items. Pass `loading` while connecting to reserve space for navigation.
+- Add `call`, `prompt` or `read` to enable the matching actions. Each method receives an input and an abort signal. The host checks permissions and keeps credentials private. Doctor filters findings by tool, client and severity. Token cost estimates input size and the latest output for each tool in this session. Neither view calls a tool.
+- Use `v-model:connection`, `v-model:view` and `v-model:selected` to keep state in your router. Pass `servers` and handle `@connect` to offer account setup. Use `railActions` for account controls and `server`, `arguments` and `error` for custom views. The `result` slot receives the outcome and a `code` component for the Formatted tab. The client supplies JSON and Request tabs. Use `serverActions` to add controls below the server URL and keep the shared details.
 
 The smaller components remain available inside a `<div class="ismcpok">`. Use `McpConsole` for the report alone, `McpExplorer` for a searchable item list and `McpAnswers` for the cost and findings of a tool response. The checker and CLI work without Vue.
 

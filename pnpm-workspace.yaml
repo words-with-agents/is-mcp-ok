@@ -23,6 +23,8 @@ catalog:
   vite-doctor: ^0.3.3
   vite-plus: ^1.4.0
   knip: ^6.50.0
+  comark-code: 0.14.6
+  comark-tabs: 0.14.6
 
 allowBuilds:
   esbuild: false

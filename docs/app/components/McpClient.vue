@@ -11,7 +11,7 @@ import {
   type McpConnect,
 } from "../lib/client";
 import { plural, type McpCheck } from "../lib/mcp";
-import McpAccounts from "./McpAccounts.vue";
+import type { CatalogEntry } from "../lib/catalog";
 import McpConsole from "./McpConsole.vue";
 import McpPicker from "./McpPicker.vue";
 import McpReportTools from "./McpReportTools.vue";
@@ -26,8 +26,10 @@ const props = defineProps<{
   shareable?: boolean;
   showCalls?: boolean;
   sampling?: boolean;
+  loading?: boolean;
 }>();
 defineEmits<{
+  catalog: [items: CatalogEntry[]];
   link: [anchor: string];
   navigate: [anchor: string];
   connect: [request?: McpConnect];
@@ -35,6 +37,7 @@ defineEmits<{
 defineSlots<
   McpLiveSlots & {
     server?(scope: { connection: McpConnection }): unknown;
+    railActions?(): unknown;
     serverActions?(scope: { connection: McpConnection }): unknown;
     actions?(): unknown;
     samples?(): unknown;
@@ -44,12 +47,12 @@ const connection = defineModel<string>("connection");
 const view = defineModel<string>("view");
 const selected = defineModel<string>("selected");
 const doctor = useTemplateRef("doctor");
-const live = useTemplateRef<{ findings: number }>("live");
+
 const current = computed(() => {
   const connections = props.client?.connections;
   return connections?.find(({ id }) => id === connection.value) ?? connections?.[0];
 });
-const views = ["tools", "prompts", "resources", "skills", "server", "doctor"] as const;
+const views = ["tools", "prompts", "resources", "skills", "server", "doctor", "costs"] as const;
 const available = computed(() =>
   views.filter((tab) => {
     if (props.report) return tab === "tools" || tab === "doctor";
@@ -64,8 +67,9 @@ const active = computed(
     (props.report ? "doctor" : available.value[0]!),
 );
 const kind = computed(() => itemKind(active.value));
-const count = computed(() => props.report?.diagnostics.length ?? live.value?.findings);
+const count = computed(() => props.report?.diagnostics.length);
 function label(tab: McpView) {
+  if (tab === "costs") return "Token cost";
   return tab[0]!.toUpperCase() + tab.slice(1);
 }
 function switchView(tab: McpView) {
@@ -90,14 +94,7 @@ watch([() => props.anchor, () => props.showCalls, () => props.sampling], () => {
 <template>
   <div class="ismcpok mc-client" :class="{ 'mc-saved': report }">
     <div class="mc-shell">
-      <div v-if="report || current" class="mc-rail">
-        <McpAccounts
-          v-if="client && current"
-          :client
-          :current
-          @select="switchAccount"
-          @connect="$emit('connect', $event)"
-        />
+      <div v-if="report" class="mc-rail">
         <nav aria-label="Connection views">
           <button
             v-for="tab in available"
@@ -165,41 +162,55 @@ watch([() => props.anchor, () => props.showCalls, () => props.sampling], () => {
         />
       </div>
       <template v-else-if="client && current">
-        <div v-if="kind === 'server'" class="mc-server" :key="current.id">
-          <slot name="server" :connection="current">
-            <section aria-label="Server" class="mc-page">
-              <h3>
-                {{ current.server?.title ?? current.server?.name ?? current.label }}
-                {{ current.server?.version }}
-              </h3>
-              <code>{{ current.url }}</code>
-              <slot name="serverActions" :connection="current" />
-              <p>{{ current.server?.description }}</p>
-              <p>{{ current.server?.instructions }}</p>
-            </section>
-          </slot>
-        </div>
-        <McpLive
-          v-else
-          ref="live"
-          :key="JSON.stringify([current.id, kind])"
-          v-model:selected="selected"
-          :client
-          :connection="current"
-          :kind
-          :doctor="active === 'doctor'"
-        >
-          <template v-if="$slots.arguments" #arguments="scope"
-            ><slot name="arguments" v-bind="scope"
+        <Suspense>
+          <McpLive
+            :key="JSON.stringify([current.id, current.status])"
+            :client
+            :connection="current"
+            :active
+            :available
+            v-model:selected="selected"
+            @view="switchView"
+            @select="switchAccount"
+            @connect="$emit('connect', $event)"
+            @catalog="$emit('catalog', $event)"
+          >
+            <template #server>
+              <slot name="server" :connection="current">
+                <section aria-label="Server" class="mc-page">
+                  <h3>
+                    {{ current.server?.title ?? current.server?.name ?? current.label }}
+                    {{ current.server?.version }}
+                  </h3>
+                  <code>{{ current.url }}</code>
+                  <slot name="serverActions" :connection="current" />
+                  <p>{{ current.server?.description }}</p>
+                  <p>{{ current.server?.instructions }}</p>
+                </section>
+              </slot>
+            </template>
+            <template v-if="$slots.railActions" #railActions><slot name="railActions" /></template>
+            <template v-if="$slots.arguments" #arguments="scope"
+              ><slot name="arguments" v-bind="scope"
+            /></template>
+            <template v-if="$slots.result" #result="scope"
+              ><slot name="result" v-bind="scope"
+            /></template>
+            <template v-if="$slots.error" #error="scope"
+              ><slot name="error" v-bind="scope"
+            /></template>
+          </McpLive>
+          <template #fallback
+            ><div class="mc-rail mc-loading" aria-busy="true" aria-label="Loading MCP"
           /></template>
-          <template v-if="$slots.result" #result="scope"
-            ><slot name="result" v-bind="scope"
-          /></template>
-          <template v-if="$slots.error" #error="scope"
-            ><slot name="error" v-bind="scope"
-          /></template>
-        </McpLive>
+        </Suspense>
       </template>
+      <div
+        v-else-if="loading"
+        class="mc-rail mc-loading"
+        aria-busy="true"
+        aria-label="Loading MCP"
+      />
       <div v-else class="mc-page">
         <button
           v-if="client?.servers"

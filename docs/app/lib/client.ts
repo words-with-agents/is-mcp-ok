@@ -1,3 +1,4 @@
+import type { Component } from "vue";
 import type { McpItem } from "./items";
 
 export type McpListKind = "tools" | "prompts" | "resources" | "resource-templates";
@@ -56,10 +57,15 @@ export const statuses = {
 };
 
 export type McpConnect = { server: string; another?: boolean };
-export type McpView = Exclude<McpListKind, "resource-templates"> | "skills" | "server" | "doctor";
+export type McpView =
+  | Exclude<McpListKind, "resource-templates">
+  | "skills"
+  | "server"
+  | "doctor"
+  | "costs";
 
 export function itemKind(view: McpView) {
-  return view === "doctor" ? "tools" : view;
+  return view === "doctor" || view === "costs" ? "tools" : view;
 }
 
 export interface McpLiveSlots {
@@ -69,7 +75,7 @@ export interface McpLiveSlots {
     update: (values: McpItem) => void;
     submit: () => void;
   }): unknown;
-  result?(scope: { outcome: McpOutcome }): unknown;
+  result?(scope: { outcome: McpOutcome; code: Component }): unknown;
   error?(scope: { title: string; error: unknown; retry?: () => void }): unknown;
 }
 
