@@ -11,3 +11,4 @@ export type {
   McpView,
   McpConnect,
 } from "./app/lib/client";
+export type { CatalogEntry as McpCatalogEntry } from "./app/lib/catalog";

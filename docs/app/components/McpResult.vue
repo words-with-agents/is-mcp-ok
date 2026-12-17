@@ -1,10 +1,17 @@
 <script setup lang="ts">
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- the result viewer also renders in a standalone iframe
 import { computed, ref } from "vue";
+import { Tabs, TabsItem } from "comark-tabs/vue";
+import { Pre } from "comark-code/vue";
 import type { McpOutcome } from "../lib/client";
+import type { McpItem } from "../lib/items";
+import McpJson from "./McpJson.vue";
+import McpStatusIcon from "./McpStatusIcon.vue";
 
-const props = defineProps<{ outcome: McpOutcome }>();
-const raw = ref(false);
+const props = defineProps<{ outcome: McpOutcome; request: McpItem }>();
+const pretty = ref(false);
+const data = computed(() => props.outcome.error ?? props.outcome.result ?? {});
+const failed = computed(() => props.outcome.error || props.outcome.result?.isError);
 const text = computed(() => {
   const { result, error } = props.outcome;
   if (error) return error.message;
@@ -21,12 +28,33 @@ const text = computed(() => {
 
 <template>
   <div class="mc-result">
-    <div>
-      {{ outcome.error || outcome.result?.isError ? "Error" : "Result" }} ·
-      {{ outcome.durationMs }} ms
-      <button v-if="text" type="button" :aria-pressed="raw" @click="raw = !raw">JSON</button>
-    </div>
-    <pre v-if="!raw && text">{{ text }}</pre>
-    <pre v-else>{{ JSON.stringify(outcome.error ?? outcome.result, null, 2) }}</pre>
+    <span role="status" :class="failed ? 's-error' : 's-ok'">
+      <McpStatusIcon :status="failed ? 'error' : 'ok'" />
+      {{ outcome.error ? "Protocol error" : failed ? "Tool error" : "OK" }}
+      <span title="Time from sending the request to receiving this response"
+        >{{ outcome.durationMs }} ms</span
+      >
+    </span>
+    <Tabs :labels="['Formatted', 'JSON', 'Request']" :magic="false">
+      <TabsItem :index="1" label="Formatted">
+        <slot :outcome :code="Pre">
+          <Pre :wrap="true"><code>{{ text || JSON.stringify(data, null, 2) }}</code></Pre>
+        </slot>
+      </TabsItem>
+      <TabsItem :index="2" label="JSON">
+        <button type="button" class="mc-retry" :aria-pressed="pretty" @click="pretty = !pretty">
+          {{ pretty ? "Show tree" : "Pretty JSON" }}
+        </button>
+        <Pre :wrap="true" :class="{ 'mc-tree-source': !pretty }"
+          ><code>{{ JSON.stringify(data, null, 2) }}</code></Pre
+        >
+        <template v-if="!pretty">
+          <McpJson v-for="(value, key) in data" :key="key" :field="String(key)" :value />
+        </template>
+      </TabsItem>
+      <TabsItem :index="3" label="Request">
+        <Pre :wrap="true"><code>{{ JSON.stringify(request, null, 2) }}</code></Pre>
+      </TabsItem>
+    </Tabs>
   </div>
 </template>

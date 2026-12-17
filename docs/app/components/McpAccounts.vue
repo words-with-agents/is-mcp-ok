@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- the connection switcher runs in the standalone Vue client
 import { computed } from "vue";
+import { Avatar, AvatarImage, AvatarFallback } from "@ui-sdk/vue/avatar";
 import {
   accountName,
   statuses,
@@ -46,10 +47,21 @@ function initials(connection: McpConnection) {
     :label="`Switch connection, ${title}, ${accountName(current)}, ${statuses[current.status]}`"
   >
     <template #trigger>
-      <span class="mc-avatar" aria-hidden="true">{{ initials(current) }}</span>
+      <Avatar class="mc-avatar" :title="statuses[current.status]">
+        <AvatarImage
+          v-if="current.identity?.picture"
+          :src="current.identity.picture"
+          referrerpolicy="no-referrer"
+          alt=""
+        />
+        <AvatarFallback>{{ initials(current) }}</AvatarFallback>
+        <i :data-state="current.status" />
+      </Avatar>
       <span class="mc-account-text"
-        ><strong>{{ title }}</strong
-        ><small><i :data-state="current.status" />{{ accountName(current) }}</small></span
+        ><small
+          >{{ current.status === "connected" ? "Connected as" : statuses[current.status] }}
+          <strong>{{ accountName(current) }}</strong></small
+        ></span
       >
       <McpViewIcon name="switch" />
     </template>
