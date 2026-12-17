@@ -177,7 +177,7 @@ console.log(JSON.stringify(value, null, 2));
 
 ## `mcpReport`
 
-Returns `server` (when `initialize` sets `serverInfo.name`, `serverInfo.version` or `protocolVersion`), `toolCount`, `clients`, `diagnostics`, `matrix`, `budget`, `advice` and `answers`. Optional keys `copilotStudioHarness` and `copilotStudioStandardBreaks` appear for Copilot Studio's standard harness.
+Returns the keys listed under [JSON keys](/docs/guide#json-keys).
 
 ```ts [report.mjs]
 import { mcpReport, normalizeToolList } from "is-mcp-ok";

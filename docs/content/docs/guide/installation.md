@@ -123,7 +123,7 @@ npm install -D is-mcp-ok
 
 ::
 
-Run `pnpm exec is-mcp-ok --version` (prints `0.3.3`) or `pnpm exec is-mcp-ok --help` to verify the installed CLI.
+Run `pnpm exec is-mcp-ok --version` (`npx is-mcp-ok --version` with npm), which prints `0.3.3`, or the same with `--help`, to verify the installed CLI.
 
 ## Next
 

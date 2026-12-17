@@ -94,7 +94,7 @@ Pass `$GITHUB_STEP_SUMMARY` for the GitHub summary page:
 2 tools unchanged.
 ```
 
-With `GITHUB_ACTIONS=true`, a check of a file also prints one annotation per warning or error on stderr. A URL check prints none:
+With `GITHUB_ACTIONS=true`, the `text` output of a file check also prints one annotation per warning or error on stderr, at most 10 of each. A URL check prints none:
 
 ```sh
 GITHUB_ACTIONS=true CI=true npx is-mcp-ok tools.json --quiet

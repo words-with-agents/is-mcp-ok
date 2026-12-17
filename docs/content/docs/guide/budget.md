@@ -11,7 +11,7 @@ A budget is what `initialize` and `tools/list` cost in Claude tokens before any 
 
 ## Read the budget lines
 
-A text run without `--quiet` or `--tool` prints the budget lines, with a table sorted by `total`, largest first. An empty list prints only the `budget:` line:
+An empty list prints only the `budget:` line. A text run without `--quiet` or `--tool` prints the budget lines, with a table sorted by `total`, largest first:
 
 ```sh
 npx is-mcp-ok tools.json --client codex

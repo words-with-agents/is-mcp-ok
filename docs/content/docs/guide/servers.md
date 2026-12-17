@@ -71,7 +71,7 @@ All nine clients are checked by default. Repeat `--client <id>` to narrow them (
 npx is-mcp-ok http://localhost:3000/mcp --client claude-code --client vscode
 ```
 
-Copilot Studio runs either its standard harness or the Microsoft Copilot harness. Because the Microsoft Copilot harness accepted integer `exclusiveMinimum`, Copilot Studio's `$ref` and integer `exclusiveMinimum` rules warn by default; add `--copilot-studio-standard` to fail on standard-harness errors. Without the flag, a report that hits either rule starts with `Copilot Studio's standard harness can break.` This server has a tool with an integer `exclusiveMinimum`:
+Copilot Studio runs either its standard harness or the Microsoft Copilot harness. Because the Microsoft Copilot harness accepted integer `exclusiveMinimum`, Copilot Studio's `$ref` and integer `exclusiveMinimum` rules warn by default; add `--copilot-studio-standard` to fail on standard-harness errors. Without the flag, a text run without `--quiet` that hits either rule starts with `Copilot Studio's standard harness can break.` This server has a tool with an integer `exclusiveMinimum`:
 
 ```sh
 npx is-mcp-ok http://localhost:3000/mcp --client copilot-studio --copilot-studio-standard
