@@ -1,21 +1,17 @@
 ---
 title: Check tools in your tests
-description: Run is-mcp-ok's checks in an end-to-end test on what your MCP server returns, including each tools/call result.
-navigation.order: 7
+description: Assert MCP client limits and tool results inside Vitest end-to-end tests using the is-mcp-ok library.
+navigation.order: 8
+navigation.title: Tests
+navigation.group: Automate
 icon: i-lucide-flask-conical
 ---
 
-The checks come from the `is-mcp-ok` package, so an end-to-end test can run them on what your server returns. That includes each `tools/call` result, which the CLI never calls on its own.
+The CLI never calls a tool on its own. Import `is-mcp-ok` (zero runtime dependencies) in an end-to-end test to check both `tools/list` and every `tools/call` result.
 
-```sh
-pnpm add -D is-mcp-ok
-```
+## Check every tool and result
 
-The package has no runtime dependencies and runs in Node, the browser and a Cloudflare Worker.
-
-## Every tool, every client
-
-Connect with the MCP SDK, call each tool, and check the list and every result:
+Install `is-mcp-ok` ([Quick start](/docs/guide/installation#install-as-a-dev-dependency)). Connect with the MCP SDK, supply inputs in `./mcp-arguments`, and assert [`checkMcpToolResult`](/docs/reference/api#checkmcptoolresult) and [`checkMcpClientLimits`](/docs/reference/api#checkmcpclientlimits):
 
 ```ts [tests/e2e/mcp.spec.ts]
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -47,31 +43,50 @@ test("every client gets every tool intact", async () => {
 });
 ```
 
-Call each page's tools before listing the next page: `listTools` replaces the SDK's cached `outputSchema` validators. Keep the full list for the checks that depend on the total tool count.
+Call each page's tools before listing the next page. `listTools` replaces the SDK's cached `outputSchema` validators. Keep the full `tools` array for tool-count checks.
 
-## Readable failures
+## Read test failures
 
-`formatMcpFindings` prints every finding at `warn` or `error` as text, the worst first, and an empty string when there is none. A failing test shows each finding's rule, tool, message and fix instead of a JSON diff:
+[`formatMcpFindings`](/docs/reference/api#formatmcpfindings) prints `warn` and `error` findings worst first, returning `""` when clean:
 
-```text
-warn codex/structured-content-replaces-text search_orders at /structuredContent
-  When Codex calls MCP tools directly (…), it sends the model only `structuredContent` as JSON, …
-  fix: Put everything the model needs in `structuredContent`, or make the text content the same JSON.
-  source: https://github.com/openai/codex/…
+```sh
+npx vitest run
 ```
 
-Fail on `warn`, not only on `error`. No check of an answer is an `error`, because the client still gets the answer, so a test that fails only on errors checks no answer at all. Pass `{ severity: "info" }` to print info too.
+<!-- prettier-ignore -->
+```text [Output]
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
 
-## Which function
+ FAIL  tests/e2e/mcp.spec.ts > every client gets every tool intact
+AssertionError: expected 'warn codex/structured-content-replace…' to be '' // Object.is equality
 
-| Function                                | Returns                                                                                           |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `checkMcpToolList(list)`                | The [Diagnostic Codes](/docs/reference/mcp#diagnostic-codes), one per code and tool.              |
-| `checkMcpClientLimits(list)`            | The client findings behind them, each with the client, the rule, a message, a fix and its source. |
-| `checkMcpToolResult(result, { tool })`  | What each client does with one `tools/call` result.                                               |
-| `checkMcpAnswer(call, { tool, tools })` | One entry of a report's `answers`: size, causes, advice and client findings.                      |
-| `mcpReport(session)`                    | What `is-mcp-ok --json` prints, without `source` and `endpoint`.                                  |
-| `fetchMcpToolList(url)`                 | `initialize` and every page of `tools/list` over Streamable HTTP.                                 |
-| `mcpDocsUrl(code)`                      | The link to a code on [the reference page](/docs/reference/mcp).                                  |
+- Expected
++ Received
 
-Pass `clients: ["claude-code", "vscode"]` to check only the clients you support, and `codes` to `checkMcpToolList` to report only some codes. `formatMcpFindings` also takes what `checkMcpToolList` returns, one `checkMcpAnswer`, or a whole `mcpReport`.
++ warn codex/structured-content-replaces-text probe_structured_content_replaces_text at /structuredContent
++   When Codex calls MCP tools directly (models without code mode, such as gpt-5.5), it sends the model only `structuredContent` as JSON, so the text in `content`, which says something else, never reaches it. In code mode, the default for gpt-5.6 and gpt-6 models, the script gets both.
++   fix: Put everything the model needs in `structuredContent`, or make the text content the same JSON.
++   source: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/models.rs#L2500-L2506
++
++ warn vscode/structured-content-replaces-text probe_structured_content_replaces_text at /structuredContent
++   VS Code gives the model `structuredContent` in place of the text in `content`, which says something else, so that text never reaches it.
++   fix: Put everything the model needs in `structuredContent`, or make the text content the same JSON.
++   source: https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b/src/vs/workbench/contrib/mcp/common/mcpLanguageModelToolContribution.ts#L331-L337
+
+ ❯ tests/e2e/mcp.spec.ts:21:71
+     19|         arguments: sampleArguments[tool.name],
+     20|       });
+     21|       expect(formatMcpFindings(checkMcpToolResult(result, { tool }))).…
+       |                                                                       ^
+     22|     }
+     23|     cursor = page.nextCursor;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+```
+
+Fail on `warn`, not only `error`. No client check on an answer is an `error`, so checking only errors skips answers. Pass `{ severity: "info" }` to include `info`.
+
+## Next
+
+- [Library API](/docs/reference/api), every exported function and option.
+- [Run in CI](/docs/guide/ci), run the CLI beside your tests.

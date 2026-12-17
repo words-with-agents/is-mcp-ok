@@ -1,30 +1,24 @@
 ---
 title: Run in CI
-description: Fail a pull request when an MCP client would lose a tool, or when the tools list grows, with the CLI as a step in your own workflow.
-navigation.order: 6
+description: Run is-mcp-ok in CI to fail pull requests on broken tools or token growth and publish Markdown summaries and annotations.
+navigation.order: 7
+navigation.group: Automate
 icon: i-lucide-workflow
 ---
 
-There is no GitHub Action to install. Add a step that runs the CLI: it exits `1` when the check fails, which fails the job. The same step works in any CI with Node.js 22.12 or later.
+There is no GitHub Action to install. Add a CLI step in any CI with Node.js 22.12 or later. Run `pnpm exec is-mcp-ok` from a dev dependency so your lockfile pins the version, or pin `npx is-mcp-ok@0.3.3` so new releases never change results unexpectedly.
 
-Run the CLI one of two ways:
+| Your server                   | Pass to the CLI                                      |
+| ----------------------------- | ---------------------------------------------------- |
+| Started by the job            | [Local URL](#check-a-server-the-job-starts)          |
+| Deployed (preview or staging) | [URL with a secret token](#check-a-deployed-server)  |
+| Stdio or unreachable          | [Saved list](/docs/guide/servers#check-a-saved-list) |
 
-- **As a dev dependency.** `pnpm add -D is-mcp-ok`, then `pnpm exec is-mcp-ok` in the workflow. The lockfile pins the version, and Renovate or Dependabot updates it.
-- **With `npx`.** Pin a version, such as `npx is-mcp-ok@0.1.1`, or a new release can change the result when your code hasn't changed.
+See [What fails a run](/docs/guide#what-fails-a-run) for exit codes and `--max-warnings 0`.
 
-Where the CLI reads `tools/list` from depends on how your server runs:
+## Check a server the job starts
 
-| Your server                                  | What to pass the CLI                                             |
-| -------------------------------------------- | ---------------------------------------------------------------- |
-| One the job starts, such as a dev server     | [Its local URL](#a-server-the-job-starts)                        |
-| A deployed one, such as a preview or staging | [Its URL, with a token from a secret](#a-deployed-server)        |
-| A stdio server, or one the job can't reach   | [A file with its `tools/list`](/docs/guide/servers#a-saved-list) |
-
-By default, `tools/list` diagnostics fail the run at `error`. Add `--max-warnings 0` to fail on list warnings too. A client warning on an answer fails the run regardless of that flag.
-
-## A server the job starts
-
-Start the server in the background, wait until it answers, then check it:
+Start the server, wait until it answers, then check it:
 
 ```yaml [.github/workflows/checks.yml]
 - run: pnpm install --frozen-lockfile
@@ -35,60 +29,92 @@ Start the server in the background, wait until it answers, then check it:
     pnpm exec is-mcp-ok http://localhost:3000/mcp --max-warnings 0
 ```
 
-## A deployed server
+## Check a deployed server
 
-Pass its token from a secret. It goes to the server only and is never printed:
+Pass the token from a secret. It goes only to the server and is never printed:
 
 ```yaml [.github/workflows/checks.yml]
 - name: Check the staging MCP server
-  run: npx is-mcp-ok@0.1.1 https://staging.example.com/mcp --header "Authorization: Bearer $MCP_TOKEN" --max-warnings 0
+  run: pnpm exec is-mcp-ok https://staging.example.com/mcp --header "Authorization: Bearer $MCP_TOKEN" --max-warnings 0
   env:
     MCP_TOKEN: ${{ secrets.MCP_TOKEN }}
 ```
 
 ## Fail when the tools list grows
 
-For this section and the GitHub summaries below, install the [preview CLI](/docs/guide/installation#try-the-preview-cli) as a dev dependency and commit the lockfile. npm `0.1.1` doesn't have these options. Commit a [baseline](/docs/guide/budget#set-a-limit) once, from a server you run locally:
-
-```sh
-pnpm exec is-mcp-ok http://localhost:3000/mcp --save mcp-tools.json
-```
-
-Then compare each pull request with it. The step fails when the budget grew by more than 5%:
+Commit a [baseline](/docs/guide/budget#save-a-baseline) with `--save mcp-tools.json`, then compare pull requests against it. This works in forks without a token:
 
 ```yaml [.github/workflows/checks.yml]
 - name: Check the MCP server
   run: pnpm exec is-mcp-ok http://localhost:3000/mcp --baseline mcp-tools.json --max-increase 5%
 ```
 
-When the growth is intended, run `--save` again and commit `mcp-tools.json` in the pull request. This works in forks and needs no token.
-
-To compare with production instead, save its list in one step and check the pull request's server in the next:
+To accept growth, re-run `--save` and commit `mcp-tools.json`. To compare with production instead, save production first:
 
 ```yaml [.github/workflows/checks.yml]
 - run: pnpm exec is-mcp-ok https://example.com/mcp --save base.json
 - run: pnpm exec is-mcp-ok http://localhost:3000/mcp --baseline base.json --max-increase 5%
 ```
 
-## Show the result on GitHub
+## Publish summaries and annotations
 
-`--summary <file>` appends the result as Markdown: the verdict, a table of findings with a link to each code, the budget and, with `--baseline`, what each tool added. It holds no more than the text output, never a header, a token or the URL's path. Each table stops at 50 rows.
+A summary is the Markdown report `--summary <file>` appends to a file. It holds the verdict, a findings table linking each code, the budget and any baseline diff, never headers, tokens or URL paths. Tables cap at 50 rows and cells at 512 characters. On a pre-report failure, it appends a failure heading and keeps the original exit code.
 
-Pass the file GitHub gives each step to show it on the run's summary page:
+Pass `$GITHUB_STEP_SUMMARY` for the GitHub summary page:
 
 ```yaml [.github/workflows/checks.yml]
 - name: Check the MCP server
   run: pnpm exec is-mcp-ok http://localhost:3000/mcp --baseline mcp-tools.json --max-increase 5% --summary "$GITHUB_STEP_SUMMARY"
 ```
 
-To post it on the pull request, write it to a file and let a comment action post it. This uses [marocchino/sticky-pull-request-comment](https://github.com/marocchino/sticky-pull-request-comment), a third-party action that edits its one comment on each run:
+<!-- prettier-ignore -->
+```md [step-summary.md]
+### ❌ is-mcp-ok failed
+
+6 warnings, 1 info for MCP server DeepWiki 4.0.2 at http://localhost:3000: 3 tools, 9 clients checked, budget +244 Claude tokens (+12.6%), over --max-increase 5%
+
+|  | Code | Finding |
+| --- | --- | --- |
+| warn | [MCP0001](https://ismcpok.dev/docs/reference/mcp#mcp0001) | ask_wiki_question: no annotations.title; add title: "Ask Wiki Question" |
+| warn | [MCP0001](https://ismcpok.dev/docs/reference/mcp#mcp0001) | read_wiki_contents: no annotations.title; add title: "Read Wiki Contents" |
+| warn | [MCP0001](https://ismcpok.dev/docs/reference/mcp#mcp0001) | read_wiki_structure: no annotations.title; add title: "Read Wiki Structure" |
+| warn | [MCP0002](https://ismcpok.dev/docs/reference/mcp#mcp0002) | ask_wiki_question: neither readOnlyHint nor destructiveHint is true |
+| warn | [MCP0002](https://ismcpok.dev/docs/reference/mcp#mcp0002) | read_wiki_contents: neither readOnlyHint nor destructiveHint is true |
+| warn | [MCP0002](https://ismcpok.dev/docs/reference/mcp#mcp0002) | read_wiki_structure: neither readOnlyHint nor destructiveHint is true |
+| info | `list/description-no-when` | ask_wiki_question, read_wiki_contents, read_wiki_structure: The description never says when to use the tool. |
+
+**Budget:** 2174 Claude tokens before any call: 553 for the tools list, 1621 for the instructions.
+
+**Budget vs `mcp-tools.json`:** 1930 → 2174, +244 Claude tokens (+12.6%)
+
+|  | Before | After | Change |
+| --- | --: | --: | --: |
+| ask_wiki_question (new) | – | 244 | +244 |
+
+2 tools unchanged.
+```
+
+With `GITHUB_ACTIONS=true`, text output also emits an annotation (`::warning` or `::error` on stderr) per finding in a checked file:
+
+<!-- prettier-ignore -->
+```text [Output]
+::warning title=MCP0001,file=tools.json::ask_wiki_question: no annotations.title; add title: "Ask Wiki Question"%0Ahttps://ismcpok.dev/docs/reference/mcp#mcp0001
+::warning title=MCP0001,file=tools.json::read_wiki_contents: no annotations.title; add title: "Read Wiki Contents"%0Ahttps://ismcpok.dev/docs/reference/mcp#mcp0001
+::warning title=MCP0001,file=tools.json::read_wiki_structure: no annotations.title; add title: "Read Wiki Structure"%0Ahttps://ismcpok.dev/docs/reference/mcp#mcp0001
+::warning title=MCP0002,file=tools.json::ask_wiki_question: neither readOnlyHint nor destructiveHint is true%0Ahttps://ismcpok.dev/docs/reference/mcp#mcp0002
+::warning title=MCP0002,file=tools.json::read_wiki_contents: neither readOnlyHint nor destructiveHint is true%0Ahttps://ismcpok.dev/docs/reference/mcp#mcp0002
+::warning title=MCP0002,file=tools.json::read_wiki_structure: neither readOnlyHint nor destructiveHint is true%0Ahttps://ismcpok.dev/docs/reference/mcp#mcp0002
+```
+
+::collapsible{name="Post the summary as a pull request comment"}
+
+Write the summary to a temp file and post it with [marocchino/sticky-pull-request-comment](https://github.com/marocchino/sticky-pull-request-comment) pinned to a commit SHA. `!cancelled()` posts after a failed check if a summary exists. Fork pull requests lack `pull-requests: write`, so `$GITHUB_STEP_SUMMARY` works everywhere.
 
 ```yaml [.github/workflows/checks.yml]
 permissions:
   contents: read
   pull-requests: write
 steps:
-  # …start the server as above
   - name: Check the MCP server
     id: mcp-check
     run: |
@@ -106,6 +132,10 @@ steps:
       path: ${{ steps.mcp-check.outputs.summary }}
 ```
 
-`!cancelled()` lets the comment run after a failed check, but only if the check wrote a summary. A pull request from a fork doesn't get `pull-requests: write`, so the summary page is the one that works everywhere. Pin the action to a commit SHA, as for any third-party action.
+::
 
-With the preview CLI on GitHub Actions, the text output also adds an annotation for each finding in a checked file.
+## Next
+
+- [Set a token budget](/docs/guide/budget), baseline format and rounding rules.
+- [Check tools in your tests](/docs/guide/testing), assert client limits in Vitest.
+- [CLI](/docs/reference/cli), every flag and exit code.

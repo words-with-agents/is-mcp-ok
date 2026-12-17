@@ -988,7 +988,7 @@ describe("is-mcp-ok --tool", () => {
     const help = (await run("--help")).stdout;
     expect(help).toContain("is-mcp-ok <file | -> --tool <name>");
     expect(help).toContain("--tools <file>");
-    expect(help).toContain("output options other than --summary apply");
+    expect(help).toContain("output options other than --summary and --web apply");
   });
 });
 

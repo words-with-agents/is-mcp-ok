@@ -23,15 +23,16 @@ With Node.js 22.12 or later:
 npx is-mcp-ok@latest https://mcp.example.com/mcp          # read a running server over Streamable HTTP
 npx is-mcp-ok@latest https://mcp.example.com/mcp --login  # sign in with OAuth first
 npx is-mcp-ok@latest tools.json                           # check a saved tools/list or session
-npx is-mcp-ok@0.1.1 check-result --tool search_orders < result.json
+npx is-mcp-ok@latest result.json --tool search_orders --tools tools.json
 ```
 
-The last line checks one `tools/call` result with the 0.1.1 npm release. See [Answers](https://ismcpok.dev/docs/guide/answers#one-result) for the newer file syntax.
+The last line checks one `tools/call` result against `tools.json`; pass `-` to read from stdin. See [Check answers](https://ismcpok.dev/docs/guide/answers#check-one-result).
 
 Each finding names its code, its tool and its fix:
 
 ```txt
-warn  MCP0001  test/fixtures/deepwiki.json  ask_wiki_question: no annotations.title; add title: "Ask Wiki Question"
+warn  MCP0001  tools.json  ask_wiki_question: no annotations.title; add title: "Ask Wiki Question"
+├▶ why: MCP tool "ask_wiki_question" of MCP server "DeepWiki" has no non-empty string in `annotations.title` in its tools/list entry. It has a top-level title "Ask Wiki Question", which some client surfaces ignore: Claude Code's transcript, for example, shows the bare name `ask_wiki_question`, and clients on the 2025-03-26 revision know only `annotations.title`. Anthropic's Connectors Directory review asks every tool for a `title` and hint annotations, and its portal flags tools missing them; it has flagged tools that set only the top-level `title`.
 ╰▶ fix: Add `title: "Ask Wiki Question"` to the tool's annotations.
 ```
 
