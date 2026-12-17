@@ -80,8 +80,9 @@ Options:
                           memory, saving nothing. The file holds [{ "name", "arguments" }]. Only
                           tools listed with annotations.readOnlyHint true are called; every other
                           one is named as not called, with the reason
-  --login                 Sign in with OAuth in your browser when the server answers 401. The
-                          token stays in this process for the one read: never printed or saved
+  --login                 Sign in with OAuth in your browser when the server answers 401, or 403
+                          with a Bearer challenge. The token stays in this process for that one
+                          run: never printed or saved
   --header "Name: value"  Send this header with every request, repeatable, such as
                           --header "Authorization: Bearer $TOKEN". Never printed
   --client <id>           Check only this client, repeatable:
@@ -105,10 +106,11 @@ Budget:
 
 One result:
   --tool <name>           Read <file> as one tools/call result of this tool. Only --tools,
-                          --client and the output options other than --summary apply
+                          --client and the output options other than --summary and --web apply
   --tools <file>          With --tool: the server's tools/list, any file the CLI reads, for the
-                          tool's output schema and limits and the checks that need every tool,
-                          such as whether a UUID can be sent back. Without it, those are skipped
+                          tool's _meta limits and the checks that need every tool, such as uuid
+                          and naming another listed tool as a next step. Without it, those are
+                          skipped
 
 Output:
   --web                   Print a link that opens the report on ismcpok.dev instead of the report:

@@ -18,6 +18,7 @@ Checks a remote MCP server's `tools/list` (and, when asked, its read-only tool a
 
 - `mcpDocsUrl(code)` links to an anchor of `docs/content/docs/reference/mcp.md`. Keep each code's heading and each cause's `{#id}` when you edit that page; `test/docs-anchors.test.ts` checks them. Guides live in `docs/content/docs/guide/` and link into that page.
 - The "Tested in clients" table in `docs/content/docs/reference/clients.md` lists `mcpObservations` in order. `docs/test/mcp.test.ts` checks it, so a new observation needs a row.
+- `docs/STRUCTURE.md` gives each docs page one job and a word budget. Keep a page to its row when you edit it, and add a row there before you add a page.
 - `test/generated.test.ts` fails when `src/generated/` is stale. After updating ajv, run `vp test generated -u`.
 - Tests run the built package, so build first. `docs/test` imports `is-mcp-ok` from `dist` too.
 - `test/privacy.test.ts` checks every session fixture for its sentinel. A new field in a report must not carry a value from an answer.

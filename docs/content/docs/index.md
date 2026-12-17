@@ -1,6 +1,6 @@
 ---
 title: is-mcp-ok
-description: is-mcp-ok checks an MCP server's tools/list against what Claude, ChatGPT, Cursor and six other clients do with it, and what its tools and answers cost in tokens.
+description: Check an MCP server's tools/list and answers against nine MCP clients and measure what they cost in Claude tokens.
 layout: home
 seo.title: is-mcp-ok · What each MCP client does with your tools
 ---
@@ -9,7 +9,7 @@ seo.title: is-mcp-ok · What each MCP client does with your tools
 
 # See your MCP server the way each client sees it
 
-A server can pass the MCP specification and still lose a tool in Claude Code, a constraint in Codex, or half a description in VS Code. is-mcp-ok tells you which, with the fix.
+A check reads an MCP server's `tools/list` against nine MCP clients (apps that load your tools): Claude Code, Claude, Anthropic's Connectors Directory, ChatGPT, Codex, Cursor, VS Code, Gemini CLI and Copilot Studio.
 
 #agents
 
@@ -26,26 +26,58 @@ npx is-mcp-ok https://mcp.example.com/mcp
 
 ::
 
-## One check, three ways in
+Running it on a server prints its budget, warnings and fixes:
+
+```sh
+npx is-mcp-ok http://localhost:3000/mcp
+```
+
+<!-- prettier-ignore -->
+```text [Output]
+budget: 229 Claude tokens for the tools list at 2.4 characters a token, plus 43 for the instructions
+  tool           description  input  output  total
+  cancel_order            30     39       0    117
+  search_orders           33     41       0    113
+⚠ 2 warnings, 1 info for MCP server loadsheet-fixture 1 at http://localhost:3000: 2 tools, 9 clients checked
+
+warn  MCP0001  search_orders: no annotations.title; add title: "<Human-readable name>"
+├▶ why: MCP tool "search_orders" of MCP server "loadsheet-fixture" has no non-empty string in `annotations.title` in its tools/list entry. Clients show only the bare name `search_orders`. Anthropic's Connectors Directory review asks every tool for a `title` and hint annotations, and its portal flags tools missing them.
+╰▶ fix: Add `title: "<Human-readable name>"` to the tool's annotations.
+warn  MCP0001  cancel_order: no annotations.title; add title: "<Human-readable name>"
+├▶ why: MCP tool "cancel_order" of MCP server "loadsheet-fixture" has no non-empty string in `annotations.title` in its tools/list entry. Clients show only the bare name `cancel_order`. Anthropic's Connectors Directory review asks every tool for a `title` and hint annotations, and its portal flags tools missing them.
+╰▶ fix: Add `title: "<Human-readable name>"` to the tool's annotations.
+info  list/parameter-no-description  cancel_order: An input parameter has no description.
+╰▶ fix: Add a `description` to each parameter: what it means, its format or unit, and what happens when it is left out.
+
+next: is-mcp-ok '<url>' --full   (adds each code's link to https://ismcpok.dev/docs/reference/mcp)
+next: is-mcp-ok '<url>' --call <samples.json>   (calls the read-only tools in samples.json and checks their answers)
+```
+
+## Three ways in
 
 ::card-group
 
 :::card{title="ismcpok.dev" icon="i-lucide-globe" to="/"}
-Paste a public server's URL. Sign in from the tab if it needs OAuth.
+Paste a public URL, or sign in from the tab.
 :::
 
 :::card{title="CLI" icon="i-lucide-terminal" to="/docs/reference/cli"}
-Read a running server or a saved list, and fail CI on what it finds.
+Check a server or saved list, and fail CI.
 :::
 
-:::card{title="Library" icon="i-lucide-braces" to="/docs/guide/testing"}
-Run the same checks in your end-to-end tests, in Node, the browser or a Worker.
+:::card{title="Library" icon="i-lucide-braces" to="/docs/reference/api"}
+Run checks in Node.js, a browser or a Worker.
 :::
 
 ::
 
-## What a report holds
+## Use something else when
 
-- **Diagnostics**: what each [client](/docs/reference/clients) leaves out, cuts, rewrites or asks the user to confirm, as [Diagnostic Codes](/docs/reference/mcp#diagnostic-codes) with a fix.
-- **Budget**: what the tools list costs in Claude tokens before any call. See [Budget](/docs/guide/budget).
-- **Answers**: from a recorded session or sample calls, what each answer costs and what in it the model could do without. See [Answers](/docs/guide/answers).
+- You need direct stdio connections; the CLI reads Streamable HTTP only.
+- You need the CLI to call write tools; it calls read-only tools only.
+
+## Next
+
+- [Quick start](/docs/guide/installation), fix one finding in three steps.
+- [What a report holds](/docs/guide), report sections and exit rules.
+- [CLI](/docs/reference/cli), every option and exit code.

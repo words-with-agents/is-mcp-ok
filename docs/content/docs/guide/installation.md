@@ -1,48 +1,132 @@
 ---
-title: Installation
-description: Run is-mcp-ok with npx or install it as a dev dependency, and check your first server.
+title: Quick start
+description: Check a one-tool MCP tools/list with is-mcp-ok, read its finding and fix, and re-run until it exits 0.
 navigation.order: 2
 icon: i-lucide-download
 ---
 
-```sh
-pnpm add -D is-mcp-ok
+Check a one-tool list, read one finding, apply its fix and reach exit `0`.
+
+Paste this into a coding agent to let it run the check for you:
+
+```text
+Check our MCP server with npx is-mcp-ok <its URL or a saved tools/list>, following https://ismcpok.dev/docs/guide/agents.
+Fix each error and warning it prints, one at a time, and run it again until it passes.
 ```
 
-Requires Node.js 22.12 or later. To try it without installing, use `npx is-mcp-ok`.
+## Before you start
 
-## First check
+- Node.js 22.12 or later. `npx is-mcp-ok` runs without installing.
+
+## Run your first check
 
 ::steps
 
-### Point it at a server
+### Save a tools list
 
-```sh
-npx is-mcp-ok http://localhost:3000/mcp
+Create `tools.json` in an empty folder:
+
+```json [tools.json]
+{
+  "tools": [
+    {
+      "name": "get_order",
+      "description": "Use this when you need one order's status and total by its id.",
+      "annotations": { "title": "Get Order", "readOnlyHint": true },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "order id": { "type": "string", "description": "Order id, such as ORD-1042." }
+        },
+        "required": ["order id"]
+      }
+    }
+  ]
+}
 ```
 
-It reads `initialize` and every page of `tools/list` over Streamable HTTP, as a client does when it connects.
-
-### Or at a saved list
+### Run the check
 
 ```sh
 npx is-mcp-ok tools.json
 ```
 
-A stdio server needs this route. See [Servers](/docs/guide/servers#a-saved-list).
+<!-- prettier-ignore -->
+```text [Output]
+budget: 125 Claude tokens for the tools list at 2.4 characters a token, plus 0 for the instructions
+  tool       description  input  output  total
+  get_order           26     54       0    125
+✖ 1 error for tools.json: 1 tool, 9 clients checked
 
-### Read the result
+error MCP0005  tools.json  get_order: order id left out or failing in Claude Code
+├▶ why: Tool `get_order` of MCP server "an MCP server" is left out, or makes requests fail, in Claude Code. Claude Code excludes `get_order`: the top-level property name "order id" is not 1 to 64 ASCII letters, digits, `_`, `.` or `-`.
+╰▶ fix: Rename the property to 1 to 64 characters from `A-Z`, `a-z`, `0-9`, `_`, `.` and `-`.
 
-Each finding names its code, its tool and its fix. It exits `1` on a list `error`; [CLI](/docs/reference/cli#exit-codes) lists every exit code.
-::
-
-## Try the preview CLI
-
-The npm release `0.1.1` uses `check-result` for a single answer and doesn't have budget limits, Markdown summaries or automatic agent output. To try the examples that need those newer features, install the preview in your project:
-
-```sh
-pnpm add -D https://pkg.pr.new/is-mcp-ok@17
-pnpm exec is-mcp-ok --help
+next: is-mcp-ok tools.json --full   (adds each code's link to https://ismcpok.dev/docs/reference/mcp)
 ```
 
-Check for `--save` and `<file | -> --tool` in the help, not just the version number: the preview can report the same version as the release. You can also build from a checkout of this repository's `main` branch with `pnpm install --frozen-lockfile` and `pnpm build`, then run `node dist/cli.mjs` in place of `pnpm exec is-mcp-ok`.
+The verdict line states whether the run passed and what was checked. Below it sits one finding: a reported problem with its code (`MCP0005`), tool, `why:` explanation and `fix:`. Because `MCP0005` is an `error`, the CLI exits `1`; see [What fails a run](/docs/guide#what-fails-a-run).
+
+### Rename the property and re-run
+
+Replace `"order id"` with `"order_id"` in `properties` and `required`:
+
+```json [tools.json]
+{
+  "tools": [
+    {
+      "name": "get_order",
+      "description": "Use this when you need one order's status and total by its id.",
+      "annotations": { "title": "Get Order", "readOnlyHint": true },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "order_id": { "type": "string", "description": "Order id, such as ORD-1042." }
+        },
+        "required": ["order_id"]
+      }
+    }
+  ]
+}
+```
+
+Run the same command again:
+
+```sh
+npx is-mcp-ok tools.json
+```
+
+```text [Output]
+budget: 125 Claude tokens for the tools list at 2.4 characters a token, plus 0 for the instructions
+  tool       description  input  output  total
+  get_order           26     54       0    125
+✔ no problems for tools.json: 1 tool, 9 clients checked
+```
+
+The command exits `0`.
+
+::
+
+## Install as a dev dependency
+
+Install `is-mcp-ok` so your lockfile pins the version:
+
+::code-group
+
+```sh [pnpm] icon=pm:pnpm
+pnpm add -D is-mcp-ok
+```
+
+```sh [npm] icon=pm:npm
+npm install -D is-mcp-ok
+```
+
+::
+
+Run `pnpm exec is-mcp-ok --version` (`npx is-mcp-ok --version` with npm), which prints `0.3.3`, or the same with `--help`, to verify the installed CLI.
+
+## Next
+
+- [Check a server](/docs/guide/servers), run against a live URL, send headers or sign in with OAuth.
+- [Run in CI](/docs/guide/ci), fail pull requests on errors, warnings or token growth.
+- [CLI](/docs/reference/cli), every option and exit code.

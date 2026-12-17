@@ -1,14 +1,14 @@
 ---
 title: Reference
-description: The CLI's options and exit codes, each client rule and its source, and every Diagnostic Code and rule an is-mcp-ok report holds.
+description: Look up CLI options, exit codes, library functions, client rules, Diagnostic Codes and ismcpok.dev privacy details.
 ---
 
-A link from a report lands on its code in [Codes and rules](/docs/reference/mcp).
+A link from a report lands on its code in [Diagnostic Codes and rules](/docs/reference/mcp).
 
-::page-list
-
-- [CLI](/docs/reference/cli)
-- [Clients](/docs/reference/clients)
-- [Codes and rules](/docs/reference/mcp)
-
-::
+| You have                                    | Page                                              |
+| ------------------------------------------- | ------------------------------------------------- |
+| `MCP000N` code, advice rule or answer cause | [Diagnostic Codes and rules](/docs/reference/mcp) |
+| Client rule id, limit or fixture            | [Clients](/docs/reference/clients)                |
+| CLI flag, format, exit code or env var      | [CLI](/docs/reference/cli)                        |
+| Library function, option or error           | [Library API](/docs/reference/api)                |
+| What ismcpok.dev receives                   | [ismcpok.dev](/docs/reference/website)            |
