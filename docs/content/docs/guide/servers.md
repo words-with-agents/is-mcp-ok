@@ -20,7 +20,7 @@ The CLI sends `initialize` and reads every page of `tools/list`. It refuses redi
 
 ## Check a saved list
 
-A saved list is a JSON file holding a server's tools. It works anywhere a URL does.
+A saved list is a JSON file holding a server's tools. Pass it in place of the URL; `--header`, `--login`, `--call` and `--save` need a URL.
 
 ```sh
 npx is-mcp-ok tools.json
@@ -37,10 +37,10 @@ npx is-mcp-ok tools.json
 
 ## Send headers
 
-An unauthenticated server answers `401` and exits `3`.
+A server that wants a token answers `401` or `403`, and the check exits `3`:
 
 ```sh
-is-mcp-ok http://localhost:3000/mcp
+npx is-mcp-ok http://localhost:3000/mcp
 ```
 
 <!-- prettier-ignore -->
@@ -49,10 +49,10 @@ is-mcp-ok http://localhost:3000/mcp
 ╰▶ fix: The server wants a token: sign in with --login, or pass one with --header "Authorization: Bearer $TOKEN".
 ```
 
-Pass `--header "Name: value"` on every request. The flag is repeatable, and `is-mcp-ok` never prints the value.
+`--header "Name: value"` sends that header on every request. The flag is repeatable, and `is-mcp-ok` never prints the value.
 
 ```sh
-is-mcp-ok http://localhost:3000/mcp --header "Authorization: Bearer $TOKEN" --quiet
+npx is-mcp-ok http://localhost:3000/mcp --header "Authorization: Bearer $TOKEN" --quiet
 ```
 
 ## Sign in with OAuth
@@ -71,21 +71,7 @@ All nine clients are checked by default. Repeat `--client <id>` to narrow them (
 npx is-mcp-ok http://localhost:3000/mcp --client claude-code --client vscode
 ```
 
-<!-- prettier-ignore -->
-```text [Output]
-budget: 553 Claude tokens for the tools list at 2.4 characters a token, plus 1621 for the instructions
-  tool                 description  input  output  total
-  ask_wiki_question             45    148      46    244
-  read_wiki_structure           25     82      46    158
-  read_wiki_contents            19     82      46    151
-  output schemas: 138 tokens, outside the total; whether clients send them to the model is unverified
-✔ 1 info for MCP server DeepWiki 4.0.2 at http://localhost:3000: 3 tools, 2 clients checked
-
-info  list/description-no-when  ask_wiki_question, read_wiki_contents, read_wiki_structure: The description never says when to use the tool.
-╰▶ fix: Add a sentence such as "Use this when …" naming the request or the step it fits, and the tool to call before or after it.
-```
-
-Copilot Studio's `$ref` and integer `exclusiveMinimum` rules warn by default, because the Microsoft Copilot harness accepted integer `exclusiveMinimum`. Add `--copilot-studio-standard` to fail on standard-harness errors.
+Copilot Studio runs either its standard harness or the Microsoft Copilot harness. Because the Microsoft Copilot harness accepted integer `exclusiveMinimum`, Copilot Studio's `$ref` and integer `exclusiveMinimum` rules warn by default; add `--copilot-studio-standard` to fail on standard-harness errors. Without the flag, a report that hits either rule starts with `Copilot Studio's standard harness can break.` This server has a tool with an integer `exclusiveMinimum`:
 
 ```sh
 npx is-mcp-ok http://localhost:3000/mcp --client copilot-studio --copilot-studio-standard

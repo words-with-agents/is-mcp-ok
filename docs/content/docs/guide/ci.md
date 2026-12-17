@@ -14,7 +14,7 @@ There is no GitHub Action to install. Add a CLI step in any CI with Node.js 22.1
 | Deployed (preview or staging) | [URL with a secret token](#check-a-deployed-server)  |
 | Stdio or unreachable          | [Saved list](/docs/guide/servers#check-a-saved-list) |
 
-See [What fails a run](/docs/guide#what-fails-a-run) for exit codes and `--max-warnings 0`.
+See [What fails a run](/docs/guide#what-fails-a-run) for `--max-warnings 0` and [Exit codes](/docs/reference/cli#exit-codes) for the exit codes.
 
 ## Check a server the job starts
 
@@ -94,10 +94,14 @@ Pass `$GITHUB_STEP_SUMMARY` for the GitHub summary page:
 2 tools unchanged.
 ```
 
-With `GITHUB_ACTIONS=true`, text output also emits an annotation (`::warning` or `::error` on stderr) per finding in a checked file:
+With `GITHUB_ACTIONS=true`, a check of a file also prints one annotation per warning or error on stderr. A URL check prints none:
+
+```sh
+GITHUB_ACTIONS=true CI=true npx is-mcp-ok tools.json --quiet
+```
 
 <!-- prettier-ignore -->
-```text [Output]
+```text [Stderr]
 ::warning title=MCP0001,file=tools.json::ask_wiki_question: no annotations.title; add title: "Ask Wiki Question"%0Ahttps://ismcpok.dev/docs/reference/mcp#mcp0001
 ::warning title=MCP0001,file=tools.json::read_wiki_contents: no annotations.title; add title: "Read Wiki Contents"%0Ahttps://ismcpok.dev/docs/reference/mcp#mcp0001
 ::warning title=MCP0001,file=tools.json::read_wiki_structure: no annotations.title; add title: "Read Wiki Structure"%0Ahttps://ismcpok.dev/docs/reference/mcp#mcp0001
@@ -108,7 +112,7 @@ With `GITHUB_ACTIONS=true`, text output also emits an annotation (`::warning` or
 
 ::collapsible{name="Post the summary as a pull request comment"}
 
-Write the summary to a temp file and post it with [marocchino/sticky-pull-request-comment](https://github.com/marocchino/sticky-pull-request-comment) pinned to a commit SHA. `!cancelled()` posts after a failed check if a summary exists. Fork pull requests lack `pull-requests: write`, so `$GITHUB_STEP_SUMMARY` works everywhere.
+Write the summary to a temp file and post it with [marocchino/sticky-pull-request-comment](https://github.com/marocchino/sticky-pull-request-comment) (pin `@v2` to a commit SHA in your workflow). `!cancelled()` posts after a failed check if a summary exists. Fork pull requests lack `pull-requests: write`, so `$GITHUB_STEP_SUMMARY` works everywhere.
 
 ```yaml [.github/workflows/checks.yml]
 permissions:

@@ -5,16 +5,16 @@ navigation.order: 1
 icon: i-lucide-book-open
 ---
 
-A report checks an MCP server's `tools/list`, token budget, advice and recorded answers.
+A report holds what `is-mcp-ok` found for an MCP server's `tools/list`, token budget, non-failing advice and recorded answers.
 
 A tool that passes the MCP specification can still break in a client. Claude Code drops a tool whose schema is not valid draft 2020-12. VS Code omits one that is not valid draft-07. Codex removes `minimum` and `maxLength` before the model sees the schema. The server answers `tools/list` normally, so nothing tells you. Each rule cites its source in [Clients](/docs/reference/clients).
 
 ## Report sections
 
-One run shows `budget`, `answers`, `diagnostics` and `advice`.
+One run shows `budget`, `answers`, `diagnostics` and `advice`. Here `--call` also calls the read-only tools that `samples.json` names ([Run sample calls](/docs/guide/answers#run-sample-calls)):
 
 ```sh
-is-mcp-ok http://localhost:3000/mcp --call samples.json
+npx is-mcp-ok http://localhost:3000/mcp --call samples.json
 ```
 
 <!-- prettier-ignore -->
@@ -43,21 +43,21 @@ info  list/parameter-no-description  cancel_order: An input parameter has no des
 next: is-mcp-ok '<url>' --call samples.json --full   (adds each code's link to https://ismcpok.dev/docs/reference/mcp)
 ```
 
-- **`diagnostics`**: Each Diagnostic Code (`MCP0001`–`MCP0010`) groups a `tools/list` problem across clients, backed by one client finding per affected client.
+- **`diagnostics`**: Each Diagnostic Code (`MCP0001`–`MCP0003`, `MCP0005`–`MCP0010`) groups a `tools/list` problem across clients, backed by its client findings (each one client's rule hit with a rule id, fix and source; `MCP0003` and `MCP0010` can have none).
 - **`budget`**: What `initialize` and `tools/list` cost in Claude tokens before any call ([Set a token budget](/docs/guide/budget)).
-- **`advice`**: is-mcp-ok's own `list/*` and `answer/*` rules at `info`, such as descriptions omitting when to use a tool.
+- **`advice`**: is-mcp-ok's own `list/*` rules at `info`, such as descriptions omitting when to use a tool.
 - **`answers`**: Each call's size (2.2 characters per token), causes (JSON waste such as `null` or `indent`), `removable` (what all causes save together), advice and client findings ([Check answers](/docs/guide/answers)).
 
 ## What fails a run
 
-Severity (`error`, `warn` or `info`) states how serious and certain a problem is. Only `MCP0005` is an `error`. An inferred exclusion is `warn`, and no answer client finding is an `error`.
+Severity (`error`, `warn` or `info`) states how serious and certain a problem is. Only `MCP0005` can be an `error`. An inferred exclusion is `warn`, and no answer client finding is an `error`.
 
-| Section                   | Default          | Fails the run when                             |
-| ------------------------- | ---------------- | ---------------------------------------------- |
-| `diagnostics`             | Fails at `error` | Any `error`, or warnings pass `--max-warnings` |
-| `answers` client findings | Fails at `warn`  | Any `warn`, regardless of `--max-warnings`     |
-| `budget`                  | Passes           | Cost passes `--max-tokens` or `--max-increase` |
-| `advice`, causes, `info`  | Passes           | Never (uncalled samples never fail either)     |
+| Section                   | Default          | Fails the run when                                         |
+| ------------------------- | ---------------- | ---------------------------------------------------------- |
+| `diagnostics`             | Fails at `error` | Any `error`, or more warnings than `--max-warnings`        |
+| `answers` client findings | Fails at `warn`  | Any `warn`, regardless of `--max-warnings`                 |
+| `budget`                  | Passes           | Cost over `--max-tokens`, or growth over `--max-increase`  |
+| `advice`, causes, `info`  | Passes           | Never (a sample call that was not made never fails either) |
 
 ## What a report never holds
 
@@ -65,7 +65,7 @@ The `budget`, `advice` and `answers` sections keep counts, rule ids, JSON pointe
 
 ## JSON keys
 
-A report from `mcpReport` holds `server` (when `initialize` exists), `toolCount`, `clients`, `diagnostics`, `matrix`, `budget`, `advice` and `answers`. Adding `--json` adds `source`, `endpoint` (origin only, for URLs), `refused` (with `--call`) and `budgetDiff` (with `--baseline`).
+A report from `mcpReport` holds `server` (when `initialize` sets `serverInfo.name`, `serverInfo.version` or `protocolVersion`), `toolCount`, `clients`, `diagnostics`, `matrix`, `budget`, `advice` and `answers`. It also adds `copilotStudioHarness` (when Copilot Studio is scoped to its standard harness) or `copilotStudioStandardBreaks` (when an unscoped run hits a standard-harness error). The CLI's `--json` output adds `source`, `endpoint` (origin only, for URLs), `refused` (with `--call`) and `budgetDiff` (with `--baseline`).
 
 ## Related
 

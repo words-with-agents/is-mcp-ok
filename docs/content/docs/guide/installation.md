@@ -109,21 +109,21 @@ The command exits `0`.
 
 ## Install as a dev dependency
 
-Install `is-mcp-ok` so your lockfile pins the version. You can use `npm` instead of `pnpm`:
+Install `is-mcp-ok` so your lockfile pins the version:
 
-```sh
+::code-group
+
+```sh [pnpm] icon=pm:pnpm
 pnpm add -D is-mcp-ok
 ```
 
-Check the version, or run `pnpm exec is-mcp-ok --help` for all options:
-
-```sh
-is-mcp-ok --version
+```sh [npm] icon=pm:npm
+npm install -D is-mcp-ok
 ```
 
-```text [Output]
-0.3.3
-```
+::
+
+Run `pnpm exec is-mcp-ok --version` (prints `0.3.3`) or `pnpm exec is-mcp-ok --help` to verify the installed CLI.
 
 ## Next
 

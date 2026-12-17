@@ -88,5 +88,5 @@ Fail on `warn`, not only `error`. No client check on an answer is an `error`, so
 
 ## Next
 
-- [Library API](/docs/reference/api), every exported function and option.
+- [Library API](/docs/reference/api), the exported functions and their options.
 - [Run in CI](/docs/guide/ci), run the CLI beside your tests.

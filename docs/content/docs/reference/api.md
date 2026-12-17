@@ -22,12 +22,12 @@ The `is-mcp-ok` library has zero runtime dependencies, uses no Node.js builtins 
 
 | Export                                                         | Takes                                                                                        | Returns / throws                                                                                                                                                                  |
 | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `checkMcpToolList(input, opts?)`                               | List; `{ clients?, codes?, copilotStudioStandard?, serverName?, url?, definedTools? }`       | `McpDiagnostic[]` in `MCP_TOOL_LIST_CODES` order.                                                                                                                                 |
-| `checkMcpClientLimits(input, opts?)`                           | List; `{ clients?, copilotStudioStandard?, serverName? }`                                    | `McpFinding[]` (1-char server name if omitted). Throws `TypeError` on unknown client.                                                                                             |
+| `checkMcpToolList(input, opts?)`                               | List; `{ clients?, codes?, copilotStudioStandard?, serverName?, url?, definedTools? }`       | `McpDiagnostic[]` in `MCP_TOOL_LIST_CODES` order. Throws `TypeError` on unknown client.                                                                                           |
+| `checkMcpClientLimits(input, opts?)`                           | List; `{ clients?, copilotStudioStandard?, serverName? }`                                    | `McpFinding[]` (`serverName` is the client-config alias prefixed to tool names; defaults to 1 char). Throws `TypeError` on unknown client.                                        |
 | `checkMcpToolResult(result, opts?)`                            | Result; `{ clients?, tool? }` (`tool` supplies `_meta` limits)                               | `McpFinding[]`. Throws `TypeError` on unknown client.                                                                                                                             |
-| `checkMcpAnswer(call, ctx?, opts?)`                            | `{ name, arguments?, result }`, `{ tool?, tools? }`, `{ index?, clients? }`                  | `McpAnswer` (skips `uuid` without `tools`).                                                                                                                                       |
+| `checkMcpAnswer(call, ctx?, opts?)`                            | `{ name, arguments?, result }`, `{ tool?, tools? }`, `{ index?, clients? }`                  | `McpAnswer` (skips `uuid` without `tools`). Throws `TypeError` on unknown client.                                                                                                 |
 | `mcpReport(session, opts?)`                                    | `McpSession`; `{ clients?, copilotStudioStandard?, serverName?, url? }`                      | `McpReport` (without CLI's `source`, `endpoint`, `refused`, `budgetDiff`). Throws `TypeError` on unknown client.                                                                  |
-| `mcpClientSummary(report)`                                     | `McpReport`                                                                                  | Per-client counts (`toolCount`, `calls`, `protocol`, client map).                                                                                                                 |
+| `mcpClientSummary(report)`                                     | `McpReport`                                                                                  | Per-client counts (`toolCount`, `calls`, `protocol`, `clients` array).                                                                                                            |
 | `fetchMcpToolList(url, opts?)`                                 | URL; `{ headers?, clientInfo?, timeout?, deadline?, maxBytes?, maxPages?, signal?, fetch? }` | `Promise<McpToolList>`. Throws `McpFetchError`.                                                                                                                                   |
 | `fetchMcpSession(url, opts)`                                   | URL; `{ calls, ...fetchOpts }`                                                               | `Promise<{ session, refused }>`. Throws `McpFetchError`.                                                                                                                          |
 | `formatMcpFindings(input, opts?)`                              | Findings, diagnostics, answer or report; `{ severity? }` (default `"warn"`)                  | Text worst-first, or `""` when empty.                                                                                                                                             |
@@ -38,9 +38,9 @@ The `is-mcp-ok` library has zero runtime dependencies, uses no Node.js builtins 
 | `listAdvice(list)`                                             | `McpToolList`                                                                                | `McpAdvice[]` for `list/*` rules.                                                                                                                                                 |
 | `normalizeToolList`, `normalizeSession`, `normalizeToolResult` | Unknown JSON                                                                                 | Normalized value; throws on invalid input.                                                                                                                                        |
 | `checkMcpSession(input)`                                       | Unknown JSON                                                                                 | `{ ok: true, session }` or `{ ok: false, errors }` (first 20, then `…and N more.`).                                                                                               |
-| `mcpSessionLink`, `readMcpSessionLink`                         | Session `{ page?, max? }` / link or `#s=` code                                               | `{ link }` / `{ tooLong }` / `{ tooLargeBytes }` (`32 KiB` / `16 MiB`); reader returns `McpSessionCheck`.                                                                         |
+| `mcpSessionLink`, `readMcpSessionLink`                         | `McpSession`, `{ page?, max? }?` / link or `#s=` code                                        | `Promise<{ link } \| { tooLong } \| { tooLargeBytes }>` (`32 KiB` / `16 MiB`); reader returns `Promise<McpSessionCheck>`.                                                         |
 | `mcpDocsUrl(code)`                                             | Code or cause id                                                                             | `https://ismcpok.dev/docs/reference/mcp#<lowercase>`.                                                                                                                             |
-| Constants                                                      | —                                                                                            | `MCP_CLIENTS`, `MCP_CLIENT_LABELS`, `MCP_CLIENT_VARIANTS`, `MCP_TOOL_LIST_CODES`, `isMcpClient`, `mcpClientRules`, `mcpObservations`, `MCP_SESSION_PAGE`, `MCP_SESSION_LINK_MAX`. |
+| Constants                                                      | None                                                                                         | `MCP_CLIENTS`, `MCP_CLIENT_LABELS`, `MCP_CLIENT_VARIANTS`, `MCP_TOOL_LIST_CODES`, `isMcpClient`, `mcpClientRules`, `mcpObservations`, `MCP_SESSION_PAGE`, `MCP_SESSION_LINK_MAX`. |
 
 ## `checkMcpToolList`
 
@@ -177,7 +177,7 @@ console.log(JSON.stringify(value, null, 2));
 
 ## `mcpReport`
 
-Returns `server` (when `initialize` exists), `toolCount`, `clients`, `diagnostics`, `matrix`, `budget`, `advice` and `answers`.
+Returns `server` (when `initialize` sets `serverInfo.name`, `serverInfo.version` or `protocolVersion`), `toolCount`, `clients`, `diagnostics`, `matrix`, `budget`, `advice` and `answers`. Optional keys `copilotStudioHarness` and `copilotStudioStandardBreaks` appear for Copilot Studio's standard harness.
 
 ```ts [report.mjs]
 import { mcpReport, normalizeToolList } from "is-mcp-ok";
@@ -304,42 +304,23 @@ warn MCP0001 cancel_order
 
 ## `formatMcpFindings`
 
-Formats `warn` and `error` findings worst-first (pass `{ severity: "info" }` to include `info`).
+Formats `warn` and `error` findings worst-first, returning `""` when none match. Pass `{ severity: "info" }` to include `info` ([Check tools in your tests](/docs/guide/testing#read-test-failures)).
 
-```ts [format.mjs]
-import { checkMcpToolResult, formatMcpFindings } from "is-mcp-ok";
-import { readFileSync } from "node:fs";
-const read = (file) => JSON.parse(readFileSync(file, "utf8"));
-const { tools } = read("tools.json");
-const result = read("result.json");
-
-const findings = checkMcpToolResult(result, {
-  tool: tools.find((tool) => tool.name === "probe_structured_content_replaces_text"),
-});
-console.log(formatMcpFindings(findings));
-console.log('--- with { severity: "info" } ---');
+```js [format-info.mjs]
+import { checkMcpClientLimits, formatMcpFindings } from "is-mcp-ok";
+const list = {
+  tools: [{ name: "search.docs", description: "Search.", inputSchema: { type: "object" } }],
+};
+const findings = checkMcpClientLimits(list, { clients: ["codex"] });
+console.log("default:", JSON.stringify(formatMcpFindings(findings)));
 console.log(formatMcpFindings(findings, { severity: "info" }));
 ```
 
 <!-- prettier-ignore -->
 ```text [Output]
-warn codex/structured-content-replaces-text probe_structured_content_replaces_text at /structuredContent
-  When Codex calls MCP tools directly (models without code mode, such as gpt-5.5), it sends the model only `structuredContent` as JSON, so the text in `content`, which says something else, never reaches it. In code mode, the default for gpt-5.6 and gpt-6 models, the script gets both.
-  fix: Put everything the model needs in `structuredContent`, or make the text content the same JSON.
-  source: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/models.rs#L2500-L2506
-
-warn vscode/structured-content-replaces-text probe_structured_content_replaces_text at /structuredContent
-  VS Code gives the model `structuredContent` in place of the text in `content`, which says something else, so that text never reaches it.
-  fix: Put everything the model needs in `structuredContent`, or make the text content the same JSON.
-  source: https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b/src/vs/workbench/contrib/mcp/common/mcpLanguageModelToolContribution.ts#L331-L337
---- with { severity: "info" } ---
-warn codex/structured-content-replaces-text probe_structured_content_replaces_text at /structuredContent
-  When Codex calls MCP tools directly (models without code mode, such as gpt-5.5), it sends the model only `structuredContent` as JSON, so the text in `content`, which says something else, never reaches it. In code mode, the default for gpt-5.6 and gpt-6 models, the script gets both.
-  fix: Put everything the model needs in `structuredContent`, or make the text content the same JSON.
-  source: https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs/protocol/src/models.rs#L2500-L2506
-
-warn vscode/structured-content-replaces-text probe_structured_content_replaces_text at /structuredContent
-  VS Code gives the model `structuredContent` in place of the text in `content`, which says something else, so that text never reaches it.
-  fix: Put everything the model needs in `structuredContent`, or make the text content the same JSON.
-  source: https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b/src/vs/workbench/contrib/mcp/common/mcpLanguageModelToolContribution.ts#L331-L337
+default: ""
+info codex/name-characters search.docs at /name
+  Codex shows `search.docs` to the model as `search_docs`, replacing characters outside `A-Z`, `a-z`, `0-9` and `_`.
+  fix: Use only letters, digits and `_` in the tool name if the model should see it unchanged.
+  source: https://github.com/openai/codex/blob/ebd0765aafa255d63ebf690ebdffe0164dc14a0c/codex-rs/codex-mcp/src/mcp/mod.rs#L655-L672
 ```

@@ -6,10 +6,10 @@ navigation.title: Codes and rules
 icon: i-lucide-list-checks
 ---
 
-Every finding links here, and `--full` prints each link. See [What fails a run](/docs/guide#what-fails-a-run) for exit rules.
+Every Diagnostic Code links here, and `--full` prints each code's link (answer client findings link to their client source; advice prints no link). See [What fails a run](/docs/guide#what-fails-a-run) for exit rules.
 
 ```sh
-is-mcp-ok tools.json --full
+npx is-mcp-ok tools.json --full
 ```
 
 <!-- prettier-ignore -->
@@ -48,7 +48,7 @@ error MCP0005  tools.json  get_order: order id left out or failing in Claude Cod
 - **Severity:** `warn`
 - **Reported when:** The tool name is empty, over 64 characters, or uses characters outside letters, digits, `_`, `-` and `.`.
 - **Why it matters:** MCP forbids other characters and the Connectors Directory rejects names past 64 characters.
-- **Clients:** [Anthropic's Connectors Directory](/docs/reference/clients)
+- **Clients:** [Anthropic's Connectors Directory, Claude Code, Codex, Cursor, VS Code, Gemini CLI](/docs/reference/clients) (and MCP's own character set even with no client finding)
 - **Fix:** Rename the tool to at most 64 letters, digits, `_`, `-` or `.`.
 
 ### MCP0005
@@ -62,7 +62,7 @@ error MCP0005  tools.json  get_order: order id left out or failing in Claude Cod
 ### MCP0006
 
 - **Severity:** `warn`
-- **Reported when:** A description, server `instructions` or schema passes a client limit (the message prints the measured value and limit).
+- **Reported when:** A description or server `instructions` passes a client length limit (the message prints the measured value and limit), or a schema `type` lists several types in Copilot Studio.
 - **Why it matters:** Truncated text reaches the model incomplete, hurting tool choice and arguments.
 - **Clients:** [Claude Code, VS Code, Copilot Studio](/docs/reference/clients)
 - **Fix:** Shorten the text within the limit or use a single JSON Schema `type`.
@@ -140,5 +140,5 @@ Each cause has `chars`, `tokens`, `count`, `share` and identifier-like `keys`. C
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | `answer/raw-http-error`           | Passes through a backend HTTP failure (`Request failed with status code 500`, `[404] Not Found`, HTML/JSON error) with no next step (`status` holds HTTP code). Without `isError`, requires the failure to be all text; bare `[404]` alone does not trigger. | Catch the failure and explain in the tool's terms what to change, call first or retry.         |
 | `answer/error-no-next-step`       | `isError: true` names no next step ("retry", "use", "valid values", "did you mean" or another listed tool).                                                                                                                                                  | Say what to do next: valid values, argument fix, prerequisite tool or retry.                   |
-| `answer/text-structured-mismatch` | `structuredContent` holds keys absent from text (paging keys such as `nextCursor` or `hasMore` listed first).                                                                                                                                                | Put needed keys in text (paging keys first) or serialize `structuredContent` as text.          |
+| `answer/text-structured-mismatch` | `structuredContent` holds keys absent from text (`pointer` targets a missing paging key such as `nextCursor` or `hasMore` first; `keys` are sorted).                                                                                                         | Put needed keys in text (paging keys first) or serialize `structuredContent` as text.          |
 | `answer/list-details`             | Answer is over `10,000` tokens, >= half (excluding indentation) is fields over `200` chars on > half of a list of >= `10` rows (`keys` names fields, `count` rows).                                                                                          | Keep all rows, send long fields on the first few only, and document how to fetch one full row. |

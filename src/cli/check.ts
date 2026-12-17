@@ -108,8 +108,9 @@ One result:
   --tool <name>           Read <file> as one tools/call result of this tool. Only --tools,
                           --client and the output options other than --summary and --web apply
   --tools <file>          With --tool: the server's tools/list, any file the CLI reads, for the
-                          tool's output schema and limits and the checks that need every tool,
-                          such as whether a UUID can be sent back. Without it, those are skipped
+                          tool's _meta limits and the checks that need every tool, such as uuid
+                          and naming another listed tool as a next step. Without it, those are
+                          skipped
 
 Output:
   --web                   Print a link that opens the report on ismcpok.dev instead of the report:

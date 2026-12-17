@@ -43,14 +43,14 @@ next: is-mcp-ok '<url>' --full   (adds each code's link to https://ismcpok.dev/d
 
 ## Fix loop
 
-Follow the loop until exit `0`, or add `--max-warnings 0` ([What fails a run](/docs/guide#what-fails-a-run)). For `MCP0002`, ask the author before setting `readOnlyHint` or `destructiveHint`.
+Run it again until it exits `0`. Warnings alone exit `0`, so add `--max-warnings 0` to hold them to the same bar ([What fails a run](/docs/guide#what-fails-a-run)). For `MCP0002`, ask the author before setting `readOnlyHint` or `destructiveHint`.
 
 ## Cut output
 
 Past 8,000 characters (`--max-chars <n>`), the last line counts hidden items and gives a rerun command. Rerun lines replace URLs with `<url>` and headers with `<value>`.
 
 ```sh
-is-mcp-ok "http://localhost:3000/mcp?key=abc" --header "Authorization: Bearer $TOKEN" --format agent --max-chars 400
+npx is-mcp-ok "http://localhost:3000/mcp?key=abc" --header "Authorization: Bearer $TOKEN" --format agent --max-chars 400
 ```
 
 <!-- prettier-ignore -->
@@ -69,7 +69,7 @@ Paste this so a connected agent measures real answers.
 Read https://ismcpok.dev/mcp-session.md and follow it to measure what the answers of the MCP server at <url> cost in tokens.
 ```
 
-The [session guide](https://ismcpok.dev/mcp-session.md) tells the agent to call only `readOnlyHint: true` tools with realistic arguments, plus one nonexistent id for an error. It saves verbatim output to `mcp-session.json` (never commit it) and runs `npx is-mcp-ok mcp-session.json --web`. Broken files list the first 20 problems and `…and N more.`; valid ones print a [session link](/docs/guide/answers#share-a-session-link). It shares the link or runs `--json`, applying accepted fixes one at a time.
+The [session guide](https://ismcpok.dev/mcp-session.md) tells the agent to call only `readOnlyHint: true` tools with realistic arguments, plus one nonexistent id for an error. It saves verbatim output to `mcp-session.json` (never commit it) and runs `npx is-mcp-ok mcp-session.json --web`. Broken files list the first 20 problems and `…and N more.` Valid ones print a [session link](/docs/guide/answers#share-a-session-link). It shares the link or runs `--json`, applying accepted fixes one at a time.
 
 Every docs page has a Markdown copy; `/llms.txt` lists them.
 
