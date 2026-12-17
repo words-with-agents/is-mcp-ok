@@ -13,7 +13,7 @@ const folders = ref(new Set<string>());
 const rows = computed(() =>
   props.kind === "skills"
     ? skillFiles(props.items)
-    : props.items.map((main) => ({ main, label: mcpItemKey(main), files: [] as McpItem[] })),
+    : props.items.map((main) => ({ main, label: mcpItemKey(main), files: [] })),
 );
 const active = computed(() =>
   rows.value.findIndex(
