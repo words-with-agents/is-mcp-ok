@@ -8,6 +8,7 @@ export interface CatalogEntry {
   key: string;
   label: string;
   kind: CatalogKind;
+  select(): void;
 }
 export function skillFiles(items: McpItem[]) {
   const groups = new Map<string, McpItem[]>();

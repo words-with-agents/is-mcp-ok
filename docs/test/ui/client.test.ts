@@ -33,6 +33,9 @@ function mount(
     client?: McpClientAdapter;
     report?: ReturnType<typeof mcpReport>;
     selected?: string;
+    view?: string;
+    "onUpdate:view"?: (view: string | undefined) => void;
+    "onUpdate:selected"?: (key: string | undefined) => void;
   },
   slots?: Slots,
 ) {
@@ -300,4 +303,60 @@ it("shows seven entries by default and opens a deep link beyond the first seven"
   expect(root.querySelector(".mc-entry[aria-current]")?.textContent).toBe("tool_9");
   await click(".mc-more");
   expect(root.querySelectorAll(".mc-entry")).toHaveLength(7);
+});
+
+it("waits for the host to select the requested skill before reading it", async () => {
+  const uri = "skill://billing/SKILL.md";
+  const call = vi.fn(async () => ({ durationMs: 1 }));
+  const read = vi.fn(async () => ({ durationMs: 1 }));
+  const client: McpClientAdapter = {
+    connections: [
+      { ...account, server: { name: "Demo", capabilities: { tools: true, resources: true } } },
+    ],
+    list: async ({ kind }) =>
+      kind === "tools"
+        ? [{ name: "post" }]
+        : kind === "resources"
+          ? [{ uri, name: "billing" }]
+          : [],
+    call,
+    read,
+  };
+  const props = reactive({
+    client,
+    view: "tools",
+    selected: "post",
+    "onUpdate:view": vi.fn(),
+    "onUpdate:selected": vi.fn(),
+  });
+  const { root, click } = mount(props);
+  await vi.waitFor(() => expect(root.querySelector('[title="billing"]')).toBeTruthy());
+  await click('[title="billing"]');
+  await nextTick();
+  expect(call).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+  props.view = "skills";
+  await nextTick();
+  expect(read).not.toHaveBeenCalled();
+  props.selected = uri;
+  await nextTick();
+  expect(read).toHaveBeenCalledExactlyOnceWith({ id: account.id, uri }, expect.any(AbortSignal));
+  expect(call).not.toHaveBeenCalled();
+});
+
+it("drops arguments when Server unmounts the tool form", async () => {
+  const call = vi.fn<NonNullable<McpClientAdapter["call"]>>(async () => ({ durationMs: 1 }));
+  const list = async () => [
+    { name: "echo", inputSchema: { properties: { note: { type: "string" } } } },
+  ];
+  const { root, view, ready, click } = mount({ client: { connections: [account], list, call } });
+  await ready();
+  const field = root.querySelector<HTMLInputElement>("input[type=text]")!;
+  field.value = "private";
+  field.dispatchEvent(new Event("input"));
+  await view("Server");
+  await click(".mc-entry");
+  expect(root.querySelector<HTMLInputElement>("input[type=text]")!.value).toBe("");
+  await click(".mc-run");
+  expect(call.mock.calls[0]![0].arguments).toStrictEqual({});
 });

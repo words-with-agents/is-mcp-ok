@@ -58,6 +58,7 @@ const menu = ref(false);
 const trigger = useTemplateRef<HTMLButtonElement>("trigger");
 const rail = useTemplateRef<HTMLElement>("rail");
 const target = ref("");
+const requestedSkill = ref<string>();
 const output = ref(new Map<string, number>());
 const pages = computed(() =>
   (["server", "doctor", "costs"] as const).filter((tab) => props.available.includes(tab)),
@@ -72,6 +73,7 @@ watch(
           kind,
           key: mcpItemKey(item),
           label: String(item.name ?? mcpItemKey(item)),
+          select: () => navigate(kind, mcpItemKey(item)),
         })),
       ),
     ),
@@ -85,16 +87,13 @@ async function openMenu() {
 }
 function navigate(view: McpView, key?: string) {
   target.value = view === "doctor" ? (key ?? "") : "";
+  requestedSkill.value = view === "skills" ? key : undefined;
   emit("view", view);
   if (key && view !== "doctor") selected.value = key;
   menu.value = false;
   nextTick(() => {
     content.value?.focus({ preventScroll: true });
     if (content.value) content.value.scrollTop = 0;
-    if (view === "skills" && key && current.value && props.client.read && !running.value) {
-      runAs.value = [props.connection.id];
-      void run();
-    }
   });
 }
 const selected = defineModel<string>("selected");
@@ -130,8 +129,10 @@ const peers = computed(() =>
   ),
 );
 const targets = computed(() => peers.value.filter((peer) => runAs.value.includes(peer.id)));
-const current = computed(
-  () => items.value.find((item) => mcpItemKey(item) === selected.value) ?? items.value[0],
+const current = computed(() =>
+  props.active === "server"
+    ? undefined
+    : (items.value.find((item) => mcpItemKey(item) === selected.value) ?? items.value[0]),
 );
 watch([items, () => requests.size, selected], () => {
   if (
@@ -284,6 +285,18 @@ watch(current, (item) => {
   results.value = {};
   templateUri.value = typeof item?.uriTemplate === "string" ? item.uriTemplate : "";
 });
+
+// A router may commit the selected URI and view in separate updates.
+watch(
+  [requestedSkill, () => props.active, selected, current],
+  ([uri, view, key, item]) => {
+    if (!uri || view !== "skills" || key !== uri || item?.uri !== uri) return;
+    requestedSkill.value = undefined;
+    runAs.value = [props.connection.id];
+    void run();
+  },
+  { flush: "post" },
+);
 
 onBeforeUnmount(() => {
   batch?.abort();
