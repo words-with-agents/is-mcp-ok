@@ -57,7 +57,8 @@
     "tsrs": "catalog:",
     "typescript": "catalog:",
     "vite-doctor": "catalog:",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "whohosts": "https://pkg.pr.new/words-with-agents/whohosts@7f8257a"
   },
   "peerDependencies": {
     "vue": "^3.5.0"
