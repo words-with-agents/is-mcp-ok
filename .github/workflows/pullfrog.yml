@@ -34,7 +34,7 @@ jobs:
           CF_ACCESS_CLIENT_ID: ${{ secrets.CLIPROXY_CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CLIPROXY_CF_ACCESS_CLIENT_SECRET }}
         run: |
-          response=$(curl --fail --silent --show-error --max-time 45 \
+          response=$(curl --fail --silent --show-error --max-time 45 --retry 5 --retry-delay 10 \
             --header "Authorization: Bearer $OPENAI_COMPATIBLE_API_KEY" \
             --header "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
             --header "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
