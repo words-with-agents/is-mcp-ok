@@ -3,8 +3,10 @@ import { declaredHintFix } from "./clients/claude-directory.ts";
 import { mcpEndpointLabel } from "./endpoint.ts";
 import { normalizeToolList } from "./input.ts";
 import { isRecord } from "./json.ts";
+import { getHost } from "whohosts";
 import { worse } from "./severity.ts";
 import type {
+  McpAgentClient,
   McpClient,
   McpCode,
   McpDiagnostic,
@@ -27,15 +29,18 @@ export const MCP_TOOL_LIST_CODES: readonly McpCode[] = [
   "MCP0010",
 ];
 
+/** Coding agents are named by whohosts, so their ids and labels match the `skills` CLI's. */
+const agentLabel = (id: McpAgentClient): string => getHost(id)?.name ?? id;
+
 export const MCP_CLIENT_LABELS: Record<McpClient, string> = {
-  "claude-code": "Claude Code",
+  "claude-code": agentLabel("claude-code"),
   claude: "Claude",
   "claude-directory": "Anthropic's Connectors Directory",
   chatgpt: "ChatGPT",
-  codex: "Codex",
-  cursor: "Cursor",
+  codex: agentLabel("codex"),
+  cursor: agentLabel("cursor"),
   vscode: "VS Code",
-  "gemini-cli": "Gemini CLI",
+  "gemini-cli": agentLabel("gemini-cli"),
   "copilot-studio": "Copilot Studio",
 };
 

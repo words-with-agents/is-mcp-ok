@@ -53,15 +53,15 @@ export interface McpToolResult {
   [field: string]: unknown;
 }
 
+/** The coding agents among the clients, by the id the `skills` CLI and whohosts give them. */
+export type McpAgentClient = "claude-code" | "codex" | "cursor" | "gemini-cli";
+
 export type McpClient =
-  | "claude-code"
+  | McpAgentClient
   | "claude"
   | "claude-directory"
   | "chatgpt"
-  | "codex"
-  | "cursor"
   | "vscode"
-  | "gemini-cli"
   | "copilot-studio";
 
 /**
