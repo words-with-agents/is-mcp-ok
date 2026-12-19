@@ -1,4 +1,5 @@
 import {
+  checkMcpBrowser,
   fetchMcpToolList,
   MCP_CLIENT_LABELS,
   McpFetchError,
@@ -222,9 +223,19 @@ export async function scanMcp(
   if (input.kind === "url") {
     const url = checkMcpUrl(input.url);
     const list = await readServer(url, input.url, options);
+    const report = mcpReport(list, {
+      ...(input.clients ? { clients: input.clients } : {}),
+      url: url.href,
+    });
+    report.advice.push(
+      ...(await checkMcpBrowser(url, {
+        ...(options.fetch ? { fetch: options.fetch } : {}),
+        ...(options.signal ? { signal: options.signal } : {}),
+      })),
+    );
     return {
       source: "url",
-      ...mcpReport(list, { ...(input.clients ? { clients: input.clients } : {}), url: url.href }),
+      ...report,
       ci: localCommand(input.url),
     };
   }
