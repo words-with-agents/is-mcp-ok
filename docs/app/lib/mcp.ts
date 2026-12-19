@@ -570,6 +570,7 @@ const RULES: Record<string, string> = {
   "list/output-mixed-keys": "Output keys mix casing styles",
   "list/output-open-object": "Output objects with no shape",
   "list/concept-spellings": "One parameter, several spellings",
+  "browser/no-page": "A browser gets an error, not a page",
   "answer/raw-http-error": "A raw HTTP error",
   "answer/error-no-next-step": "An error with no next step",
   "answer/text-structured-mismatch": "Text and structuredContent disagree",

@@ -25,6 +25,7 @@ export {
   normalizeToolResult,
   type McpSessionCheck,
 } from "./input.ts";
+export { checkMcpBrowser, type CheckMcpBrowserOptions } from "./browser-check.ts";
 export { listAdvice } from "./list-rules.ts";
 export { MCP_CLIENT_VARIANTS, mcpObservations } from "./observations.ts";
 export {

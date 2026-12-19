@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { failure, FailureError, readerFlags, type DiagnosticRecord, type Out } from "readerly";
 import {
   checkMcpAnswer,
+  checkMcpBrowser,
   fetchMcpSession,
   fetchMcpToolList,
   isMcpHeaderName,
@@ -291,6 +292,7 @@ async function checkReport(
     }),
     ...(refused ? { refused } : {}),
   };
+  if (url) report.advice.push(...(await checkMcpBrowser(target)));
   if (baseline)
     report.budgetDiff = mcpBudgetDiff(
       mcpBudget(baseline.session, report.budget.ratio),
