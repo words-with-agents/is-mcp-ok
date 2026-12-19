@@ -103,19 +103,20 @@ The code `MCP0004` is not reported here; wire indentation in answers is the [`in
 
 ## List advice
 
-| Rule                            | Reported when                                                                                 | Fix                                                                           |
-| ------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `list/no-instructions`          | `initialize` is present without `instructions` (lists without `initialize` are skipped).      | Add `instructions` stating what the server does and which tool to call first. |
-| `list/description-no-when`      | Description never says when to use the tool (such as "Use this when …").                      | Name the request or step the tool fits and adjacent tools.                    |
-| `list/description-short`        | Description is under 40 characters (missing descriptions trigger `list/description-no-when`). | State what it does, when to use it and not to, what it returns and limits.    |
-| `list/description-shouts`       | Description contains `MUST`, `NEVER`, `ALWAYS`, `IMPORTANT` or `CRITICAL` in capitals.        | State the rule in plain case with the reason.                                 |
-| `list/description-example`      | Description has an `Example:` line, code fence or `<tool>(`.                                  | Describe parameters in the schema using enums and formats.                    |
-| `list/parameter-no-description` | Input property has no `description` or an empty one (lists names and count).                  | State meaning, format or unit, and omission behavior.                         |
-| `list/too-many-tools`           | List has more than 30 tools.                                                                  | Merge overlapping tools or split the server by task.                          |
-| `list/output-dotted-keys`       | Output schema has property names with dots.                                                   | Nest the object or rename keys without dots.                                  |
-| `list/output-mixed-keys`        | Output schema mixes `snake_case`, `camelCase` and `kebab-case`.                               | Use one style across output keys, matching inputs.                            |
-| `list/output-open-object`       | Output object has no `properties`, `patternProperties` or typed `additionalProperties`.       | List properties or type map values with `additionalProperties`.               |
-| `list/concept-spellings`        | Two or more tools spell one input parameter differently (such as `orderId` and `order_id`).   | Use one spelling in every tool.                                               |
+| Rule                            | Reported when                                                                                                                    | Fix                                                                              |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `list/no-instructions`          | `initialize` is present without `instructions` (lists without `initialize` are skipped).                                         | Add `instructions` stating what the server does and which tool to call first.    |
+| `list/description-no-when`      | Description never says when to use the tool (such as "Use this when …").                                                         | Name the request or step the tool fits and adjacent tools.                       |
+| `list/description-short`        | Description is under 40 characters (missing descriptions trigger `list/description-no-when`).                                    | State what it does, when to use it and not to, what it returns and limits.       |
+| `list/description-shouts`       | Description contains `MUST`, `NEVER`, `ALWAYS`, `IMPORTANT` or `CRITICAL` in capitals.                                           | State the rule in plain case with the reason.                                    |
+| `list/description-example`      | Description has an `Example:` line, code fence or `<tool>(`.                                                                     | Describe parameters in the schema using enums and formats.                       |
+| `list/parameter-no-description` | Input property has no `description` or an empty one (lists names and count).                                                     | State meaning, format or unit, and omission behavior.                            |
+| `list/too-many-tools`           | List has more than 30 tools.                                                                                                     | Merge overlapping tools or split the server by task.                             |
+| `list/output-dotted-keys`       | Output schema has property names with dots.                                                                                      | Nest the object or rename keys without dots.                                     |
+| `list/output-mixed-keys`        | Output schema mixes `snake_case`, `camelCase` and `kebab-case`.                                                                  | Use one style across output keys, matching inputs.                               |
+| `list/output-open-object`       | Output object has no `properties`, `patternProperties` or typed `additionalProperties`.                                          | List properties or type map values with `additionalProperties`.                  |
+| `list/concept-spellings`        | Two or more tools spell one input parameter differently (such as `orderId` and `order_id`).                                      | Use one spelling in every tool.                                                  |
+| `browser/no-page`               | A request for `text/html` to the URL gets neither a redirect nor an HTML page (a 405 or 401 JSON error). Only URL checks run it. | Redirect browsers to the docs, or answer a short page that says what the URL is. |
 
 ## Answer causes
 
