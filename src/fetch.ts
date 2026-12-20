@@ -44,7 +44,15 @@ export type McpFetchErrorReason =
   | "invalid-response"
   | "network";
 
+// The root and fetch bundles each define their own constructor.
+const fetchErrorBrand = Symbol.for("is-mcp-ok/McpFetchError");
+
 export class McpFetchError extends Error {
+  static override [Symbol.hasInstance](value: unknown): boolean {
+    if (super[Symbol.hasInstance](value)) return true;
+    return this === McpFetchError && value instanceof Error && fetchErrorBrand in value;
+  }
+
   readonly reason: McpFetchErrorReason;
   readonly status: number | undefined;
   /** The `WWW-Authenticate` header of a 401 or 403, for `discoverMcpAuthorization`. */
@@ -56,6 +64,7 @@ export class McpFetchError extends Error {
     wwwAuthenticate?: string,
   ) {
     super(message);
+    Object.defineProperty(this, fetchErrorBrand, { value: true });
     this.name = "McpFetchError";
     this.reason = reason;
     this.status = status;

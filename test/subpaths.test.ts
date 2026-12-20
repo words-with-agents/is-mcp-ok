@@ -38,6 +38,14 @@ describe("subpath entrypoints", () => {
     expect(typeof fetchMod.fetchMcpSession).toBe("function");
   });
 
+  test("fetch errors match across standalone entries in both directions", async () => {
+    await expect(fetchMod.fetchMcpToolList("not-a-url")).rejects.toBeInstanceOf(root.McpFetchError);
+    await expect(root.fetchMcpToolList("not-a-url")).rejects.toBeInstanceOf(fetchMod.McpFetchError);
+    class CustomError extends root.McpFetchError {}
+    expect(new fetchMod.McpFetchError("bad URL", "invalid-url")).not.toBeInstanceOf(CustomError);
+    expect(new Error()).not.toBeInstanceOf(root.McpFetchError);
+  });
+
   test("answer subpath matches root checkMcpAnswer and validates client names", () => {
     const call = {
       name: "search",
