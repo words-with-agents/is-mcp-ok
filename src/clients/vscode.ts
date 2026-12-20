@@ -9,7 +9,7 @@ import {
   listPointers,
   schemaNodesVia,
   source,
-  undescribedConstraints,
+  droppedConstraintsHit,
 } from "./shared.ts";
 
 const VSCODE = "https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b";
@@ -223,22 +223,14 @@ const gpt4DroppedConstraints: McpClientRule = {
     "if (gpt4oUnsupportedSchemaKeywords.has(key)) {\n\t\t\t\t\tdelete (n as any)[key];\n\t\t\t\t\tonFix(`object has unsupported schema keyword '${key}'`);",
   ),
   check(tool, context) {
-    const dropped = undescribedConstraints(
+    return droppedConstraintsHit(
+      "With gpt-4* models, VS Code's Copilot Chat deletes",
       tool,
       GPT4_DROPPED_CONSTRAINTS,
       NORMALIZED_STRUCTURE,
       true,
       context,
     );
-    if (!dropped.length) return;
-    const keywords = [...new Set(dropped.map((item) => item.keyword))];
-    const pointers = dropped.map((item) => item.pointer);
-    return {
-      message: `With gpt-4* models, VS Code's Copilot Chat deletes \`${keywords.join("`, `")}\` from the schema of \`${tool.name}\`: ${listPointers(pointers)}.`,
-      fix: "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
-      pointer: pointers[0],
-      affectedPointers: pointers,
-    };
   },
 };
 
