@@ -1,17 +1,17 @@
-import { walkSchema } from "../schema.ts";
-import type { McpClientRule, McpTool } from "../types.ts";
-import { docs, escapeRegExp, inputPointer, listPointers } from "./shared.ts";
+import type { McpClientRule, McpListContext, McpTool } from "../types.ts";
+import { cachedSchemaNodes, docs, escapeRegExp, inputPointer, listPointers } from "./shared.ts";
 
 const DOCS =
   "https://learn.microsoft.com/en-us/microsoft-copilot-studio/mcp-troubleshooting#known-issues-and-workarounds";
 
 function pointersWhere(
   tool: McpTool,
+  context: McpListContext,
   keyword: string,
   test: (value: unknown, schema: Record<string, unknown>) => boolean,
 ): string[] {
   const pointers: string[] = [];
-  for (const node of walkSchema(tool.inputSchema))
+  for (const node of cachedSchemaNodes(tool.inputSchema, context))
     if (Object.hasOwn(node.schema, keyword) && test(node.schema[keyword], node.schema))
       pointers.push(inputPointer(`${node.pointer}/${keyword}`));
   return pointers;
@@ -29,8 +29,10 @@ const numericExclusiveMinimum: McpClientRule = {
     DOCS,
     "A `System.FormatException` error occurs when the `exclusiveMinimum` property is set to an integer (instead of a Boolean) in the MCP tool definition input schema.",
   ),
-  check(tool) {
-    const pointers = pointersWhere(tool, "exclusiveMinimum", (value) => Number.isInteger(value));
+  check(tool, context) {
+    const pointers = pointersWhere(tool, context, "exclusiveMinimum", (value) =>
+      Number.isInteger(value),
+    );
     if (!pointers.length) return;
     return {
       message: `On Copilot Studio's standard harness, the whole tool list can fail with \`System.FormatException\` because \`exclusiveMinimum\` in \`${tool.name}\` is an integer: ${listPointers(pointers)}. This did not reproduce on the Microsoft Copilot harness (tested 2026-11-30).`,
@@ -53,8 +55,8 @@ const reference: McpClientRule = {
     DOCS,
     "Tools with reference type inputs in the schema are filtered from the list of available tools for MCP server. Reference type inputs and outputs aren't supported.",
   ),
-  check(tool) {
-    const pointers = pointersWhere(tool, "$ref", (value) => typeof value === "string");
+  check(tool, context) {
+    const pointers = pointersWhere(tool, context, "$ref", (value) => typeof value === "string");
     if (!pointers.length) return;
     return {
       message: `Copilot Studio's standard harness leaves \`${tool.name}\` out of the server's tools because its input schema uses \`$ref\`: ${listPointers(pointers)}. Documented for the standard harness; untested on the Microsoft Copilot harness.`,
@@ -77,9 +79,10 @@ const typeArray: McpClientRule = {
     DOCS,
     "The MCP tool definition input schema definition is truncated when a type in a tool definition is an array of multiple types instead of a single type.",
   ),
-  check(tool) {
+  check(tool, context) {
     const pointers = pointersWhere(
       tool,
+      context,
       "type",
       (value) => Array.isArray(value) && value.length > 1,
     );
@@ -119,9 +122,10 @@ const enumAsString: McpClientRule = {
     DOCS,
     "Tools with enum type inputs in the schema are interpreted as string instead of enum.",
   ),
-  check(tool) {
+  check(tool, context) {
     const pointers = pointersWhere(
       tool,
+      context,
       "enum",
       (values, schema) => Array.isArray(values) && !describesEvery(schema.description, values),
     );

@@ -1,7 +1,8 @@
 import { isRecord, parseJson } from "../json.ts";
 import { answerTexts, contentItems } from "../answers/answer.ts";
-import { walkSchema, type SchemaNode } from "../schema.ts";
-import type { McpListContext, McpSource, McpTool, McpToolResult } from "../types.ts";
+import { reduceCodexInputSchema, type CodexSchemaReduction } from "../codex-schema.ts";
+import { indexSchema, type IndexedSchemaNode } from "../schema.ts";
+import type { McpJsonSchema, McpListContext, McpSource, McpTool, McpToolResult } from "../types.ts";
 
 const CHECKED = "2026-11-25";
 
@@ -31,66 +32,60 @@ export function assumedNote(server: { assumed: boolean }): string {
   return server.assumed ? " even with a one-character server name" : "";
 }
 
+interface SchemaRunCache {
+  readonly nodes: Map<McpJsonSchema, readonly IndexedSchemaNode[]>;
+  readonly codex: Map<McpJsonSchema, CodexSchemaReduction | undefined>;
+}
+
+const EMPTY_NODES: readonly IndexedSchemaNode[] = [];
+const runCaches = new WeakMap<McpListContext, SchemaRunCache>();
+
+/** Attaches a per-run schema cache to `context` so rules checking the same tool walk its schema once. */
+export function beginSchemaRunCache(context: McpListContext): void {
+  runCaches.set(context, { nodes: new Map(), codex: new Map() });
+}
+
+export function cachedSchemaNodes(
+  schema: unknown,
+  context?: McpListContext,
+): readonly IndexedSchemaNode[] {
+  if (!isRecord(schema)) return EMPTY_NODES;
+  const cache = context ? runCaches.get(context)?.nodes : undefined;
+  const cached = cache?.get(schema);
+  if (cached) return cached;
+  const nodes = indexSchema(schema);
+  cache?.set(schema, nodes);
+  return nodes;
+}
+
+export function cachedCodexReduction(
+  schema: unknown,
+  context?: McpListContext,
+): CodexSchemaReduction | undefined {
+  if (!isRecord(schema)) return undefined;
+  const cache = context ? runCaches.get(context)?.codex : undefined;
+  if (cache?.has(schema)) return cache.get(schema);
+  const reduction = reduceCodexInputSchema(schema);
+  cache?.set(schema, reduction);
+  return reduction;
+}
+
 /** Subschemas of a tool's `inputSchema` reached only through the given keywords, root first. */
 export function* schemaNodesVia(
   tool: McpTool,
   keywords: ReadonlySet<string>,
-): Generator<SchemaNode & { ancestors: SchemaNode[] }> {
-  const root = tool.inputSchema;
-  if (!isRecord(root)) return;
-  const byPointer = new Map<string, SchemaNode>();
-  for (const node of walkSchema(root)) {
-    byPointer.set(node.pointer, node);
-    const path = keywordPath(root, node.pointer);
-    if (!path || !path.every((keyword) => keywords.has(keyword))) continue;
-    const ancestors: SchemaNode[] = [];
-    for (let pointer = parentPointer(node.pointer); pointer !== undefined;) {
-      const ancestor = byPointer.get(pointer);
-      if (ancestor) ancestors.push(ancestor);
-      pointer = parentPointer(pointer);
+  context?: McpListContext,
+): Generator<IndexedSchemaNode> {
+  const nodes = cachedSchemaNodes(tool.inputSchema, context);
+  for (let index = 0; index < nodes.length;) {
+    const node = nodes[index]!;
+    if (node.keyword !== undefined && !keywords.has(node.keyword)) {
+      index = node.subtreeEnd;
+      continue;
     }
-    yield { ...node, ancestors };
+    yield node;
+    index++;
   }
-}
-
-/** The schema keywords a walkSchema pointer passes through, such as `["properties", "items"]`. */
-function keywordPath(root: unknown, pointer: string): string[] | undefined {
-  const tokens = pointer
-    .split("/")
-    .slice(1)
-    .map((token) => token.replaceAll("~1", "/").replaceAll("~0", "~"))
-    .values();
-  const keywords: string[] = [];
-  let node: unknown = root;
-  for (const keyword of tokens) {
-    if (!isRecord(node)) return undefined;
-    keywords.push(keyword);
-    const value = node[keyword];
-    const indexed = Array.isArray(value) || (isRecord(value) && MAP_KEYWORDS.has(keyword));
-    // A list or map keyword is followed by the item's index or the entry's name.
-    const entry = indexed ? tokens.next() : undefined;
-    node = entry === undefined ? value : entry.done ? undefined : memberOf(value, entry.value);
-  }
-  return keywords;
-}
-
-function memberOf(container: unknown, key: string): unknown {
-  if (Array.isArray(container)) return container[Number(key)];
-  return isRecord(container) ? container[key] : undefined;
-}
-
-const MAP_KEYWORDS = new Set([
-  "properties",
-  "patternProperties",
-  "dependencies",
-  "$defs",
-  "definitions",
-  "dependentSchemas",
-]);
-
-function parentPointer(pointer: string): string | undefined {
-  if (!pointer) return undefined;
-  return pointer.slice(0, pointer.lastIndexOf("/"));
 }
 
 export function inputPointer(pointer: string): string {
@@ -117,26 +112,39 @@ export function undescribedConstraints(
   dropped: ReadonlySet<string>,
   traversed: ReadonlySet<string>,
   descriptionsReachModel = true,
+  context?: McpListContext,
 ): DroppedConstraint[] {
   const found: DroppedConstraint[] = [];
-  for (const node of schemaNodesVia(tool, traversed)) {
-    const texts: unknown[] = [tool.description];
-    if (descriptionsReachModel)
-      texts.push(
-        node.schema.description,
-        ...node.ancestors.filter((a) => a.pointer).map((a) => a.schema.description),
-      );
-    const prose = texts.filter((text): text is string => typeof text === "string").join("\n");
+  for (const node of schemaNodesVia(tool, traversed, context)) {
+    let prose: string | undefined;
     for (const keyword of Object.keys(node.schema)) {
       if (!dropped.has(keyword)) continue;
       if (node.schema.type === "integer" && isSafeIntegerBound(keyword, node.schema[keyword]))
         continue;
       if (isVacuousSizeMinimum(keyword, node.schema[keyword])) continue;
+      prose ??= nodeProse(tool, node, descriptionsReachModel);
       if (mentions(prose, keyword, node.schema[keyword])) continue;
       found.push({ pointer: inputPointer(`${node.pointer}/${keyword}`), keyword });
     }
   }
   return found;
+}
+
+function nodeProse(
+  tool: McpTool,
+  node: IndexedSchemaNode,
+  descriptionsReachModel: boolean,
+): string {
+  const texts: string[] = [];
+  if (typeof tool.description === "string") texts.push(tool.description);
+  if (descriptionsReachModel) {
+    if (typeof node.schema.description === "string") texts.push(node.schema.description);
+    for (let ancestor = node.parent; ancestor !== undefined; ancestor = ancestor.parent) {
+      if (ancestor.pointer && typeof ancestor.schema.description === "string")
+        texts.push(ancestor.schema.description);
+    }
+  }
+  return texts.join("\n");
 }
 
 // Zod's `.int()` emits these bounds; they reject nothing a model would send.

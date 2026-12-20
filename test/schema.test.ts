@@ -1,5 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { walkSchema } from "../src/index.ts";
+import { schemaNodesVia } from "../src/clients/shared.ts";
+import { indexSchema } from "../src/schema.ts";
 
 const nodes = (schema: unknown) =>
   [...walkSchema(schema)].map((node) => [node.pointer, node.label]);
@@ -52,4 +54,44 @@ test("does not follow $ref or walk non-schemas", () => {
   ]);
   expect(nodes(true)).toEqual([]);
   expect(nodes([{}])).toEqual([]);
+});
+
+test("indexSchema records pre-order nodes, parents, keywords, and subtree bounds", () => {
+  const sharedLeaf = { type: "string" };
+  const schema = {
+    type: "object",
+    properties: {
+      "a/b": { type: "object", properties: { leaf: sharedLeaf } },
+      "c~d": sharedLeaf,
+    },
+    $defs: {
+      hidden: { type: "object", properties: { inner: { type: "array" } } },
+    },
+    not: { type: "object", properties: { kept: { type: "number" } } },
+  };
+  const walked = [...walkSchema(schema)];
+  const indexed = indexSchema(schema);
+  expect(indexed.map((n) => [n.pointer, n.label])).toEqual(walked.map((n) => [n.pointer, n.label]));
+  expect(indexed.map((n) => [n.pointer, n.keyword, n.parent?.pointer, n.subtreeEnd])).toEqual([
+    ["", undefined, undefined, 8],
+    ["/properties/a~1b", "properties", "", 3],
+    ["/properties/a~1b/properties/leaf", "properties", "/properties/a~1b", 3],
+    ["/properties/c~0d", "properties", "", 4],
+    ["/$defs/hidden", "$defs", "", 6],
+    ["/$defs/hidden/properties/inner", "properties", "/$defs/hidden", 6],
+    ["/not", "not", "", 8],
+    ["/not/properties/kept", "properties", "/not", 8],
+  ]);
+
+  const via = [
+    ...schemaNodesVia({ name: "t", inputSchema: schema }, new Set(["properties", "not"])),
+  ];
+  expect(via.map((n) => n.pointer)).toEqual([
+    "",
+    "/properties/a~1b",
+    "/properties/a~1b/properties/leaf",
+    "/properties/c~0d",
+    "/not",
+    "/not/properties/kept",
+  ]);
 });

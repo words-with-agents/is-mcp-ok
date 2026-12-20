@@ -1,6 +1,6 @@
 import { reportableKeys } from "./keys.ts";
 import { isRecord } from "./json.ts";
-import { walkSchema } from "./schema.ts";
+import { indexSchema, walkSchema, type SchemaNode } from "./schema.ts";
 import type { McpAdvice, McpJsonSchema, McpTool, McpToolList } from "./types.ts";
 
 /**
@@ -30,14 +30,15 @@ export function listAdvice(list: McpToolList): McpAdvice[] {
     ...tooManyTools(list.tools),
     ...list.tools.flatMap((tool) => {
       const description = typeof tool.description === "string" ? tool.description : "";
+      const outputNodes = indexSchema(tool.outputSchema);
       return [
         ...descriptionNoWhen(tool, description),
         ...descriptionShort(tool, description),
         ...descriptionShouts(tool, description),
         ...descriptionExample(tool, description),
         ...parameterNoDescription(tool),
-        ...outputKeyAdvice(tool),
-        ...outputOpenObject(tool),
+        ...outputKeyAdvice(tool, outputNodes),
+        ...outputOpenObject(tool, outputNodes),
       ];
     }),
     ...conceptSpellings(list.tools),
@@ -175,9 +176,9 @@ function keyStyle(key: string): KeyStyle | undefined {
 }
 
 /** Every property name declared anywhere in a schema, in walk order, without duplicates. */
-function propertyNames(schema: unknown): string[] {
+function propertyNames(nodes: Iterable<SchemaNode>): string[] {
   const names = new Set<string>();
-  for (const node of walkSchema(schema)) {
+  for (const node of nodes) {
     if (isRecord(node.schema.properties))
       for (const key of Object.keys(node.schema.properties)) names.add(key);
   }
@@ -190,9 +191,9 @@ function keyFields(names: string[]): Pick<McpAdvice, "keys" | "count"> {
   return keys ? { keys, count: keys.length } : { count: new Set(names).size };
 }
 
-function outputKeyAdvice(tool: McpTool): McpAdvice[] {
+function outputKeyAdvice(tool: McpTool, outputNodes: readonly SchemaNode[]): McpAdvice[] {
   const byStyle = new Map<KeyStyle, string[]>();
-  for (const key of propertyNames(tool.outputSchema)) {
+  for (const key of propertyNames(outputNodes)) {
     const style = keyStyle(key);
     if (style) byStyle.set(style, [...(byStyle.get(style) ?? []), key]);
   }
@@ -240,8 +241,8 @@ function isOpenObject(schema: McpJsonSchema): boolean {
   );
 }
 
-function outputOpenObject(tool: McpTool): McpAdvice[] {
-  const pointers = [...walkSchema(tool.outputSchema)]
+function outputOpenObject(tool: McpTool, outputNodes: readonly SchemaNode[]): McpAdvice[] {
+  const pointers = outputNodes
     .filter((node) => isOpenObject(node.schema))
     .map((node) => `/outputSchema${node.pointer}`);
   if (pointers.length === 0) return [];
@@ -275,7 +276,7 @@ function concept(key: string): string {
 function conceptSpellings(tools: readonly McpTool[]): McpAdvice[] {
   const concepts = new Map<string, Map<string, Set<string>>>();
   for (const tool of tools) {
-    for (const key of propertyNames(tool.inputSchema)) {
+    for (const key of propertyNames(walkSchema(tool.inputSchema))) {
       const words = concept(key);
       if (!words) continue;
       const spellings = concepts.get(words) ?? new Map<string, Set<string>>();

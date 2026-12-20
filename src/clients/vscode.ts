@@ -164,9 +164,9 @@ const arrayWithoutItems: McpClientRule = {
     `${NORMALIZER}#L100-L106`,
     "if (n && 'type' in n && n.type === 'array' && !(n as ArrayJsonSchema).items) {\n\t\t\t\tthrow new Error('tool parameters array type must have items');",
   ),
-  check(tool) {
+  check(tool, context) {
     const pointers: string[] = [];
-    for (const node of schemaNodesVia(tool, NORMALIZED_STRUCTURE))
+    for (const node of schemaNodesVia(tool, NORMALIZED_STRUCTURE, context))
       if (node.schema.type === "array" && !node.schema.items)
         pointers.push(inputPointer(node.pointer));
     if (!pointers.length) return;
@@ -190,9 +190,9 @@ const gpt4DescriptionLength: McpClientRule = {
     `${NORMALIZER}#L108-L117`,
     "if (n && 'description' in n && n.description && n.description.length > gpt4oMaxStringLength) {\n\t\t\t\tn.description = n.description.substring(0, gpt4oMaxStringLength);",
   ),
-  check(tool) {
+  check(tool, context) {
     const hits = [];
-    for (const node of schemaNodesVia(tool, NORMALIZED_STRUCTURE)) {
+    for (const node of schemaNodesVia(tool, NORMALIZED_STRUCTURE, context)) {
       const description = node.schema.description;
       if (typeof description !== "string" || description.length <= GPT4_DESCRIPTION_LIMIT) continue;
       const pointer = inputPointer(`${node.pointer}/description`);
@@ -222,8 +222,14 @@ const gpt4DroppedConstraints: McpClientRule = {
     `${NORMALIZER}#L119-L128`,
     "if (gpt4oUnsupportedSchemaKeywords.has(key)) {\n\t\t\t\t\tdelete (n as any)[key];\n\t\t\t\t\tonFix(`object has unsupported schema keyword '${key}'`);",
   ),
-  check(tool) {
-    const dropped = undescribedConstraints(tool, GPT4_DROPPED_CONSTRAINTS, NORMALIZED_STRUCTURE);
+  check(tool, context) {
+    const dropped = undescribedConstraints(
+      tool,
+      GPT4_DROPPED_CONSTRAINTS,
+      NORMALIZED_STRUCTURE,
+      true,
+      context,
+    );
     if (!dropped.length) return;
     const keywords = [...new Set(dropped.map((item) => item.keyword))];
     const pointers = dropped.map((item) => item.pointer);
