@@ -98,9 +98,12 @@ const typeArray: McpClientRule = {
 function describesEvery(description: unknown, values: unknown[]): boolean {
   return (
     typeof description === "string" &&
-    values.every((value) =>
-      new RegExp(`(?<![\\w-])${escapeRegExp(String(value))}(?![\\w-])`).test(description),
-    )
+    values.every((value) => {
+      if (value !== null && typeof value === "object") return false;
+      const literal = value === "" ? '""' : String(value);
+      const word = String.raw`[\p{L}\p{M}\p{N}_-]`;
+      return new RegExp(`(?<!${word})${escapeRegExp(literal)}(?!${word})`, "u").test(description);
+    })
   );
 }
 

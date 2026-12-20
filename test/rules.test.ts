@@ -515,11 +515,19 @@ describe("rule details", () => {
             description: "issue: something broke. other: the rest.",
           },
           mode: { enum: ["fast", "slow"], description: "fast: skip the cache, slowly." },
+          answer: { enum: ["id", "nom"], description: "Une idée de nom." },
+          status: { enum: ["", "ready"], description: "Select ready." },
+          pair: { enum: [["a", "b"]], description: "Choose a,b." },
         }),
       ),
     );
     expect(found).toHaveLength(1);
-    expect(found[0]?.affectedPointers).toEqual(["/inputSchema/properties/mode/enum"]);
+    expect(found[0]?.affectedPointers).toEqual([
+      "/inputSchema/properties/mode/enum",
+      "/inputSchema/properties/answer/enum",
+      "/inputSchema/properties/status/enum",
+      "/inputSchema/properties/pair/enum",
+    ]);
   });
 
   test("Copilot Studio's integer exclusiveMinimum is a standard-harness warning", () => {
