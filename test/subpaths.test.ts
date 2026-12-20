@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { describe, expect, test } from "vite-plus/test";
 import * as answer from "../dist/answer.mjs";
 import * as budget from "../dist/budget.mjs";
@@ -44,6 +45,14 @@ describe("subpath entrypoints", () => {
     class CustomError extends root.McpFetchError {}
     expect(new fetchMod.McpFetchError("bad URL", "invalid-url")).not.toBeInstanceOf(CustomError);
     expect(new Error()).not.toBeInstanceOf(root.McpFetchError);
+  });
+
+  test("recognizes branded fetch errors from another realm", () => {
+    const foreign: Error = runInNewContext("new Error()");
+    expect(foreign).not.toBeInstanceOf(root.McpFetchError);
+    const local = new fetchMod.McpFetchError("bad URL", "invalid-url");
+    Object.defineProperties(foreign, Object.getOwnPropertyDescriptors(local));
+    expect(foreign).toBeInstanceOf(root.McpFetchError);
   });
 
   test("answer subpath matches root checkMcpAnswer and validates client names", () => {

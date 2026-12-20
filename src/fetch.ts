@@ -47,10 +47,14 @@ export type McpFetchErrorReason =
 // The root and fetch bundles each define their own constructor.
 const fetchErrorBrand = Symbol.for("is-mcp-ok/McpFetchError");
 
+function isError(value: unknown): value is Error {
+  return Error.isError?.(value) ?? Object.prototype.toString.call(value) === "[object Error]";
+}
+
 export class McpFetchError extends Error {
   static override [Symbol.hasInstance](value: unknown): boolean {
     if (super[Symbol.hasInstance](value)) return true;
-    return this === McpFetchError && value instanceof Error && fetchErrorBrand in value;
+    return this === McpFetchError && isError(value) && fetchErrorBrand in value;
   }
 
   readonly reason: McpFetchErrorReason;
