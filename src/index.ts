@@ -1,8 +1,14 @@
-export { answerChars, answerText } from "./answers/answer.ts";
-export { answerCauses, type McpAnswerCauses } from "./answers/causes.ts";
-export { answerDetailsAdvice } from "./answers/details.ts";
-export { answerErrorAdvice } from "./answers/errors.ts";
-export { answerMismatchAdvice } from "./answers/mismatch.ts";
+export {
+  answerCauses,
+  answerChars,
+  answerDetailsAdvice,
+  answerErrorAdvice,
+  answerMismatchAdvice,
+  answerText,
+  checkMcpAnswer,
+  type CheckMcpAnswerOptions,
+  type McpAnswerCauses,
+} from "./answer.ts";
 export { mcpBudget, mcpBudgetCost, mcpBudgetDiff } from "./budget.ts";
 export { checkMcpClientLimits, type CheckMcpClientLimitsOptions } from "./check.ts";
 export { mcpClientRules } from "./clients/index.ts";
@@ -46,11 +52,9 @@ export {
   type McpProtectedResourceMetadata,
 } from "./oauth.ts";
 export {
-  checkMcpAnswer,
   mcpClientSummary,
   mcpDocsUrl,
   mcpReport,
-  type CheckMcpAnswerOptions,
   type McpClientSummary,
   type McpCellStatus,
   type McpMatrixCell,

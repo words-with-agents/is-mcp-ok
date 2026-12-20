@@ -1,12 +1,12 @@
 import { CODEX_SCHEMA_MAX_BYTES } from "../codex-schema.ts";
 import type { McpClientRule } from "../types.ts";
+import { codexResultRules } from "./result-rules.ts";
 import {
   assumedNote,
   cachedCodexReduction,
   listPointers,
   serverName,
   source,
-  structuredContentHidesText,
   undescribedConstraints,
 } from "./shared.ts";
 
@@ -159,36 +159,10 @@ const nameLength: McpClientRule = {
   },
 };
 
-const structuredContentOnly: McpClientRule = {
-  client: "codex",
-  rule: "codex/structured-content-replaces-text",
-  scope: "result",
-  effect: "stripped",
-  severity: "warn",
-  // Only direct tool calls lose the text; code mode, the default for newer models, keeps both.
-  confidence: "medium",
-  variant: "direct-calls",
-  source: source(
-    `${CODEX_0_172}/protocol/src/models.rs#L2500-L2506`,
-    "if let Some(structured_content) = &self.structured_content\n            && !structured_content.is_null()\n        {\n            match serde_json::to_string(structured_content) {\n                Ok(serialized_structured_content) => {\n                    return FunctionCallOutputPayload {\n                        body: FunctionCallOutputBody::Text(serialized_structured_content),",
-    OBSERVED,
-  ),
-  check(result) {
-    if (result.structuredContent === null || result.structuredContent === undefined) return;
-    if (!structuredContentHidesText(result)) return;
-    return {
-      message:
-        "When Codex calls MCP tools directly (models without code mode, such as gpt-5.5), it sends the model only `structuredContent` as JSON, so the text in `content`, which says something else, never reaches it. In code mode, the default for gpt-5.6 and gpt-6 models, the script gets both.",
-      fix: "Put everything the model needs in `structuredContent`, or make the text content the same JSON.",
-      pointer: "/structuredContent",
-    };
-  },
-};
-
 export const codexRules: McpClientRule[] = [
   schemaSize,
   droppedConstraints,
   nameCharacters,
   nameLength,
-  structuredContentOnly,
+  ...codexResultRules,
 ];

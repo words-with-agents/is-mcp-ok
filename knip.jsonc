@@ -6,6 +6,9 @@
       // tests. A `!` marks what `knip --production` uses.
       "entry": [
         "src/index.ts!",
+        "src/answer.ts!",
+        "src/budget.ts!",
+        "src/fetch-entry.ts!",
         "src/vite.ts!",
         "src/fixtures.ts!",
         "src/cli/main.ts!",

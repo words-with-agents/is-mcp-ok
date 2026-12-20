@@ -1,23 +1,15 @@
-import { contentItems } from "../answers/answer.ts";
 import { isRecord } from "../json.ts";
-import type { McpClientRule, McpToolResult } from "../types.ts";
-import { declaresDraft2020OrNothing, draft2020Errors } from "../validate.ts";
-import { assumedNote, docs, hasImage, serverName, source, textLength } from "./shared.ts";
+import type { McpClientRule } from "../types.ts";
+import { declaresDraft2020OrNothing, draft2020Errors } from "../validate-draft2020.ts";
+import { claudeCodeResultRules } from "./result-rules.ts";
+import { assumedNote, docs, serverName, source } from "./shared.ts";
 
 const DOCS = "https://code.claude.com/docs/en/mcp";
-// Claude Code ships minified; these claims were measured against this release.
-const RELEASE = "https://www.npmjs.com/package/@anthropic-ai/claude-code/v/2.1.332";
 const MCP_SDK =
   "https://github.com/modelcontextprotocol/typescript-sdk/blob/3b73021a0a2272c0c04c3917bcdb03398b3ec63f/src/types.ts";
 const OBSERVED = "2026-11-26";
 const DESCRIPTION_LIMIT = 4_096;
 const DEFERRED_DESCRIPTION_LIMIT = 16_384;
-const RESULT_CHARS = 50_000;
-const RESULT_CHARS_CEILING = 500_000;
-const ERROR_CHARS = 11_024;
-const ERROR_KEPT = 5_000;
-const TOKEN_WARNING = 10_000;
-const IMAGE_TOKENS = 1_600;
 const PROPERTY_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
 
 const toolNameLength: McpClientRule = {
@@ -222,97 +214,6 @@ const missingInstructions: McpClientRule = {
   },
 };
 
-const resultSavedToFile: McpClientRule = {
-  client: "claude-code",
-  rule: "claude-code/result-saved-to-file",
-  scope: "result",
-  effect: "context",
-  severity: "warn",
-  confidence: "high",
-  // A declared limit below 50,000 lowers the threshold too: a declared 20,000 saved a 30,000-character result.
-  source: source(
-    RELEASE,
-    "function l3(e,n,r=mw,o=!1){if(!Number.isFinite(n))return n;if(o)return Math.min(n,r);",
-    OBSERVED,
-  ),
-  check(result, context) {
-    if (result.isError || hasImage(result)) return;
-    const declared = context.tool?._meta?.["anthropic/maxResultSizeChars"];
-    const honored = typeof declared === "number" && Number.isFinite(declared) && declared > 0;
-    const limit = honored ? Math.min(declared, RESULT_CHARS_CEILING) : RESULT_CHARS;
-    const length = textLength(result);
-    if (length <= limit) return;
-    const over = honored
-      ? `the tool's \`anthropic/maxResultSizeChars\` of ${limit.toLocaleString("en-US")}`
-      : `${limit.toLocaleString("en-US")} characters`;
-    return {
-      message: `Since this ${length}-character result exceeds ${over}, Claude Code replaces the full result with a file reference and may also give Claude a preview.`,
-      fix:
-        limit < RESULT_CHARS_CEILING
-          ? `Return less text, paginate, or ${honored ? "raise" : "set"} \`_meta["anthropic/maxResultSizeChars"]\` on the tool (up to 500,000).`
-          : "Return less text or paginate.",
-      pointer: "/content",
-      measured: { value: length, limit, unit: "characters" },
-    };
-  },
-};
-
-const errorResultTruncated: McpClientRule = {
-  client: "claude-code",
-  rule: "claude-code/error-result-truncated",
-  scope: "result",
-  effect: "truncated",
-  severity: "warn",
-  confidence: "high",
-  source: docs(
-    `${DOCS}#mcp-output-limits-and-warnings`,
-    "Error text longer than about 11,000 characters keeps only its first 5,000 and last 5,000 characters, with a marker between them that says how many characters were removed",
-    OBSERVED,
-  ),
-  check(result) {
-    if (!result.isError) return;
-    const length = textLength(result);
-    if (length <= ERROR_CHARS) return;
-    return {
-      message: `Claude Code keeps the first 5,000 and last 5,000 characters of this ${length}-character error, with a \`... [${length - 2 * ERROR_KEPT} characters truncated] ...\` marker between them.`,
-      fix: "Put the cause and the next step in the first 5,000 characters of the error text.",
-      pointer: "/content",
-      measured: { value: length, limit: ERROR_CHARS, unit: "characters" },
-    };
-  },
-};
-
-/** Claude Code's estimate: a quarter of each text item's length, rounded, and 1,600 per image. */
-function estimatedTokens(result: McpToolResult): number {
-  let tokens = 0;
-  for (const item of contentItems(result)) {
-    if (item?.type === "text" && typeof item.text === "string")
-      tokens += Math.round(item.text.length / 4);
-    else if (item?.type === "image") tokens += IMAGE_TOKENS;
-  }
-  return tokens;
-}
-
-const resultTokenWarning: McpClientRule = {
-  client: "claude-code",
-  rule: "claude-code/result-token-warning",
-  scope: "result",
-  effect: "context",
-  severity: "info",
-  confidence: "high",
-  source: source(RELEASE, "var y=0.5,B=4,h=1600,E=25000;", OBSERVED),
-  check(result) {
-    const tokens = estimatedTokens(result);
-    if (tokens <= TOKEN_WARNING) return;
-    return {
-      message: `Claude Code estimates this result at ${tokens} tokens (characters ÷ 4, plus 1,600 per image) and, since that is over 10,000, shows a warning in its transcript UI. Claude doesn't see the warning.`,
-      fix: "Return less text or paginate.",
-      pointer: "/content",
-      measured: { value: tokens, limit: TOKEN_WARNING, unit: "tokens" },
-    };
-  },
-};
-
 export const claudeCodeRules: McpClientRule[] = [
   toolNameLength,
   propertyName,
@@ -322,7 +223,5 @@ export const claudeCodeRules: McpClientRule[] = [
   descriptionLength,
   instructionsLength,
   missingInstructions,
-  resultSavedToFile,
-  errorResultTruncated,
-  resultTokenWarning,
+  ...claudeCodeResultRules,
 ];

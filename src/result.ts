@@ -1,4 +1,5 @@
-import { rulesFor, toFindings } from "./check.ts";
+import { mcpResultRules } from "./clients/result-rules.ts";
+import { filterRulesForClients, toFindings } from "./findings.ts";
 import { normalizeToolResult } from "./input.ts";
 import type { McpClient, McpFinding, McpResultContext, McpTool } from "./types.ts";
 
@@ -20,7 +21,7 @@ export function checkMcpToolResult(
   const result = normalizeToolResult(input);
   const context: McpResultContext = { tool: options.tool };
   const findings: McpFinding[] = [];
-  for (const rule of rulesFor(options.clients))
+  for (const rule of filterRulesForClients(mcpResultRules, options.clients))
     if (rule.scope === "result")
       findings.push(...toFindings(rule, rule.check(result, context), options.tool?.name));
   return findings;

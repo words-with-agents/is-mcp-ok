@@ -1,8 +1,8 @@
 import { mcpClientRules } from "./clients/index.ts";
 import { beginSchemaRunCache } from "./clients/shared.ts";
+import { filterRulesForClients, toFindings } from "./findings.ts";
 import { normalizeToolList } from "./input.ts";
-import { observedBy } from "./observations.ts";
-import type { McpClient, McpClientRule, McpFinding, McpListContext, McpRuleHits } from "./types.ts";
+import type { McpClient, McpFinding, McpListContext } from "./types.ts";
 
 export interface CheckMcpClientLimitsOptions {
   /** Clients to check against. Defaults to every client. */
@@ -29,7 +29,7 @@ export function checkMcpClientLimits(
   const context: McpListContext = { serverName: options.serverName, initialize: list.initialize };
   beginSchemaRunCache(context);
   const findings: McpFinding[] = [];
-  for (const rule of rulesFor(options.clients)) {
+  for (const rule of filterRulesForClients(mcpClientRules, options.clients)) {
     if (rule.scope === "server") findings.push(...toFindings(rule, rule.check(list, context)));
     else if (rule.scope === "tool")
       for (const tool of list.tools)
@@ -38,52 +38,4 @@ export function checkMcpClientLimits(
         );
   }
   return findings;
-}
-
-const CLIENTS = new Set(mcpClientRules.map((rule) => rule.client));
-
-export function rulesFor(clients: readonly McpClient[] | undefined): readonly McpClientRule[] {
-  if (!clients) return mcpClientRules;
-  const unknown = clients.filter((client) => !CLIENTS.has(client));
-  if (unknown.length)
-    throw new TypeError(
-      `Unknown MCP client ${unknown.map((client) => JSON.stringify(client)).join(", ")}; expected one of ${[...CLIENTS].join(", ")}.`,
-    );
-  return mcpClientRules.filter((rule) => clients.includes(rule.client));
-}
-
-export function toFindings(
-  rule: McpClientRule,
-  hits: McpRuleHits,
-  tool?: string,
-  copilotStudioStandard = false,
-): McpFinding[] {
-  if (!hits) return [];
-  const observation = observedBy(rule);
-  const observed = observation && {
-    version: observation.version,
-    date: observation.date,
-    ...(observation.variant ? { variant: observation.variant } : {}),
-  };
-  return (Array.isArray(hits) ? hits : [hits]).map((hit) => ({
-    client: rule.client,
-    rule: rule.rule,
-    ...(rule.variant ? { variant: rule.variant } : {}),
-    effect: rule.effect,
-    severity:
-      rule.variant === "standard-harness" && !copilotStudioStandard && rule.severity === "error"
-        ? "warn"
-        : rule.severity,
-    ...(rule.variant === "standard-harness" ? { standardHarnessSeverity: rule.severity } : {}),
-    confidence: hit.confidence ?? rule.confidence,
-    ...(tool === undefined ? {} : { tool }),
-    ...(hit.pointer ? { pointer: hit.pointer } : {}),
-    ...(hit.affectedPointers ? { affectedPointers: hit.affectedPointers } : {}),
-    message: hit.message,
-    fix: hit.fix,
-    source: rule.source,
-    ...(hit.measured ? { measured: hit.measured } : {}),
-    evidence: observed ? "observed" : "documented",
-    ...(observed ? { observed } : {}),
-  }));
 }
