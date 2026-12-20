@@ -135,14 +135,15 @@ export function checkMcpToolList(
     (options.url === undefined ? undefined : mcpEndpointLabel(options.url)) ??
     "an MCP server";
   const diagnostics: McpDiagnostic[] = [];
+  const byTool = groupByTool(findings);
   for (const tool of list.tools) {
     // When MCP0010 explains annotations that aren't ToolAnnotations, a missing title or hint in
     // them would point the author at the wrong fix.
     const replaced = codes.has("MCP0010") && !!annotationsProblem(tool);
-    const wire = findings.filter(
-      (finding) =>
-        finding.tool === tool.name && !(replaced && finding.pointer?.startsWith("/annotations")),
-    );
+    const grouped = byTool.get(tool.name) ?? [];
+    const wire = replaced
+      ? grouped.filter((finding) => !finding.pointer?.startsWith("/annotations"))
+      : grouped;
     diagnostics.push(...toolDiagnostics(tool, wire, toolLabel(tool, label)));
   }
   for (const limit of CLIENT_LIMITS) {
@@ -325,8 +326,11 @@ function clientsOf(findings: McpFinding[]): McpClient[] {
 
 function groupByTool(findings: McpFinding[]): Map<string | undefined, McpFinding[]> {
   const byTool = new Map<string | undefined, McpFinding[]>();
-  for (const finding of findings)
-    byTool.set(finding.tool, [...(byTool.get(finding.tool) ?? []), finding]);
+  for (const finding of findings) {
+    const group = byTool.get(finding.tool);
+    if (group) group.push(finding);
+    else byTool.set(finding.tool, [finding]);
+  }
   return byTool;
 }
 

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, test } from "vite-plus/test";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { annotationsProblem, checkMcpToolList, nameProblems } from "../src/index.ts";
 
 const edge: { tools: { name: string }[] } = JSON.parse(
@@ -8,6 +8,18 @@ const edge: { tools: { name: string }[] } = JSON.parse(
 const longName = edge.tools[1]!.name;
 
 describe("checkMcpToolList", () => {
+  test("preserves diagnostic order without Map.groupBy", () => {
+    const expected = checkMcpToolList(edge);
+    const groupBy = vi.spyOn(Map, "groupBy").mockImplementation(() => {
+      throw new Error("Map.groupBy is unavailable");
+    });
+    try {
+      expect(checkMcpToolList(edge)).toEqual(expected);
+    } finally {
+      groupBy.mockRestore();
+    }
+  });
+
   test("accepts a bare tools array and names the server by its endpoint", () => {
     const [title] = checkMcpToolList([{ name: "search", annotations: { readOnlyHint: true } }], {
       url: "https://docs.example.com/mcp?token=secret",
