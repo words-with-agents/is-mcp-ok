@@ -505,6 +505,31 @@ describe("rule details", () => {
     expect(found[0]?.message).toContain("`/inputSchema/properties/b/items/enum`");
   });
 
+  test("Copilot Studio skips an enum whose description names every value", () => {
+    const found = hits(
+      "copilot-studio/enum-as-string",
+      schema(
+        object({
+          kind: {
+            enum: ["issue", "other"],
+            description: "issue: something broke. other: the rest.",
+          },
+          mode: { enum: ["fast", "slow"], description: "fast: skip the cache, slowly." },
+          answer: { enum: ["id", "nom"], description: "Une idée de nom." },
+          status: { enum: ["", "ready"], description: "Select ready." },
+          pair: { enum: [["a", "b"]], description: "Choose a,b." },
+        }),
+      ),
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]?.affectedPointers).toEqual([
+      "/inputSchema/properties/mode/enum",
+      "/inputSchema/properties/answer/enum",
+      "/inputSchema/properties/status/enum",
+      "/inputSchema/properties/pair/enum",
+    ]);
+  });
+
   test("Copilot Studio's integer exclusiveMinimum is a standard-harness warning", () => {
     const [finding] = hits(
       "copilot-studio/numeric-exclusive-minimum",

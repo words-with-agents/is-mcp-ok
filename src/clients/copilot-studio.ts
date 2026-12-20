@@ -1,6 +1,6 @@
 import { walkSchema } from "../schema.ts";
 import type { McpClientRule, McpTool } from "../types.ts";
-import { docs, inputPointer, listPointers } from "./shared.ts";
+import { docs, escapeRegExp, inputPointer, listPointers } from "./shared.ts";
 
 const DOCS =
   "https://learn.microsoft.com/en-us/microsoft-copilot-studio/mcp-troubleshooting#known-issues-and-workarounds";
@@ -8,11 +8,11 @@ const DOCS =
 function pointersWhere(
   tool: McpTool,
   keyword: string,
-  test: (value: unknown) => boolean,
+  test: (value: unknown, schema: Record<string, unknown>) => boolean,
 ): string[] {
   const pointers: string[] = [];
   for (const node of walkSchema(tool.inputSchema))
-    if (Object.hasOwn(node.schema, keyword) && test(node.schema[keyword]))
+    if (Object.hasOwn(node.schema, keyword) && test(node.schema[keyword], node.schema))
       pointers.push(inputPointer(`${node.pointer}/${keyword}`));
   return pointers;
 }
@@ -93,6 +93,20 @@ const typeArray: McpClientRule = {
   },
 };
 
+// The fix asks for the values in the description, so a description that already names each one
+// as a whole word passes. "ascending" doesn't name `asc`.
+function describesEvery(description: unknown, values: unknown[]): boolean {
+  return (
+    typeof description === "string" &&
+    values.every((value) => {
+      if (value !== null && typeof value === "object") return false;
+      const literal = value === "" ? '""' : String(value);
+      const word = String.raw`[\p{L}\p{M}\p{N}_-]`;
+      return new RegExp(`(?<!${word})${escapeRegExp(literal)}(?!${word})`, "u").test(description);
+    })
+  );
+}
+
 const enumAsString: McpClientRule = {
   client: "copilot-studio",
   rule: "copilot-studio/enum-as-string",
@@ -106,7 +120,11 @@ const enumAsString: McpClientRule = {
     "Tools with enum type inputs in the schema are interpreted as string instead of enum.",
   ),
   check(tool) {
-    const pointers = pointersWhere(tool, "enum", Array.isArray);
+    const pointers = pointersWhere(
+      tool,
+      "enum",
+      (values, schema) => Array.isArray(values) && !describesEvery(schema.description, values),
+    );
     if (!pointers.length) return;
     return {
       message: `Copilot Studio's standard harness reads the \`enum\` inputs of \`${tool.name}\` as strings instead of enums: ${listPointers(pointers)}. Documented for the standard harness; untested on the Microsoft Copilot harness.`,

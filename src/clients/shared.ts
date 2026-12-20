@@ -240,7 +240,7 @@ function readDefaultLiteral(text: string, whole = false): unknown {
   return undefined;
 }
 
-function escapeRegExp(text: string): string {
+export function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
