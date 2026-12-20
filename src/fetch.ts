@@ -48,7 +48,8 @@ export type McpFetchErrorReason =
 const fetchErrorBrand = Symbol.for("is-mcp-ok/McpFetchError");
 
 function isError(value: unknown): value is Error {
-  return Error.isError?.(value) ?? Object.prototype.toString.call(value) === "[object Error]";
+  if (typeof Error.isError === "function") return Error.isError(value);
+  return Object.prototype.toString.call(value) === "[object Error]";
 }
 
 export class McpFetchError extends Error {
