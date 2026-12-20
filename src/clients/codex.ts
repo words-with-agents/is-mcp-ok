@@ -4,10 +4,9 @@ import { codexResultRules } from "./result-rules.ts";
 import {
   assumedNote,
   cachedCodexReduction,
-  listPointers,
   serverName,
   source,
-  undescribedConstraints,
+  droppedConstraintsHit,
 } from "./shared.ts";
 
 const CODEX =
@@ -92,22 +91,14 @@ const droppedConstraints: McpClientRule = {
     const descriptionsSurvive = !cachedCodexReduction(tool.inputSchema, context)?.passes.includes(
       "strip-descriptions",
     );
-    const dropped = undescribedConstraints(
+    return droppedConstraintsHit(
+      "Codex drops",
       tool,
       DROPPED_CONSTRAINTS,
       KEPT_STRUCTURE,
       descriptionsSurvive,
       context,
     );
-    if (!dropped.length) return;
-    const keywords = [...new Set(dropped.map((item) => item.keyword))];
-    const pointers = dropped.map((item) => item.pointer);
-    return {
-      message: `Codex drops \`${keywords.join("`, `")}\` from the schema of \`${tool.name}\`: ${listPointers(pointers)}.`,
-      fix: "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
-      pointer: pointers[0],
-      affectedPointers: pointers,
-    };
   },
 };
 

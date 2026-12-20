@@ -98,23 +98,20 @@ export function listPointers(pointers: string[], limit = 5): string {
   return rest > 0 ? `${shown.join(", ")} and ${rest} more` : shown.join(", ");
 }
 
-export interface DroppedConstraint {
-  pointer: string;
-  keyword: string;
-}
-
 /**
  * Constraint keywords the client removes before the model sees the schema, skipping those whose
  * value the tool description or a description on the way to the keyword already states.
  */
-export function undescribedConstraints(
+export function droppedConstraintsHit(
+  action: string,
   tool: McpTool,
   dropped: ReadonlySet<string>,
   traversed: ReadonlySet<string>,
   descriptionsReachModel = true,
   context?: McpListContext,
-): DroppedConstraint[] {
-  const found: DroppedConstraint[] = [];
+) {
+  const keywords = new Set<string>();
+  const pointers: string[] = [];
   for (const node of schemaNodesVia(tool, traversed, context)) {
     let prose: string | undefined;
     for (const keyword of Object.keys(node.schema)) {
@@ -124,10 +121,17 @@ export function undescribedConstraints(
       if (isVacuousSizeMinimum(keyword, node.schema[keyword])) continue;
       prose ??= nodeProse(tool, node, descriptionsReachModel);
       if (mentions(prose, keyword, node.schema[keyword])) continue;
-      found.push({ pointer: inputPointer(`${node.pointer}/${keyword}`), keyword });
+      keywords.add(keyword);
+      pointers.push(inputPointer(`${node.pointer}/${keyword}`));
     }
   }
-  return found;
+  if (!pointers.length) return;
+  return {
+    message: `${action} \`${[...keywords].join("`, `")}\` from the schema of \`${tool.name}\`: ${listPointers(pointers)}.`,
+    fix: "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+    pointer: pointers[0],
+    affectedPointers: pointers,
+  };
 }
 
 function nodeProse(
