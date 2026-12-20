@@ -1,7 +1,8 @@
-import { CODEX_SCHEMA_MAX_BYTES, reduceCodexInputSchema } from "../codex-schema.ts";
+import { CODEX_SCHEMA_MAX_BYTES } from "../codex-schema.ts";
 import type { McpClientRule } from "../types.ts";
 import {
   assumedNote,
+  cachedCodexReduction,
   listPointers,
   serverName,
   source,
@@ -63,8 +64,8 @@ const schemaSize: McpClientRule = {
     `${CODEX}/tools/src/json_schema/compaction.rs#L16-L46`,
     "// Measure compact normalized JSON in UTF-8 bytes.\npub(crate) const DEFAULT_COMPACT_TOOL_SCHEMA_BYTES: usize = 5_000;",
   ),
-  check(tool) {
-    const reduction = reduceCodexInputSchema(tool.inputSchema);
+  check(tool, context) {
+    const reduction = cachedCodexReduction(tool.inputSchema, context);
     if (!reduction?.passes.length) return;
     const effects = reduction.passes.map((pass) => PASS_EFFECTS[pass]).join(", then ");
     return {
@@ -87,8 +88,8 @@ const droppedConstraints: McpClientRule = {
     `${CODEX}/tools/src/json_schema_tests.rs#L226-L241`,
     'let schema = parse_tool_input_schema(&serde_json::json!({\n        "minimum": 1\n    }))\n    .expect("parse schema");\n\n    assert_eq!(schema, JsonSchema::number(/*description*/ None));',
   ),
-  check(tool) {
-    const descriptionsSurvive = !reduceCodexInputSchema(tool.inputSchema)?.passes.includes(
+  check(tool, context) {
+    const descriptionsSurvive = !cachedCodexReduction(tool.inputSchema, context)?.passes.includes(
       "strip-descriptions",
     );
     const dropped = undescribedConstraints(
@@ -96,6 +97,7 @@ const droppedConstraints: McpClientRule = {
       DROPPED_CONSTRAINTS,
       KEPT_STRUCTURE,
       descriptionsSurvive,
+      context,
     );
     if (!dropped.length) return;
     const keywords = [...new Set(dropped.map((item) => item.keyword))];

@@ -601,3 +601,31 @@ test("the Directory hint fix follows the hints a tool declares", () => {
   expect(both).not.toContain("readOnlyHint: true");
   expect(fix({})).toContain("`annotations.readOnlyHint: true` on read-only tools");
 });
+
+test("schema walk caching is scoped per check run and tracks nested ancestor descriptions", () => {
+  const inputSchema = object({
+    outer: {
+      type: "object",
+      description: "Nested limits stay between 1 and 50.",
+      properties: {
+        inner: {
+          type: "object",
+          properties: {
+            limit: { type: "integer", minimum: 1, maximum: 50 },
+            items: { type: "array" },
+          },
+        },
+      },
+    },
+  });
+  const target = tool({ inputSchema });
+  expect(hits("vscode/gpt-4-dropped-constraints", target)).toEqual([]);
+  expect(hits("vscode/array-without-items", target)).toHaveLength(1);
+
+  // Mutating inputSchema between runs must not serve stale cached nodes.
+  const outer = inputSchema.properties.outer as {
+    properties: { inner: { properties: { items: Record<string, unknown> } } };
+  };
+  outer.properties.inner.properties.items = { type: "array", items: { type: "string" } };
+  expect(hits("vscode/array-without-items", target)).toEqual([]);
+});

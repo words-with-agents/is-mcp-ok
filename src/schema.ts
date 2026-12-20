@@ -32,57 +32,120 @@ export interface SchemaNode {
   label: string;
 }
 
+export interface IndexedSchemaNode extends SchemaNode {
+  /** Schema keyword from `parent` to this node (`undefined` at the root). */
+  readonly keyword: string | undefined;
+  /** Immediate enclosing subschema node (`undefined` at the root). */
+  readonly parent: IndexedSchemaNode | undefined;
+  /** Exclusive end index of this node's subtree in the pre-order array. */
+  readonly subtreeEnd: number;
+}
+
+interface MutableIndexedSchemaNode extends SchemaNode {
+  readonly keyword: string | undefined;
+  readonly parent: IndexedSchemaNode | undefined;
+  subtreeEnd: number;
+}
+
+const EMPTY_NODES: readonly IndexedSchemaNode[] = [];
+
 /** Every subschema of `root`, root first, without following `$ref`. */
 export function* walkSchema(root: unknown): Generator<SchemaNode> {
   if (!isRecord(root)) return;
   const stack: SchemaNode[] = [{ schema: root, pointer: "", label: "" }];
   for (let node = stack.pop(); node; node = stack.pop()) {
     yield node;
-    const children: SchemaNode[] = [];
-    for (const keyword of SCHEMA_MAPS) {
-      const map = node.schema[keyword];
-      if (!isRecord(map)) continue;
-      for (const [key, child] of Object.entries(map)) {
-        if (!isRecord(child)) continue;
-        const property = keyword === "properties";
-        children.push({
-          schema: child,
-          pointer: `${node.pointer}/${keyword}/${escapePointer(key)}`,
-          label: property ? join(node.label, key) : node.label,
-        });
-      }
+    pushChildren(node, stack, (schema, pointer, label) => ({ schema, pointer, label }));
+  }
+}
+
+/**
+ * Walks `root` once in pre-order DFS and records each node's parent, entering keyword, and
+ * subtree boundary so rule checks can filter by keyword path and skip subtrees in O(1).
+ */
+export function indexSchema(root: unknown): readonly IndexedSchemaNode[] {
+  if (!isRecord(root)) return EMPTY_NODES;
+  const nodes: IndexedSchemaNode[] = [];
+  const open: MutableIndexedSchemaNode[] = [];
+  const stack: MutableIndexedSchemaNode[] = [
+    { schema: root, pointer: "", label: "", keyword: undefined, parent: undefined, subtreeEnd: 0 },
+  ];
+  for (let node = stack.pop(); node; node = stack.pop()) {
+    for (let top = open.at(-1); top && top !== node.parent; top = open.at(-1)) {
+      top.subtreeEnd = nodes.length;
+      open.pop();
     }
-    for (const keyword of SCHEMA_LISTS) {
-      const list = node.schema[keyword];
-      if (!Array.isArray(list)) continue;
-      list.forEach((child, index) => {
+    nodes.push(node);
+    open.push(node);
+    pushChildren(node, stack, (schema, pointer, label, keyword) => ({
+      schema,
+      pointer,
+      label,
+      keyword,
+      parent: node,
+      subtreeEnd: 0,
+    }));
+  }
+  for (let top = open.pop(); top; top = open.pop()) top.subtreeEnd = nodes.length;
+  return nodes;
+}
+
+function pushChildren<T>(
+  node: SchemaNode,
+  stack: T[],
+  create: (schema: McpJsonSchema, pointer: string, label: string, keyword: string) => T,
+): void {
+  const start = stack.length;
+  for (const keyword of SCHEMA_MAPS) {
+    const map = node.schema[keyword];
+    if (!isRecord(map)) continue;
+    const property = keyword === "properties";
+    for (const [key, child] of Object.entries(map)) {
+      if (!isRecord(child)) continue;
+      stack.push(
+        create(
+          child,
+          `${node.pointer}/${keyword}/${escapePointer(key)}`,
+          property ? join(node.label, key) : node.label,
+          keyword,
+        ),
+      );
+    }
+  }
+  for (const keyword of SCHEMA_LISTS) {
+    const list = node.schema[keyword];
+    if (!Array.isArray(list)) continue;
+    for (let index = 0; index < list.length; index++) {
+      const child = list[index];
+      if (isRecord(child))
+        stack.push(create(child, `${node.pointer}/${keyword}/${index}`, node.label, keyword));
+    }
+  }
+  for (const keyword of SCHEMA_VALUES) {
+    const value = node.schema[keyword];
+    if (Array.isArray(value) && keyword === "items") {
+      for (let index = 0; index < value.length; index++) {
+        const child = value[index];
         if (isRecord(child))
-          children.push({
-            schema: child,
-            pointer: `${node.pointer}/${keyword}/${index}`,
-            label: node.label,
-          });
-      });
+          stack.push(
+            create(child, `${node.pointer}/items/${index}`, join(node.label, "[]"), keyword),
+          );
+      }
+    } else if (isRecord(value)) {
+      stack.push(
+        create(
+          value,
+          `${node.pointer}/${keyword}`,
+          keyword === "items" ? join(node.label, "[]") : node.label,
+          keyword,
+        ),
+      );
     }
-    for (const keyword of SCHEMA_VALUES) {
-      const value = node.schema[keyword];
-      if (Array.isArray(value) && keyword === "items")
-        value.forEach((child, index) => {
-          if (isRecord(child))
-            children.push({
-              schema: child,
-              pointer: `${node.pointer}/items/${index}`,
-              label: join(node.label, "[]"),
-            });
-        });
-      else if (isRecord(value))
-        children.push({
-          schema: value,
-          pointer: `${node.pointer}/${keyword}`,
-          label: keyword === "items" ? join(node.label, "[]") : node.label,
-        });
-    }
-    stack.push(...children.reverse());
+  }
+  for (let left = start, right = stack.length - 1; left < right; left++, right--) {
+    const temp = stack[left]!;
+    stack[left] = stack[right]!;
+    stack[right] = temp;
   }
 }
 

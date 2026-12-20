@@ -1,4 +1,5 @@
 import { mcpClientRules } from "./clients/index.ts";
+import { beginSchemaRunCache } from "./clients/shared.ts";
 import { normalizeToolList } from "./input.ts";
 import { observedBy } from "./observations.ts";
 import type { McpClient, McpClientRule, McpFinding, McpListContext, McpRuleHits } from "./types.ts";
@@ -26,6 +27,7 @@ export function checkMcpClientLimits(
 ): McpFinding[] {
   const list = normalizeToolList(input);
   const context: McpListContext = { serverName: options.serverName, initialize: list.initialize };
+  beginSchemaRunCache(context);
   const findings: McpFinding[] = [];
   for (const rule of rulesFor(options.clients)) {
     if (rule.scope === "server") findings.push(...toFindings(rule, rule.check(list, context)));
