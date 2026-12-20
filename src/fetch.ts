@@ -409,7 +409,7 @@ export async function readBody(body: Response["body"], budget: ByteBudget): Prom
 function matchingMessage(text: string, id: number): JsonRpcResponse | undefined {
   const parsed = parseJson(text);
   for (const message of Array.isArray(parsed) ? parsed : [parsed]) {
-    if (isRecord(message) && message.id === id) return message;
+    if (isRecord(message) && message.id === id && !("method" in message)) return message;
   }
 }
 

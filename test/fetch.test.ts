@@ -115,6 +115,7 @@ test("returns the matching SSE result without waiting for the connection to clos
         start(controller) {
           for (const chunk of [
             'data: {"id":99,"result":{}}\r\n\r\n',
+            `data: {"jsonrpc":"2.0","id":${message.id},"method":"ping"}\r\n\r\n`,
             `data: {"jsonrpc":"2.0",\r`,
             `\ndata: "id":${message.id},"result":{"tools":[{"name":"café"}]}}\r\n\r\n`,
           ])
@@ -193,11 +194,14 @@ test("sends the given headers", async () => {
   expect(authorization).toBe("Bearer token");
 });
 
-test("reports a JSON-RPC error", async () => {
+test("reports a JSON-RPC error after a server request with the same id", async () => {
   const url = await serve((message, _request, response) => {
     response.writeHead(200, { "content-type": "application/json" });
     response.end(
-      JSON.stringify({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Nope" } }),
+      JSON.stringify([
+        { jsonrpc: "2.0", id: message.id, method: "ping" },
+        { jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Nope" } },
+      ]),
     );
   });
   await expect(fetchMcpToolList(url)).rejects.toThrow("initialize returned JSON-RPC error -32601.");
