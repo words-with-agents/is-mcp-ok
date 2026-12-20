@@ -29,15 +29,28 @@ const pack: PackUserConfig = {
 };
 
 export default defineConfig({
-  // Two builds: `index.mjs` stays one self-contained module for Workers (the workerd test loads it
-  // alone, so it inlines whohosts), and the CLI, Node only, bundles its own copy of the library and readerly, and ships no
-  // types. `dist` is cleaned once before both start.
+  // `index.mjs` and the granular subpaths (`budget`, `fetch`, `answer`) each stay a self-contained
+  // module for Workers (the workerd test loads `index.mjs` alone, so it inlines whohosts). The CLI,
+  // Node only, bundles its own copy of the library and readerly, and ships no types. `dist` is
+  // cleaned once before all builds start.
   pack: [
     {
       ...pack,
       entry: ["src/index.ts", "src/fixtures.ts", "src/vite.ts"],
       deps: { onlyBundle: ["whohosts"] },
       copy: [{ from: "docs/public/logo.svg", to: "dist/panel" }],
+    },
+    {
+      ...pack,
+      entry: { budget: "src/budget.ts" },
+    },
+    {
+      ...pack,
+      entry: { fetch: "src/fetch-entry.ts" },
+    },
+    {
+      ...pack,
+      entry: { answer: "src/answer.ts" },
     },
     {
       ...pack,

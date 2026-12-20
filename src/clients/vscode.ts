@@ -1,6 +1,7 @@
 import { isRecord } from "../json.ts";
 import type { McpClientRule } from "../types.ts";
-import { draft07Errors } from "../validate.ts";
+import { draft07Errors } from "../validate-draft07.ts";
+import { vscodeResultRules } from "./result-rules.ts";
 import {
   assumedNote,
   docs,
@@ -8,7 +9,6 @@ import {
   listPointers,
   schemaNodesVia,
   source,
-  structuredContentHidesText,
   undescribedConstraints,
 } from "./shared.ts";
 
@@ -296,28 +296,6 @@ const nameLength: McpClientRule = {
   },
 };
 
-const structuredContentOnly: McpClientRule = {
-  client: "vscode",
-  rule: "vscode/structured-content-replaces-text",
-  scope: "result",
-  effect: "stripped",
-  severity: "warn",
-  confidence: "high",
-  source: source(
-    `${VSCODE}/src/vs/workbench/contrib/mcp/common/mcpLanguageModelToolContribution.ts#L331-L337`,
-    "// structured content 'represents the result of the tool call', so take\n\t\t\t\t// that in place of any textual description when present.",
-  ),
-  check(result) {
-    if (!result.structuredContent || !structuredContentHidesText(result)) return;
-    return {
-      message:
-        "VS Code gives the model `structuredContent` in place of the text in `content`, which says something else, so that text never reaches it.",
-      fix: "Put everything the model needs in `structuredContent`, or make the text content the same JSON.",
-      pointer: "/structuredContent",
-    };
-  },
-};
-
 export const vscodeRules: McpClientRule[] = [
   schemaDraft07,
   rootCombinator,
@@ -328,5 +306,5 @@ export const vscodeRules: McpClientRule[] = [
   gpt4DroppedConstraints,
   nameCharacters,
   nameLength,
-  structuredContentOnly,
+  ...vscodeResultRules,
 ];

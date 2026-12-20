@@ -12,6 +12,9 @@ The `is-mcp-ok` library has zero runtime dependencies, uses no Node.js builtins 
 | Entry                    | Exports                                                                                                                                      |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `is-mcp-ok`              | Checkers, report, budget, fetch, session and OAuth functions, constants and types.                                                           |
+| `is-mcp-ok/answer`       | Answer and tool-result checks (`checkMcpAnswer`, `checkMcpToolResult`, `answerCauses`, advice and text helpers), without schema validators.  |
+| `is-mcp-ok/budget`       | Token budget functions and constants (`mcpBudget`, `mcpBudgetCost`, `mcpBudgetDiff`, `claudeTokens`, `MCP_CHARS_PER_TOKEN`).                 |
+| `is-mcp-ok/fetch`        | Streamable HTTP fetchers (`fetchMcpToolList`, `fetchMcpSession`, `McpFetchError`).                                                           |
 | `is-mcp-ok/fixtures`     | `mcpFixtures` (`McpRuleFixture`: `rule`, `client`, `fail`, `pass`, `options`, `server`), `mcpControlFixture`, sentinel and server constants. |
 | `is-mcp-ok/vite`         | `mcpInspector` Vite DevTools plugin (in repository README).                                                                                  |
 | `is-mcp-ok/console`      | Vue 3.5 console components (`McpClient`, `McpConsole`, `McpExplorer`, `McpAnswers`; styles `is-mcp-ok/console.css`; in README).              |

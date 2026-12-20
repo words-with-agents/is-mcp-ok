@@ -17,8 +17,14 @@
     "dist"
   ],
   "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
   "exports": {
     ".": "./dist/index.mjs",
+    "./answer": "./dist/answer.mjs",
+    "./budget": "./dist/budget.mjs",
+    "./fetch": "./dist/fetch.mjs",
     "./fixtures": "./dist/fixtures.mjs",
     "./package.json": "./package.json",
     "./console": {

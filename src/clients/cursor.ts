@@ -1,4 +1,5 @@
 import type { McpClientRule } from "../types.ts";
+import { cursorResultRules } from "./result-rules.ts";
 import { assumedNote, forum, serverName } from "./shared.ts";
 
 const NAME_LIMIT = 60;
@@ -27,27 +28,4 @@ const nameLength: McpClientRule = {
   },
 };
 
-const structuredContentWithoutContent: McpClientRule = {
-  client: "cursor",
-  rule: "cursor/structured-content-without-content",
-  scope: "result",
-  effect: "stripped",
-  severity: "warn",
-  confidence: "medium",
-  source: forum(
-    "https://forum.cursor.com/t/mcp-tool-results-containing-only-structuredcontent-are-silently-dropped/167346/6",
-    "When a tool result has an empty content array and the payload only in structuredContent, Cursor can show the JSON in the tool card but still deliver an empty result to the model.",
-  ),
-  check(result) {
-    if (result.structuredContent === undefined || result.structuredContent === null) return;
-    if (result.content?.length) return;
-    return {
-      message:
-        "Cursor can deliver this result to the model as empty: it has `structuredContent` but an empty `content` array.",
-      fix: "Also return the JSON as a text item in `content`, as the MCP spec recommends.",
-      pointer: "/content",
-    };
-  },
-};
-
-export const cursorRules: McpClientRule[] = [nameLength, structuredContentWithoutContent];
+export const cursorRules: McpClientRule[] = [nameLength, ...cursorResultRules];
