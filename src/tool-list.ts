@@ -325,7 +325,13 @@ function clientsOf(findings: McpFinding[]): McpClient[] {
 }
 
 function groupByTool(findings: McpFinding[]): Map<string | undefined, McpFinding[]> {
-  return Map.groupBy(findings, (finding) => finding.tool);
+  const byTool = new Map<string | undefined, McpFinding[]>();
+  for (const finding of findings) {
+    const group = byTool.get(finding.tool);
+    if (group) group.push(finding);
+    else byTool.set(finding.tool, [finding]);
+  }
+  return byTool;
 }
 
 // MCP0003 already asks to rename a tool whose name breaks MCP's rules; a client renaming that
