@@ -1,29 +1,16 @@
+import { isMcpClient, MCP_CLIENTS } from "./clients-list.ts";
 import { observedBy } from "./observations.ts";
 import type { McpClient, McpClientRule, McpFinding, McpRuleHits } from "./types.ts";
-
-const VALID_CLIENTS: readonly McpClient[] = [
-  "claude-code",
-  "claude",
-  "claude-directory",
-  "chatgpt",
-  "codex",
-  "cursor",
-  "vscode",
-  "gemini-cli",
-  "copilot-studio",
-];
-
-const CLIENT_SET = new Set<string>(VALID_CLIENTS);
 
 export function filterRulesForClients<Rule extends McpClientRule>(
   rules: readonly Rule[],
   clients: readonly McpClient[] | undefined,
 ): readonly Rule[] {
   if (!clients) return rules;
-  const unknown = clients.filter((client) => !CLIENT_SET.has(client));
+  const unknown = clients.filter((client) => !isMcpClient(client));
   if (unknown.length)
     throw new TypeError(
-      `Unknown MCP client ${unknown.map((client) => JSON.stringify(client)).join(", ")}; expected one of ${VALID_CLIENTS.join(", ")}.`,
+      `Unknown MCP client ${unknown.map((client) => JSON.stringify(client)).join(", ")}; expected one of ${MCP_CLIENTS.join(", ")}.`,
     );
   return rules.filter((rule) => clients.includes(rule.client));
 }

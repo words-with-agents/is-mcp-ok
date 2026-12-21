@@ -49,7 +49,7 @@ export function reduceCodexInputSchema(
   maxBytes = CODEX_SCHEMA_MAX_BYTES,
 ): CodexSchemaReduction | undefined {
   if (!isJsonObject(inputSchema)) return undefined;
-  const value = structuredClone(inputSchema);
+  const value = cloneJsonObject(inputSchema);
   if (value.properties === undefined || value.properties === null) value.properties = {};
   let working: Json = value;
   sanitize(working, (next) => (working = next));
@@ -74,10 +74,36 @@ export function reduceCodexInputSchema(
   }
 }
 
-const encoder = new TextEncoder();
+function cloneJson(value: Json): Json {
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map(cloneJson);
+  return cloneJsonObject(value);
+}
+
+function cloneJsonObject(source: JsonObject): JsonObject {
+  const copy: JsonObject = {};
+  for (const key in source) {
+    if (Object.hasOwn(source, key)) copy[key] = cloneJson(source[key]!);
+  }
+  return copy;
+}
 
 function jsonBytes(value: unknown): number {
-  return encoder.encode(JSON.stringify(value)).length;
+  const text = JSON.stringify(value);
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) bytes++;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i++;
+      } else bytes += 3;
+    } else bytes += 3;
+  }
+  return bytes;
 }
 
 /** Sanitizes the member `key` of `map`, when it has one. */

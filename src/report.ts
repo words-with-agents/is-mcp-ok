@@ -1,3 +1,4 @@
+import { mcpDocsUrl } from "./docs-url.ts";
 import { checkMcpAnswer } from "./answer.ts";
 import { mcpBudget } from "./budget.ts";
 import { listAdvice } from "./list-rules.ts";
@@ -188,10 +189,7 @@ export function mcpClientSummary(report: McpReport): McpClientSummary {
   };
 }
 
-/** Where a Diagnostic Code is documented. */
-export function mcpDocsUrl(code: string): string {
-  return `https://ismcpok.dev/docs/reference/mcp#${code.toLowerCase()}`;
-}
+export { mcpDocsUrl };
 
 /** A diagnostic's client findings; MCP0003 and MCP0010 can have none, and then count against each client they name. */
 function backing(diagnostic: McpDiagnostic): Pick<McpFinding, "client" | "severity">[] {

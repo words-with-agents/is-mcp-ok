@@ -2,41 +2,15 @@ import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { text as readStream } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 import { failure, FailureError, readerFlags, type DiagnosticRecord, type Out } from "readerly";
-import {
-  checkMcpAnswer,
-  checkMcpBrowser,
-  fetchMcpSession,
-  fetchMcpToolList,
-  isMcpHeaderName,
-  McpAuthError,
-  mcpBudget,
-  mcpBudgetCost,
-  mcpBudgetDiff,
-  isMcpClient,
-  MCP_CLIENTS,
-  McpFetchError,
-  mcpDocsUrl,
-  mcpEndpointLabel,
-  mcpReport,
-  MCP_SESSION_LINK_MAX,
-  MCP_SESSION_PAGE,
-  mcpSessionLink,
-  checkMcpSession,
-  normalizeToolResult,
-  parseMcpEndpoint,
-  type McpAnswer,
-  type McpBudget,
-  type McpBudgetDiff,
-  type McpClient,
-  type McpRefusedCall,
-  type McpSampleCall,
-  type McpSession,
-} from "../index.ts";
 import pkg from "../../package.json" with { type: "json" };
+import { isMcpClient, MCP_CLIENTS } from "../clients-list.ts";
+import { isMcpHeaderName, mcpEndpointLabel, parseMcpEndpoint } from "../endpoint.ts";
+import type { McpRefusedCall, McpSampleCall } from "../fetch.ts";
+import { checkMcpSession, normalizeToolResult } from "../input.ts";
 import { isRecord } from "../json.ts";
+import type { McpReport } from "../report.ts";
+import type { McpAnswer, McpBudget, McpBudgetDiff, McpClient, McpSession } from "../types.ts";
 import { errorCode, errorMessage } from "./error.ts";
-import { McpLoginError, readWithLogin } from "./login.ts";
-import { failedSummaryMarkdown, summaryMarkdown, type SummaryInput } from "./summary.ts";
 import {
   adviceRecords,
   answerLines,
@@ -45,7 +19,6 @@ import {
   diagnosticRecord,
   findingRecord,
   isUrl,
-  OUTPUT_HELP,
   percent,
   plural,
   logSections,
@@ -54,85 +27,8 @@ import {
   startOut,
   usageError as fail,
 } from "./output.ts";
-
-// The reference page, without a code's anchor.
-const DOCS = mcpDocsUrl("").replace(/#.*$/u, "");
-
-const usage = `is-mcp-ok ${pkg.version}
-Checks an MCP server's tools/list against what each MCP client does with it: the tools a client
-leaves out, cuts, rewrites or asks the user to confirm. Then what the list costs in Claude tokens,
-advice on it, and each recorded answer: its tokens, what could be removed, and advice.
-
-Usage: is-mcp-ok <url> [options]        Read a running server over Streamable HTTP, as a client
-                                        does when it connects: initialize, then every page of
-                                        tools/list
-       is-mcp-ok <file> [options]       Check a tools/list or a session saved as JSON: a tools
-                                        array, { tools }, { initialize, tools } or a JSON-RPC
-                                        response, or { initialize, tools, calls } where each
-                                        call is { name, arguments, result }
-       is-mcp-ok <file | -> --tool <name> [options]
-                                        Check one tools/call result saved as JSON, or piped on
-                                        stdin with -: a result or the JSON-RPC response carrying
-                                        it. Its size in Claude tokens, what could be removed,
-                                        advice, and what each client does with it
-
-Options:
-  --call <samples.json>   With a URL: call these tools after tools/list and check each answer, in
-                          memory, saving nothing. The file holds [{ "name", "arguments" }]. Only
-                          tools listed with annotations.readOnlyHint true are called; every other
-                          one is named as not called, with the reason
-  --login                 Sign in with OAuth in your browser when the server answers 401, or 403
-                          with a Bearer challenge. The token stays in this process for that one
-                          run: never printed or saved
-  --header "Name: value"  Send this header with every request, repeatable, such as
-                          --header "Authorization: Bearer $TOKEN". Never printed
-  --client <id>           Check only this client, repeatable:
-                          ${MCP_CLIENTS.join(", ")}
-  --copilot-studio-standard
-                          Fail on Copilot Studio's standard-harness errors when checking that client
-  --max-warnings <n>      Also exit 1 when there are more than <n> warnings
-  -h, --help              Print this help
-  -v, --version           Print the version
-
-Budget:
-  --save <file>           With a URL: write the { initialize, tools } it read to <file>, as a
-                          baseline to commit. Never the calls, a header or the URL
-  --baseline <file>       Compare the budget with this saved tools/list, any file the CLI reads,
-                          and print what each tool added or removed
-  --max-increase <n|n%>   With --baseline: exit 1 when the budget grew by more than <n> Claude
-                          tokens, or <n> percent
-  --max-tokens <n>        Exit 1 when the budget is over <n> Claude tokens
-                          The budget these limit is the tools list plus the instructions: what a
-                          client sends the model before any call
-
-One result:
-  --tool <name>           Read <file> as one tools/call result of this tool. Only --tools,
-                          --client and the output options other than --summary and --web apply
-  --tools <file>          With --tool: the server's tools/list, any file the CLI reads, for the
-                          tool's _meta limits and the checks that need every tool, such as uuid
-                          and naming another listed tool as a next step. Without it, those are
-                          skipped
-
-Output:
-  --web                   Print a link that opens the report on ismcpok.dev instead of the report:
-                          the session read from <file>, or from <url> with --call, compressed into
-                          the link's fragment, which the browser never sends to ismcpok.dev. The
-                          link holds the server's real answers. A session too long for a link
-                          (over ${MCP_SESSION_LINK_MAX} characters) prints where to drop the file instead
-  --json                  Print the result as JSON: the shape ismcpok.dev's POST /api/mcp answers,
-                          or with --tool one entry of its answers
-  --summary <file>        Without --tool: also append the report as Markdown to <file>, such as
-                          "$GITHUB_STEP_SUMMARY" or a file a pull request comment posts
-${OUTPUT_HELP}
-Exit codes: 0 with no error diagnostics, no answer a client check warns on, and within any
---max-warnings, --max-tokens or --max-increase limit; 1 on an error diagnostic, on an answer's
-client warning or error, or when a limit is exceeded; 2 on invalid usage or file input; 3 when
-the server can't be read. Diagnostic warnings alone pass by default; use --max-warnings 0 to fail
-on any. An answer's client checks are warn at most, so a warning there fails the run. The advice
-and each answer's causes are info and never fail a run, and the budget fails one only over
---max-tokens or --max-increase.
-Each code is explained at ${DOCS}.
-`;
+import type { SummaryInput } from "./summary.ts";
+import { DOCS, usage } from "./usage.ts";
 
 /** The server can't be read: exit 3. */
 const unreadable = (message: string, fix?: string) =>
@@ -142,7 +38,7 @@ const TOKEN_HINT = '--header "Authorization: Bearer $TOKEN"';
 
 type Values = ReturnType<typeof parseCheckArgs>["values"];
 
-type Report = ReturnType<typeof mcpReport> & {
+type Report = McpReport & {
   source: "url" | "json";
   endpoint?: string;
   refused?: McpRefusedCall[];
@@ -214,9 +110,11 @@ async function check(out: Out<Report | McpAnswer>, argv: string[]): Promise<numb
   if (values.web) return printLink(values, positionals);
   const { status, verdict, markdown } = await checkReport(out, values, positionals, argv).catch(
     async (error: unknown) => {
-      if (values.summary !== undefined)
+      if (values.summary !== undefined) {
         // The run already failed; a summary that can't be written must not hide that error.
+        const { failedSummaryMarkdown } = await import("./summary.ts");
         await appendSummary(values.summary, failedSummaryMarkdown).catch(() => undefined);
+      }
       throw error;
     },
   );
@@ -282,6 +180,10 @@ async function checkReport(
     await writeText(values.save, `${JSON.stringify(saved, null, 2)}\n`);
   }
 
+  const [{ mcpReport }, { mcpBudget, mcpBudgetCost, mcpBudgetDiff }] = await Promise.all([
+    import("../report.ts"),
+    import("../budget.ts"),
+  ]);
   const report: Report = {
     source: url ? "url" : "json",
     ...(endpoint ? { endpoint } : {}),
@@ -292,7 +194,10 @@ async function checkReport(
     }),
     ...(refused ? { refused } : {}),
   };
-  if (url) report.advice.push(...(await checkMcpBrowser(target)));
+  if (url) {
+    const { checkMcpBrowser } = await import("../browser-check.ts");
+    report.advice.push(...(await checkMcpBrowser(target)));
+  }
   if (baseline)
     report.budgetDiff = mcpBudgetDiff(
       mcpBudget(baseline.session, report.budget.ratio),
@@ -361,7 +266,7 @@ async function checkReport(
   const markdown =
     values.summary === undefined
       ? undefined
-      : summaryMarkdown({
+      : (await import("./summary.ts")).summaryMarkdown({
           status,
           verdict,
           records,
@@ -397,6 +302,7 @@ async function readServer(
 ): Promise<{ session: McpSession; refused?: McpRefusedCall[] }> {
   if (!parseMcpEndpoint(target)) fail(`${endpoint} is not an http or https URL`);
   const samples = values.call === undefined ? undefined : await readSamples(values.call);
+  const { fetchMcpSession, fetchMcpToolList, McpFetchError } = await import("../fetch.ts");
   const options = (extra: Record<string, string>) => ({
     headers: { ...headers, ...extra },
     clientInfo: { name: "is-mcp-ok", version: pkg.version },
@@ -414,16 +320,24 @@ async function readServer(
     });
   };
   try {
-    return values.login ? await readWithLogin(target, read) : await read();
+    if (!values.login) return await read();
+    const { readWithLogin } = await import("./login.ts");
+    return await readWithLogin(target, read);
   } catch (error) {
-    if (error instanceof McpLoginError) throw unreadable(error.message);
-    if (error instanceof McpAuthError)
-      throw unreadable(
-        `Cannot sign in to ${endpoint}: ${error.message}`,
-        ["no-oauth", "no-s256", "no-registration", "issuer-mismatch"].includes(error.code)
-          ? `Pass a token instead with ${TOKEN_HINT}.`
-          : undefined,
-      );
+    if (values.login) {
+      const [{ McpLoginError }, { McpAuthError }] = await Promise.all([
+        import("./login.ts"),
+        import("../oauth.ts"),
+      ]);
+      if (error instanceof McpLoginError) throw unreadable(error.message);
+      if (error instanceof McpAuthError)
+        throw unreadable(
+          `Cannot sign in to ${endpoint}: ${error.message}`,
+          ["no-oauth", "no-s256", "no-registration", "issuer-mismatch"].includes(error.code)
+            ? `Pass a token instead with ${TOKEN_HINT}.`
+            : undefined,
+        );
+    }
     if (!(error instanceof McpFetchError)) throw error;
     throw unreadable(
       `Cannot read the MCP server at ${endpoint}: ${error.message}`,
@@ -481,6 +395,7 @@ async function checkResult(
       fail(`${source === "-" ? "stdin" : source} is not a tools/call result: ${message}`),
     normalizeToolResult,
   );
+  const { checkMcpAnswer } = await import("../answer.ts");
   const answer = checkMcpAnswer(
     { name, result },
     tools ? { ...(tool ? { tool } : {}), tools } : {},
@@ -639,6 +554,8 @@ async function printLink(values: Values, positionals: string[]): Promise<number>
   const session = url
     ? (await readServer(target, mcpEndpointLabel(target), parseHeaders(values), values)).session
     : await readSession(target);
+  const { MCP_SESSION_LINK_MAX, MCP_SESSION_PAGE, mcpSessionLink } =
+    await import("../session-link.ts");
   const made = await mcpSessionLink(session);
   if ("link" in made) {
     process.stdout.write(`${made.link}\n`);
