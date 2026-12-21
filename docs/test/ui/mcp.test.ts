@@ -167,10 +167,11 @@ describe("the MCP check's reading of an answer", () => {
     });
   });
 
-  it("copies one reproducible check without the report or tool names", () => {
-    expect(mcpFixPrompt(check, URL)).toBe(
-      `Run \`npx is-mcp-ok@latest ${URL}\` and fix the reported MCP errors and warnings. Rerun it to verify the fixes.`,
-    );
+  it("copies a reproducible check with one removable line per issue and no tool names", () => {
+    const prompt = mcpFixPrompt(check, URL);
+    expect(prompt).toContain(`npx is-mcp-ok@latest ${URL}`);
+    expect(prompt.match(/^- MCP\d+/gm)?.sort()).toEqual(["- MCP0001", "- MCP0005"]);
+    expect(prompt).not.toContain("fetch_everything");
   });
 
   it.each([undefined, "/session#s=recording"])(
@@ -385,7 +386,7 @@ describe("the MCP check page on a server", () => {
   it("lists warnings by problem and opens just the first fix", async () => {
     const html = await render({ url: URL, result: mcpReport(deepWiki), canSample: true });
     expect(html).toContain('aria-label="Problems"');
-    expect(html).toContain("3 tools · Directory review");
+    expect(html).toContain("3 tools · Claude connector directory");
     expect(html).toContain("Missing safety hints");
     expect(html).toContain("Missing display titles");
     expect(html).toContain("ChatGPT</b> (note)");

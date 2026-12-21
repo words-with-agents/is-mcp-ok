@@ -55,7 +55,7 @@ function scope(p: McpProblemGroup) {
   const who =
     first && clients.length === 1
       ? first === "claude-directory"
-        ? "Directory review"
+        ? "Claude connector directory"
         : labels.value[first]
       : plural(clients.length, "client");
   const count = problemTools(p);

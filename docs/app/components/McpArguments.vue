@@ -2,7 +2,7 @@
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- the standalone argument form has no Nuxt auto-imports
 import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
 import { isMcpItem, type McpItem } from "../lib/items";
-const props = defineProps<{ schema: McpItem; values: McpItem }>();
+const props = defineProps<{ schema: McpItem; values: McpItem; showOptional?: boolean }>();
 const emit = defineEmits<{ change: [name: string, value: unknown] }>();
 const group = useId();
 const form = useTemplateRef<HTMLFormElement>("form");
@@ -57,7 +57,7 @@ function edit(name: string, type: unknown, event: Event) {
   <form ref="form" class="mc-arguments" @submit.prevent>
     <div
       v-for="field in fields"
-      v-show="expanded || field.required"
+      v-show="showOptional || expanded || field.required"
       :key="field.name"
       class="mc-input"
       :class="{ 'mc-optional': !field.required }"
@@ -79,6 +79,7 @@ function edit(name: string, type: unknown, event: Event) {
         <textarea
           v-if="field.type === 'object' || field.type === 'array'"
           :required="field.required"
+          :default-value="JSON.stringify(values[field.name])"
           placeholder="JSON"
           @input="edit(field.name, field.type, $event)"
         />
@@ -87,6 +88,7 @@ function edit(name: string, type: unknown, event: Event) {
           :type="field.type === 'integer' || field.type === 'number' ? 'number' : 'text'"
           :required="field.required"
           :step="field.type === 'integer' ? 1 : 'any'"
+          :value="values[field.name]"
           autocomplete="off"
           @input="edit(field.name, field.type, $event)"
         />
@@ -94,7 +96,7 @@ function edit(name: string, type: unknown, event: Event) {
       <small v-if="field.description">{{ field.description }}</small>
     </div>
     <button
-      v-if="optional.length"
+      v-if="!showOptional && optional.length"
       type="button"
       class="mc-fold-fields"
       :aria-expanded="expanded"

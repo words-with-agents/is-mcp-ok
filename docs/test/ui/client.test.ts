@@ -136,6 +136,7 @@ it("lets the host edit arguments defined through allOf", async () => {
   );
   await ready();
   await click(".mc-entry");
+  await click(".mc-tool-tabs button:last-child");
   await click(".edit-count");
   await click(".mc-run");
   expect(call.mock.calls[0]![0].arguments).toStrictEqual({ count: 3 });
@@ -150,6 +151,7 @@ it("drops previous results and removed arguments when a tool changes on reload",
   const { root, click, ready } = mount({ client: { connections: [account], list, call } });
   await ready();
   await click(".mc-entry");
+  await click(".mc-tool-tabs button:last-child");
   const field = root.querySelector<HTMLInputElement>("input[type=number]")!;
   field.value = "2";
   field.dispatchEvent(new Event("input"));
@@ -358,6 +360,7 @@ it("drops arguments when Server unmounts the tool form", async () => {
   field.dispatchEvent(new Event("input"));
   await view("Server");
   await click(".mc-entry");
+  await click(".mc-tool-tabs button:last-child");
   expect(root.querySelector<HTMLInputElement>("input[type=text]")!.value).toBe("");
   await click(".mc-run");
   expect(call.mock.calls[0]![0].arguments).toStrictEqual({});
@@ -372,4 +375,70 @@ it("clears host search when the last account disconnects", async () => {
   client.connections.pop();
   await nextTick();
   expect(onCatalog).toHaveBeenLastCalledWith([]);
+});
+
+it("restores inputs only for the selected tool and lets the visitor clear them", async () => {
+  const drafts = window.localStorage;
+  drafts.clear();
+  const client = {
+    connections: [account],
+    drafts,
+    list: async () => [tool, { ...tool, name: "other" }],
+    call: vi.fn(async () => ({ durationMs: 1 })),
+  };
+  const { root, click, ready } = mount({ client });
+  await ready();
+  const inputs = ".mc-tool-tabs button:last-child";
+  const count = () => root.querySelector<HTMLInputElement>("input[type=number]")!;
+  await click(inputs);
+  count().value = "42";
+  count().dispatchEvent(new Event("input"));
+  await click('[title="other"]');
+  await click(inputs);
+  expect(count().value).toBe("");
+  await click('[title="echo"]');
+  await click(inputs);
+  expect(count().value).toBe("42");
+  await click(".mc-draft button");
+  expect(count().value).toBe("");
+  expect(drafts.length).toBe(0);
+  expect(client.call).not.toHaveBeenCalled();
+});
+
+it("shows prompt arguments before the action and returns from empty skills to resources", async () => {
+  const prompt = vi.fn(async () => ({
+    durationMs: 1,
+    result: { messages: [{ content: { type: "text", text: "Guide" } }] },
+  }));
+  const { root, ready, view, click } = mount({
+    client: {
+      connections: [
+        { ...account, server: { name: "Demo", capabilities: { prompts: true, resources: true } } },
+      ],
+      list: async ({ kind }) =>
+        kind === "prompts"
+          ? [{ name: "guide", arguments: [{ name: "topic", required: true }] }]
+          : kind === "resources"
+            ? [{ name: "manual", uri: "docs://manual" }]
+            : [],
+      prompt,
+    },
+  });
+  await ready();
+  const input = root.querySelector<HTMLInputElement>(".mc-input input")!;
+  expect(
+    input.compareDocumentPosition(root.querySelector(".mc-run")!) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  input.value = "Deploy";
+  input.dispatchEvent(new Event("input"));
+  await click(".mc-run");
+  expect(prompt).toHaveBeenCalledWith(
+    { id: "ada", name: "guide", arguments: { topic: "Deploy" } },
+    expect.any(AbortSignal),
+  );
+  await view("Skills");
+  expect(root.querySelector(".mc-empty-skills")?.textContent).toContain("No skills found");
+  await click(".mc-empty-skills button");
+  expect(root.querySelector(".mc-title")?.textContent).toContain("manual");
 });

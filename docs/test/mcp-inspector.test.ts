@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
-import { createInspectorClient } from "../app/lib/inspector.ts";
+import { createInspectorClient, openCatalog } from "../app/lib/inspector.ts";
 
 const origin = "http://127.0.0.1:5173";
 const descriptor = "/app/__devtools/__connection.json";
@@ -263,4 +263,27 @@ test("a missing endpoint is retryable without recreating the inspector", async (
   expect(client.connections[0]?.status).toBe("connected");
   expect(client.connections[0]?.secondary).toBeUndefined();
   client.dispose();
+});
+
+test("the public catalog omits credentials, skips discovery and refuses unmarked calls", async () => {
+  const calls = serve(undefined, ({ id, method }) =>
+    method === "tools/list"
+      ? Response.json({ id, result: { tools: [{ name: "write" }] } })
+      : undefined,
+  );
+  const session = openCatalog("https://example.org/mcp?key=private");
+  await session.initialize();
+  const { client } = session;
+  expect(client.drafts).toBeUndefined();
+  await client.list({ id: "public", kind: "tools" }, signal);
+  await expect(
+    client.call!({ id: "public", tool: "write", arguments: {} }, signal),
+  ).rejects.toThrow("read-only");
+  expect(calls.map((c) => c.method)).toEqual([
+    "initialize",
+    "notifications/initialized",
+    "tools/list",
+  ]);
+  expect(calls.every((c) => c.request.credentials === "omit")).toBe(true);
+  session.dispose();
 });

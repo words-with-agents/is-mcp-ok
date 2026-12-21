@@ -37,7 +37,7 @@ const text = computed(() => {
     </span>
     <Tabs :labels="['Formatted', 'JSON', 'Request']" :magic="false">
       <TabsItem :index="1" label="Formatted">
-        <slot :outcome :code="Pre">
+        <slot :outcome :code="Pre" :text :request>
           <Pre :wrap="true"><code>{{ text || JSON.stringify(data, null, 2) }}</code></Pre>
         </slot>
       </TabsItem>

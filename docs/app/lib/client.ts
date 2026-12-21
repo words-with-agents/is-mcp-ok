@@ -30,6 +30,8 @@ export interface McpOutcome {
 /** A host authorizes each operation and returns only data safe for display. */
 export interface McpClientAdapter {
   connections: readonly McpConnection[];
+  /** Hosts choose whether and where to keep tool inputs. */
+  drafts?: Storage;
   /** Supply a list (even an empty one) to offer connection setup through the connect event. */
   servers?: readonly { label: string; url: string; auth?: "console" }[];
   list(input: { id: string; kind: McpListKind }, signal: AbortSignal): Promise<McpItem[]>;
@@ -75,7 +77,7 @@ export interface McpLiveSlots {
     update: (values: McpItem) => void;
     submit: () => void;
   }): unknown;
-  result?(scope: { outcome: McpOutcome; code: Component }): unknown;
+  result?(scope: { outcome: McpOutcome; code: Component; text: string; request: McpItem }): unknown;
   error?(scope: { title: string; error: unknown; retry?: () => void }): unknown;
 }
 
