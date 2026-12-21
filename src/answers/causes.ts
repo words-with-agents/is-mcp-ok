@@ -38,7 +38,16 @@ type JsonObject = { [key: string]: unknown };
 interface Removal {
   value: unknown;
   count: number;
-  keys: string[];
+  keys: Iterable<string>;
+  /** Exact compact JSON character delta when leaf replacements leave structure unchanged. */
+  delta?: number;
+}
+
+interface FirstHit {
+  causeIndex: number;
+  value: unknown;
+  size: number | undefined;
+  delta: number;
 }
 
 /**
@@ -58,11 +67,12 @@ export function answerCauses(call: McpCall, context: McpAnswerContext): McpAnswe
 
   const causes: McpAnswerCause[] = [];
   const indent = indentation(parts);
-  const add = (cause: McpAnswerCauseId, chars: number, count: number, keys: string[]) => {
+  const add = (cause: McpAnswerCauseId, chars: number, count: number, keys: Iterable<string>) => {
     if (chars <= 0) return;
     // The answer's tokens are an estimate at one ratio, so a cause can't count for more than all of it.
     const tokens = Math.min(claudeTokens(chars, RATIO[cause]), total);
-    const reportable = keys.length ? reportableKeys(keys) : undefined;
+    const keyList = Array.isArray(keys) ? keys : [...keys];
+    const reportable = keyList.length ? reportableKeys(keyList) : undefined;
     causes.push({
       cause,
       chars,
@@ -73,33 +83,71 @@ export function answerCauses(call: McpCall, context: McpAnswerContext): McpAnswe
     });
   };
 
-  for (const cause of ANSWER_CAUSE_IDS) {
+  // Cache each part's compact JSON size lazily and remember the first cause that changes each part
+  // so the sequential pass can skip every leading no-op and reuse that first step's result.
+  const baseSizes: (number | undefined)[] = Array.from({ length: parts.length });
+  const firstHits: (FirstHit | undefined)[] = Array.from({ length: parts.length });
+  const partSize = (index: number): number => (baseSizes[index] ??= jsonSize(parts[index]!.data));
+
+  for (let causeIndex = 0; causeIndex < ANSWER_CAUSE_IDS.length; causeIndex++) {
+    const cause = ANSWER_CAUSE_IDS[causeIndex]!;
     if (cause === "indent") {
       add(cause, indent.chars, indent.lines, []);
       continue;
     }
     let chars = 0;
     let count = 0;
-    const keys: string[] = [];
-    for (const part of parts) {
-      const removal = remove(cause, part.data, ids);
+    const keys = new Set<string>();
+    for (let partIndex = 0; partIndex < parts.length; partIndex++) {
+      // `decimals` and `midnight` only touch leaves, so their exact delta needs no tree clone.
+      const removal = remove(cause, parts[partIndex]!.data, ids);
       if (!removal) continue;
-      chars += jsonSize(part.data) - jsonSize(removal.value);
+      let delta: number;
+      let nextSize: number | undefined;
+      if (removal.delta !== undefined) {
+        delta = removal.delta;
+      } else {
+        nextSize = jsonSize(removal.value);
+        delta = partSize(partIndex) - nextSize;
+      }
+      chars += delta;
       count += removal.count;
-      keys.push(...removal.keys);
+      for (const key of removal.keys) keys.add(key);
+      if (firstHits[partIndex] === undefined) {
+        firstHits[partIndex] = { causeIndex, value: removal.value, size: nextSize, delta };
+      }
     }
     add(cause, chars, count, keys);
   }
 
   let chars = 0;
   let tokens = 0;
-  for (const part of parts) {
-    let value = part.data;
-    for (const cause of ANSWER_CAUSE_IDS) {
+  for (let partIndex = 0; partIndex < parts.length; partIndex++) {
+    const first = firstHits[partIndex];
+    if (!first) continue;
+    chars += first.delta;
+    tokens += first.delta / RATIO[ANSWER_CAUSE_IDS[first.causeIndex]!];
+    let value = first.value;
+    let currentSize = first.size;
+    for (
+      let causeIndex = first.causeIndex + 1;
+      causeIndex < ANSWER_CAUSE_IDS.length;
+      causeIndex++
+    ) {
+      const cause = ANSWER_CAUSE_IDS[causeIndex]!;
       if (cause === "indent") continue;
       const removal = remove(cause, value, ids);
       if (!removal) continue;
-      const delta = jsonSize(value) - jsonSize(removal.value);
+      let delta: number;
+      if (removal.delta !== undefined) {
+        delta = removal.delta;
+        if (currentSize !== undefined) currentSize -= delta;
+      } else {
+        currentSize ??= jsonSize(value);
+        const nextSize = jsonSize(removal.value);
+        delta = currentSize - nextSize;
+        currentSize = nextSize;
+      }
       chars += delta;
       tokens += delta / RATIO[cause];
       value = removal.value;
@@ -145,23 +193,24 @@ function remove(cause: DataCause, value: unknown, ids: boolean | undefined): Rem
       if (ids !== false) return undefined;
       return removeFields(value, (_key, field) => isUuidValue(field), uuidCount);
     case "color":
-      return removeFields(
-        value,
-        (_key, field) => typeof field === "string" && COLOR.test(field.trim()),
-      );
+      return removeFields(value, (_key, field) => isColorValue(field));
     case "dotted-prefix":
       return removeDottedPrefixes(value);
     case "decimals":
-      return replaceLeaves(value, (_key, leaf) => (typeof leaf === "number" ? round(leaf) : leaf));
-    case "midnight": {
-      const keys = midnightKeys(value);
-      return replaceLeaves(value, (key, leaf) =>
-        typeof leaf === "string" && key !== undefined && keys.has(key)
-          ? leaf.replace(MIDNIGHT, "$1")
-          : leaf,
-      );
-    }
+      return removeDecimals(value);
+    case "midnight":
+      return removeMidnights(value);
   }
+}
+
+function copyObjectUpTo(node: JsonObject, end: number): JsonObject {
+  const out: JsonObject = {};
+  let index = 0;
+  for (const [key, field] of Object.entries(node)) {
+    if (index++ >= end) break;
+    out[key] = field;
+  }
+  return out;
 }
 
 /** Drops each object field `drop` matches, at any depth. */
@@ -169,88 +218,222 @@ function removeFields(
   value: unknown,
   drop: (key: string, field: unknown) => boolean,
   weight: (field: unknown) => number = () => 1,
-): Removal {
+): Removal | undefined {
   let count = 0;
-  const keys: string[] = [];
+  const keys = new Set<string>();
   const visitFields = (node: unknown): unknown => {
-    if (Array.isArray(node)) return node.map(visitFields);
+    if (Array.isArray(node)) {
+      let out: unknown[] | undefined;
+      for (let i = 0; i < node.length; i++) {
+        const item = node[i];
+        const next = visitFields(item);
+        if (next !== item) {
+          out ??= node.slice(0, i);
+          out.push(next);
+        } else if (out) {
+          out.push(item);
+        }
+      }
+      return out ?? node;
+    }
     if (!isRecord(node)) return node;
-    const out: JsonObject = {};
-    for (const [key, field] of Object.entries(node)) {
+    const objectKeys = Object.keys(node);
+    let out: JsonObject | undefined;
+    for (let i = 0; i < objectKeys.length; i++) {
+      const key = objectKeys[i]!;
+      const field = node[key];
       if (drop(key, field)) {
         count += weight(field);
-        keys.push(key);
+        keys.add(key);
+        out ??= copyObjectUpTo(node, i);
         continue;
       }
-      out[key] = visitFields(field);
+      const next = visitFields(field);
+      if (next !== field) {
+        out ??= copyObjectUpTo(node, i);
+        out[key] = next;
+      } else if (out) {
+        out[key] = field;
+      }
     }
-    return out;
+    return out ?? node;
   };
-  return { value: visitFields(value), count, keys };
+  const next = visitFields(value);
+  return count ? { value: next, count, keys } : undefined;
 }
 
-/** Replaces leaf values, passing each the key it sits under (an array's items get the array's key). */
-function replaceLeaves(
-  value: unknown,
-  replace: (key: string | undefined, leaf: unknown) => unknown,
-): Removal {
+/** Measures rounding numbers with more than four decimals without cloning or re-stringifying. */
+function removeDecimals(value: unknown): Removal | undefined {
   let count = 0;
-  const keys: string[] = [];
-  const visitLeaves = (node: unknown, key: string | undefined): unknown => {
-    if (Array.isArray(node)) return node.map((item) => visitLeaves(item, key));
-    if (isRecord(node)) {
-      const out: JsonObject = {};
-      for (const [k, field] of Object.entries(node)) out[k] = visitLeaves(field, k);
-      return out;
+  let delta = 0;
+  const keys = new Set<string>();
+  const visit = (node: unknown, key: string | undefined): void => {
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item, key);
+      return;
     }
-    const next = replace(key, node);
+    if (isRecord(node)) {
+      for (const k of Object.keys(node)) visit(node[k], k);
+      return;
+    }
+    if (typeof node !== "number" || Number.isInteger(node)) return;
+    const text = String(node);
+    const dot = text.indexOf(".");
+    if (dot < 0 || text.length - dot - 1 < 5 || text.includes("e") || text.includes("E")) return;
+    const digits =
+      Math.abs(node) >= 1 ? 2 : Math.max(2, -Math.floor(Math.log10(Math.abs(node))) + 2);
+    const next = Number(node.toFixed(Math.min(digits, 10)));
     if (next !== node) {
       count++;
-      if (key !== undefined) keys.push(key);
+      delta += text.length - String(next).length;
+      if (key !== undefined) keys.add(key);
     }
-    return next;
   };
-  return { value: visitLeaves(value, undefined), count, keys };
+  visit(value, undefined);
+  return count ? { value, count, keys, delta } : undefined;
+}
+
+/** Measures midnight timestamp shortening in a single pass; midnight is the final data cause so no clone is needed. */
+function removeMidnights(value: unknown): Removal | undefined {
+  const stats = new Map<string, { all: number; midnight: number; delta: number }>();
+  const visitMidnight = (node: unknown, key: string | undefined) => {
+    if (Array.isArray(node)) {
+      for (const item of node) visitMidnight(item, key);
+    } else if (isRecord(node)) {
+      for (const k of Object.keys(node)) visitMidnight(node[k], k);
+    } else if (
+      typeof node === "string" &&
+      key !== undefined &&
+      node.length >= 11 &&
+      node.charCodeAt(10) === 84 &&
+      node.charCodeAt(4) === 45 &&
+      TIMESTAMP.test(node)
+    ) {
+      let stat = stats.get(key);
+      if (!stat) {
+        stat = { all: 0, midnight: 0, delta: 0 };
+        stats.set(key, stat);
+      }
+      stat.all++;
+      if (MIDNIGHT.test(node)) {
+        stat.midnight++;
+        stat.delta += node.length - 10;
+      }
+    }
+  };
+  visitMidnight(value, undefined);
+  let count = 0;
+  let delta = 0;
+  const keys: string[] = [];
+  for (const [key, stat] of stats) {
+    if (stat.midnight === stat.all && stat.midnight > 0) {
+      count += stat.midnight;
+      delta += stat.delta;
+      keys.push(key);
+    }
+  }
+  return count ? { value, count, keys, delta } : undefined;
+}
+
+function isSimplePrimitive(value: unknown): boolean {
+  return (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "boolean" ||
+    (typeof value === "number" && Number.isFinite(value))
+  );
 }
 
 /**
  * In each array of three or more objects, a field with the same value in every row is kept in the
  * first row only. Empty columns are left to the null cause.
  */
-function removeConstantColumns(value: unknown): Removal {
+function removeConstantColumns(value: unknown): Removal | undefined {
   let count = 0;
   const keys: string[] = [];
   const visitColumns = (node: unknown): unknown => {
     if (isRecord(node)) {
-      const out: JsonObject = {};
-      for (const [key, field] of Object.entries(node)) out[key] = visitColumns(field);
-      return out;
+      const objectKeys = Object.keys(node);
+      let out: JsonObject | undefined;
+      for (let i = 0; i < objectKeys.length; i++) {
+        const key = objectKeys[i]!;
+        const field = node[key];
+        const next = visitColumns(field);
+        if (next !== field) {
+          out ??= copyObjectUpTo(node, i);
+          out[key] = next;
+        } else if (out) {
+          out[key] = field;
+        }
+      }
+      return out ?? node;
     }
     if (!Array.isArray(node)) return node;
     const [first] = node;
-    if (node.length < 3 || !isRecord(first) || !node.every(isRecord)) return node.map(visitColumns);
+    const isRowTable = node.length >= 3 && isRecord(first) && node.every(isRecord);
+    if (!isRowTable) {
+      let out: unknown[] | undefined;
+      for (let i = 0; i < node.length; i++) {
+        const item = node[i];
+        const next = visitColumns(item);
+        if (next !== item) {
+          out ??= node.slice(0, i);
+          out.push(next);
+        } else if (out) {
+          out.push(item);
+        }
+      }
+      return out ?? node;
+    }
     const rows = node;
     const constant = new Set<string>();
-    for (const [key, value] of Object.entries(first)) {
-      if (isEmpty(value)) continue;
-      const encoded = JSON.stringify(value);
-      if (rows.every((row) => Object.hasOwn(row, key) && JSON.stringify(row[key]) === encoded))
-        constant.add(key);
+    for (const key of Object.keys(first)) {
+      const cell = first[key];
+      if (isEmpty(cell)) continue;
+      if (isSimplePrimitive(cell)) {
+        if (rows.every((row) => Object.hasOwn(row, key) && row[key] === cell)) constant.add(key);
+      } else {
+        const encoded = JSON.stringify(cell);
+        if (rows.every((row) => Object.hasOwn(row, key) && JSON.stringify(row[key]) === encoded))
+          constant.add(key);
+      }
     }
     if (constant.size) {
       count += constant.size * (rows.length - 1);
       keys.push(...constant);
     }
-    return rows.map((row, index) => {
-      const out: JsonObject = {};
-      for (const [key, field] of Object.entries(row)) {
-        if (index > 0 && constant.has(key)) continue;
-        out[key] = visitColumns(field);
+    let outRows: unknown[] | undefined;
+    for (let index = 0; index < rows.length; index++) {
+      const row = rows[index]!;
+      const rowKeys = Object.keys(row);
+      let outRow: JsonObject | undefined;
+      for (let i = 0; i < rowKeys.length; i++) {
+        const key = rowKeys[i]!;
+        if (index > 0 && constant.has(key)) {
+          outRow ??= copyObjectUpTo(row, i);
+          continue;
+        }
+        const field = row[key];
+        const next = visitColumns(field);
+        if (next !== field) {
+          outRow ??= copyObjectUpTo(row, i);
+          outRow[key] = next;
+        } else if (outRow) {
+          outRow[key] = field;
+        }
       }
-      return out;
-    });
+      const finalRow = outRow ?? row;
+      if (finalRow !== row) {
+        outRows ??= rows.slice(0, index);
+        outRows.push(finalRow);
+      } else if (outRows) {
+        outRows.push(row);
+      }
+    }
+    return outRows ?? node;
   };
-  return { value: visitColumns(value), count, keys };
+  const next = visitColumns(value);
+  return count ? { value: next, count, keys } : undefined;
 }
 
 /**
@@ -292,14 +475,60 @@ function removeDottedPrefixes(value: unknown): Removal | undefined {
   if (prefixes.size === 0) return undefined;
   let count = 0;
   const used = new Set<string>();
+  // Cache prefix plans by object key signature so homogeneous rows don't recompute clash plans per row.
+  const planCache = new Map<string, Map<string, "strip" | "group">>();
+  const prefixCache = new Map<string, string | null>();
+  const cachedPrefix = (key: string): string | undefined => {
+    let prefix = prefixCache.get(key);
+    if (prefix === undefined) {
+      prefix = dottedPrefix(key) ?? null;
+      prefixCache.set(key, prefix);
+    }
+    return prefix ?? undefined;
+  };
   const visitPrefixed = (node: unknown): unknown => {
-    if (Array.isArray(node)) return node.map(visitPrefixed);
+    if (Array.isArray(node)) {
+      let out: unknown[] | undefined;
+      for (let i = 0; i < node.length; i++) {
+        const item = node[i];
+        const next = visitPrefixed(item);
+        if (next !== item) {
+          out ??= node.slice(0, i);
+          out.push(next);
+        } else if (out) {
+          out.push(item);
+        }
+      }
+      return out ?? node;
+    }
     if (!isRecord(node)) return node;
-    const plan = prefixPlan(Object.keys(node), prefixes);
+    const objectKeys = Object.keys(node);
+    const sig = objectKeys.join("\0");
+    let plan = planCache.get(sig);
+    if (!plan) {
+      plan = prefixPlan(objectKeys, prefixes, cachedPrefix);
+      planCache.set(sig, plan);
+    }
+    if (plan.size === 0) {
+      let out: JsonObject | undefined;
+      for (let i = 0; i < objectKeys.length; i++) {
+        const key = objectKeys[i]!;
+        const field = node[key];
+        const next = visitPrefixed(field);
+        if (next !== field) {
+          out ??= copyObjectUpTo(node, i);
+          out[key] = next;
+        } else if (out) {
+          out[key] = field;
+        }
+      }
+      return out ?? node;
+    }
     const out: JsonObject = {};
     const groups = new Map<string, JsonObject>();
-    for (const [key, field] of Object.entries(node)) {
-      const prefix = dottedPrefix(key);
+    for (const key of objectKeys) {
+      const field = node[key];
+      const prefix = cachedPrefix(key);
       const action = prefix === undefined ? undefined : plan.get(prefix);
       if (prefix === undefined || action === undefined) {
         out[key] = visitPrefixed(field);
@@ -309,9 +538,12 @@ function removeDottedPrefixes(value: unknown): Removal | undefined {
       const head = prefix.slice(0, -1);
       if (action === "strip") out[short] = visitPrefixed(field);
       else {
-        const group = groups.get(head) ?? {};
-        groups.set(head, group);
-        out[head] = group;
+        let group = groups.get(head);
+        if (!group) {
+          group = {};
+          groups.set(head, group);
+          out[head] = group;
+        }
         group[short] = visitPrefixed(field);
       }
       count++;
@@ -320,24 +552,36 @@ function removeDottedPrefixes(value: unknown): Removal | undefined {
     return out;
   };
   const renamed = visitPrefixed(value);
-  return count ? { value: renamed, count, keys: [...used] } : undefined;
+  return count ? { value: renamed, count, keys: used } : undefined;
 }
 
 /** For each repeated prefix among one object's keys: strip it, group its keys under its head, or neither. */
-function prefixPlan(keys: string[], prefixes: Set<string>): Map<string, "strip" | "group"> {
+function prefixPlan(
+  keys: string[],
+  prefixes: Set<string>,
+  getPrefix: (key: string) => string | undefined,
+): Map<string, "strip" | "group"> {
   const byPrefix = new Map<string, string[]>();
   const names = new Map<string, number>();
+  const taken = new Set<string>();
   for (const key of keys) {
-    const prefix = dottedPrefix(key);
-    const name = prefix !== undefined && prefixes.has(prefix) ? key.slice(prefix.length) : key;
+    const prefix = getPrefix(key);
+    const active = prefix !== undefined && prefixes.has(prefix);
+    const name = active ? key.slice(prefix.length) : key;
     names.set(name, (names.get(name) ?? 0) + 1);
-    if (prefix === undefined || !prefixes.has(prefix)) continue;
-    const shorts = byPrefix.get(prefix) ?? [];
-    byPrefix.set(prefix, shorts);
+    if (!active) {
+      taken.add(key);
+      continue;
+    }
+    let shorts = byPrefix.get(prefix);
+    if (!shorts) {
+      shorts = [];
+      byPrefix.set(prefix, shorts);
+    }
     shorts.push(name);
   }
   const plan = new Map<string, "strip" | "group">();
-  const taken = new Set(keys.filter((key) => !byPrefix.has(dottedPrefix(key) ?? "")));
+  if (byPrefix.size === 0) return plan;
   for (const [prefix, shorts] of byPrefix) {
     if (!shorts.every((short) => names.get(short) === 1)) continue;
     plan.set(prefix, "strip");
@@ -354,47 +598,47 @@ function prefixPlan(keys: string[], prefixes: Set<string>): Map<string, "strip" 
   return plan;
 }
 
-/** Keys whose timestamps all sit at midnight, so they could be dates. */
-function midnightKeys(value: unknown): Set<string> {
-  const stats = new Map<string, { all: number; midnight: number }>();
-  const visitMidnight = (node: unknown, key: string | undefined) => {
-    if (Array.isArray(node)) for (const item of node) visitMidnight(item, key);
-    else if (isRecord(node)) for (const [k, field] of Object.entries(node)) visitMidnight(field, k);
-    else if (typeof node === "string" && key !== undefined && TIMESTAMP.test(node)) {
-      const stat = stats.get(key) ?? { all: 0, midnight: 0 };
-      stat.all++;
-      if (MIDNIGHT.test(node)) stat.midnight++;
-      stats.set(key, stat);
-    }
-  };
-  visitMidnight(value, undefined);
-  const keys = new Set<string>();
-  for (const [key, stat] of stats) if (stat.midnight === stat.all) keys.add(key);
-  return keys;
-}
-
-/** A number with more than four decimals, rounded to two (or two significant digits below 1). */
-function round(n: number): number {
-  const text = String(n);
-  const fraction = text.split(".")[1];
-  if (!fraction || fraction.length < 5 || /e/i.test(text)) return n;
-  const digits = Math.abs(n) >= 1 ? 2 : Math.max(2, -Math.floor(Math.log10(Math.abs(n))) + 2);
-  return Number(n.toFixed(Math.min(digits, 10)));
-}
-
 /** Null, an empty string, an empty array or an empty object. */
 function isEmpty(value: unknown): boolean {
   if (value === null || value === "") return true;
   if (Array.isArray(value)) return value.length === 0;
-  return isRecord(value) && Object.keys(value).length === 0;
+  if (!isRecord(value)) return false;
+  for (const key in value) if (Object.hasOwn(value, key)) return false;
+  return true;
+}
+
+function isColorValue(field: unknown): boolean {
+  if (typeof field !== "string" || field.length < 4) return false;
+  const first = field.charCodeAt(0);
+  if (
+    first > 32 &&
+    first !== 35 &&
+    first !== 114 &&
+    first !== 82 &&
+    first !== 104 &&
+    first !== 72
+  ) {
+    return false;
+  }
+  const trimmed = field.trim();
+  if (trimmed.length < 4) return false;
+  const c = trimmed.charCodeAt(0);
+  if (c !== 35 && c !== 114 && c !== 82 && c !== 104 && c !== 72) return false;
+  return COLOR.test(trimmed);
+}
+
+function isUuidString(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length === 36 &&
+    value.charCodeAt(8) === 45 &&
+    UUID.test(value)
+  );
 }
 
 function isUuidValue(value: unknown): boolean {
   return (
-    (typeof value === "string" && UUID.test(value)) ||
-    (Array.isArray(value) &&
-      value.length > 0 &&
-      value.every((item) => typeof item === "string" && UUID.test(item)))
+    isUuidString(value) || (Array.isArray(value) && value.length > 0 && value.every(isUuidString))
   );
 }
 
@@ -402,12 +646,17 @@ function uuidCount(value: unknown): number {
   return Array.isArray(value) ? value.length : 1;
 }
 
+const acceptsIdsCache = new WeakMap<readonly McpTool[], boolean>();
+
 /**
  * Whether any listed tool takes an id: a `format: "uuid"` or UUID-shaped `pattern`, or a property
  * named like `id`, `orderId` or `order_ids`, at any depth of its input schema.
  */
 function acceptsIds(tools: readonly McpTool[]): boolean {
-  for (const tool of tools) {
+  const cached = acceptsIdsCache.get(tools);
+  if (cached !== undefined) return cached;
+  let found = false;
+  outer: for (const tool of tools) {
     const stack: unknown[] = [tool.inputSchema];
     while (stack.length) {
       const schema = stack.pop();
@@ -415,11 +664,16 @@ function acceptsIds(tools: readonly McpTool[]): boolean {
       if (
         schema.format === "uuid" ||
         (typeof schema.pattern === "string" && /[\da-f]\{8\}/i.test(schema.pattern))
-      )
-        return true;
+      ) {
+        found = true;
+        break outer;
+      }
       if (isRecord(schema.properties)) {
         for (const [key, child] of Object.entries(schema.properties)) {
-          if (ID_PROPERTY.test(key)) return true;
+          if (ID_PROPERTY.test(key)) {
+            found = true;
+            break outer;
+          }
           stack.push(child);
         }
       }
@@ -430,7 +684,8 @@ function acceptsIds(tools: readonly McpTool[]): boolean {
       }
     }
   }
-  return false;
+  acceptsIdsCache.set(tools, found);
+  return found;
 }
 
 /** Count JSON whitespace without changing number or string spellings. */
@@ -442,12 +697,15 @@ function indentation(parts: Part[]) {
     if (text === undefined) continue;
     let quoted = false;
     for (let index = 0; index < text.length; index++) {
-      const char = text[index];
-      if (quoted && char === "\\") index++;
-      else if (char === '"') quoted = !quoted;
-      else if (!quoted && (char === " " || char === "\t" || char === "\r" || char === "\n")) {
+      const code = text.charCodeAt(index);
+      if (quoted) {
+        if (code === 92) index++;
+        else if (code === 34) quoted = false;
+      } else if (code === 34) {
+        quoted = true;
+      } else if (code === 32 || code === 9 || code === 13 || code === 10) {
         chars++;
-        if (char === "\n" || (char === "\r" && text[index + 1] !== "\n")) lines++;
+        if (code === 10 || (code === 13 && text.charCodeAt(index + 1) !== 10)) lines++;
       }
     }
   }
