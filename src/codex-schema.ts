@@ -81,7 +81,7 @@ function cloneJson(value: Json): Json {
 }
 
 function cloneJsonObject(source: JsonObject): JsonObject {
-  const copy: JsonObject = {};
+  const copy: JsonObject = Object.create(null);
   for (const key in source) {
     if (Object.hasOwn(source, key)) copy[key] = cloneJson(source[key]!);
   }
@@ -435,7 +435,7 @@ function toSubset(value: Json): JsonObject {
 
 function subsetMap(value: Json): JsonObject {
   if (!isJsonObject(value)) throw new UnsupportedSchema("map");
-  const out: JsonObject = {};
+  const out: JsonObject = Object.create(null);
   for (const [key, child] of Object.entries(value)) out[key] = toSubset(child);
   return out;
 }

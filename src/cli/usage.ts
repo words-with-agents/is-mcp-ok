@@ -1,7 +1,7 @@
 import pkg from "../../package.json" with { type: "json" };
 import { MCP_CLIENTS } from "../clients-list.ts";
 import { mcpDocsUrl } from "../docs-url.ts";
-import { MCP_SESSION_LINK_MAX } from "../session-link.ts";
+import { MCP_SESSION_LINK_MAX } from "../session-link-limit.ts";
 
 // The reference page, without a code's anchor.
 export const DOCS = mcpDocsUrl("").replace(/#.*$/u, "");

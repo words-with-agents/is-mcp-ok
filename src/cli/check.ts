@@ -9,6 +9,7 @@ import type { McpRefusedCall, McpSampleCall } from "../fetch.ts";
 import { checkMcpSession, normalizeToolResult } from "../input.ts";
 import { isRecord } from "../json.ts";
 import type { McpReport } from "../report.ts";
+import { MCP_SESSION_LINK_MAX } from "../session-link-limit.ts";
 import type { McpAnswer, McpBudget, McpBudgetDiff, McpClient, McpSession } from "../types.ts";
 import { errorCode, errorMessage } from "./error.ts";
 import {
@@ -554,8 +555,7 @@ async function printLink(values: Values, positionals: string[]): Promise<number>
   const session = url
     ? (await readServer(target, mcpEndpointLabel(target), parseHeaders(values), values)).session
     : await readSession(target);
-  const { MCP_SESSION_LINK_MAX, MCP_SESSION_PAGE, mcpSessionLink } =
-    await import("../session-link.ts");
+  const { MCP_SESSION_PAGE, mcpSessionLink } = await import("../session-link.ts");
   const made = await mcpSessionLink(session);
   if ("link" in made) {
     process.stdout.write(`${made.link}\n`);
