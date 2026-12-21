@@ -113,6 +113,8 @@ describe("checking a server from the URL form", () => {
     props.pending = true;
     props.url = "https://nuxt.com/mcp";
     await nextTick();
+    const shell = root.querySelector(".mc-report");
+    expect(shell).toBeTruthy();
     const heading = root.querySelector("h1");
     const endpoint = root.querySelector(".mc-endpoint");
     expect(heading?.textContent?.trim()).toBe("Nuxt");
@@ -121,6 +123,7 @@ describe("checking a server from the URL form", () => {
     props.pending = false;
     props.result = { ...mcpReport({ tools: [] }), server: { name: "Nuxt", version: "1.0" } };
     await nextTick();
+    expect(root.querySelector(".mc-report")).toBe(shell);
     expect(root.querySelector("h1")).toBe(heading);
     expect(root.querySelector(".mc-endpoint")).toBe(endpoint);
     expect(heading?.textContent).toContain("1.0");

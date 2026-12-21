@@ -207,7 +207,7 @@ const ask = computed(() =>
 </script>
 
 <template>
-  <div class="land" :class="{ 'mc-report': report }">
+  <div class="land" :class="{ 'mc-report': pending || !!r }">
     <SiteTop>
       <button v-if="url" type="button" class="nav-link mc-reset" @click="emit('restart')">
         {{ session ? "New session" : "New check" }}
