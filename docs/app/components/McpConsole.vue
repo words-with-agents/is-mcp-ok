@@ -163,7 +163,9 @@ defineExpose({ go });
           </span>
           <aside aria-label="Problems">
             <div v-for="group in groups" :key="group.label">
-              <h2>{{ group.label }} <span>{{ group.issues.length }}</span></h2>
+              <h2 v-if="groups.length > 1">
+                {{ group.label }} <span>{{ group.issues.length }}</span>
+              </h2>
               <button
                 v-for="p in group.issues"
                 :key="p.code"

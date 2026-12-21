@@ -1,0 +1,717 @@
+.mc-home {
+  container-type: inline-size;
+  .mc {
+    position: relative;
+    isolation: isolate;
+    min-height: calc(clamp(580px, 80svh, 770px) - 74px);
+    align-content: center;
+    padding-block: 64px 86px;
+    gap: 24px;
+  }
+  .mc h1 {
+    font-size: clamp(34px, 4.2vw, 52px);
+    letter-spacing: -0.05em;
+    line-height: 1.08;
+  }
+  .mc-lede {
+    font-size: clamp(16px, 1.6vw, 19px);
+    max-width: 60ch;
+  }
+  .mc-check :is(.inp, button) {
+    min-height: 54px;
+    font-size: 16px;
+  }
+  .mc-check button {
+    padding-inline: 24px;
+  }
+  .mc-try img {
+    height: 16px;
+    width: 16px;
+    border-radius: 4px;
+    object-fit: contain;
+    flex: none;
+  }
+  .mc-under [data-slot="vh-avatar-group"] {
+    gap: 4px;
+    flex-shrink: 1;
+    flex-wrap: wrap;
+  }
+  .mc-under [data-slot="vh-avatar-group"] > li {
+    margin: 0;
+    box-shadow: none;
+    z-index: auto;
+    width: 26px;
+    height: 26px;
+  }
+  .mc-under li svg {
+    width: 16px;
+    height: 16px;
+  }
+  @media (max-width: 850px) {
+    .mc-under {
+      row-gap: 16px;
+    }
+    .mc-try {
+      width: 100%;
+    }
+  }
+  @media (max-width: 920px), (max-height: 700px) {
+    .mc {
+      padding-top: 74px;
+    }
+  }
+  @media (max-width: 540px) {
+    .mc {
+      padding-block: 66px 40px;
+      gap: 20px;
+      min-height: calc(clamp(580px, 80svh, 770px) - 64px);
+    }
+    .mc-try {
+      gap: 6px;
+    }
+    .mc-try button {
+      gap: 5px;
+      padding-inline: 8px;
+      font-size: 13px;
+    }
+    .mc-check button {
+      padding-inline: 14px;
+    }
+    .mc-under {
+      row-gap: 12px;
+    }
+  }
+  @media (max-width: 370px) {
+    .mc-try button {
+      padding-inline: 5px;
+      font-size: 12px;
+    }
+    .mc-try {
+      gap: 4px;
+    }
+  }
+
+  .hm-connections {
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    top: 0;
+    left: 50%;
+    translate: -50% 0;
+    width: 100cqw;
+    height: 100%;
+    stroke: var(--foreground);
+    stroke-width: 1;
+    mask-image: linear-gradient(to right, transparent, #000 17%, #000 85%, transparent);
+  }
+  .thread {
+    stroke-opacity: 0.18;
+    transition:
+      stroke 0.25s,
+      stroke-opacity 0.25s;
+  }
+  .thread.lit {
+    stroke: var(--signal);
+    stroke-opacity: 0.68;
+    stroke-width: 1.55;
+  }
+  .mc-under li {
+    transition:
+      background 0.18s,
+      color 0.18s,
+      box-shadow 0.18s;
+  }
+  .mc-under li:is(:hover, :focus-visible) {
+    color: var(--signal);
+    box-shadow: 0 0 0 1px var(--signal);
+    outline: none;
+  }
+  .bridge {
+    stroke: var(--background);
+    stroke-linecap: butt;
+  }
+  .thread .pulse {
+    stroke: var(--signal);
+    stroke-opacity: 0.94;
+    stroke-width: 2.1;
+    stroke-dashoffset: var(--start);
+    animation: hm-travel var(--period) linear var(--delay) infinite;
+  }
+  .thread.lit .pulse {
+    stroke-width: 2.4;
+  }
+  .fault {
+    opacity: 0;
+    animation: hm-fault var(--period) linear var(--arrival) infinite;
+    stroke: none;
+    fill: var(--background);
+    color: var(--s-error);
+  }
+  .fault text {
+    font: 500 11px var(--font-mono);
+    fill: currentColor;
+  }
+  .fault .ring {
+    fill: var(--background);
+    stroke: currentColor;
+    stroke-width: 1.2;
+  }
+  .fault .cross {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.35;
+  }
+  .fault .echo {
+    fill: none;
+    stroke: currentColor;
+    animation: hm-echo var(--period) ease-out var(--arrival) infinite;
+  }
+  .hm-connections.paused :is(.pulse, .fault, .echo) {
+    animation-play-state: paused;
+  }
+  .mc:focus-within .fault {
+    visibility: hidden;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .thread .pulse {
+      animation: none;
+      stroke-dashoffset: var(--still, var(--start));
+    }
+    .thread,
+    .mc-under li {
+      transition: none;
+    }
+    .fault,
+    .fault .echo {
+      animation: none;
+    }
+  }
+  .hm-sec {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding-top: clamp(72px, 8vw, 104px);
+  }
+  .hm-sec:first-child {
+    padding-top: clamp(24px, 5svh, 64px);
+  }
+  .hm-sec h2 {
+    font-size: clamp(26px, 3vw, 36px);
+    line-height: 1.13;
+  }
+  .hm-sec p code {
+    font-size: 0.92em;
+    overflow-wrap: anywhere;
+    color: var(--foreground);
+  }
+  .hm-intro {
+    max-width: 70ch;
+    font-size: 17px;
+    color: var(--muted-foreground);
+  }
+  .hm-demo {
+    display: grid;
+    grid-template-columns: 22% 40% 1fr;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--card);
+    margin-top: 8px;
+    overflow: hidden;
+    font-size: 14px;
+  }
+  .hm-demo > div {
+    min-width: 0;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .hm-demo > div + div {
+    border-left: 1px solid var(--border);
+  }
+  .hm-demo h3,
+  .hm-demo .slot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .hm-demo h3 {
+    font-weight: 560;
+    font-size: 15px;
+    line-height: 24px;
+  }
+  .hm-demo svg {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .hm-demo h3 svg {
+    color: var(--signal);
+  }
+  .hm-demo .library {
+    padding-inline: 12px;
+    background: var(--muted);
+    justify-content: center;
+  }
+  .hm-demo .hint:has(+ .undo) {
+    min-height: 0;
+  }
+  .hm-demo .undo {
+    align-self: flex-start;
+    margin-top: -6px;
+    color: var(--acc);
+    font-size: 13px;
+    font-weight: 550;
+    min-height: 32px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .hm-demo .undo:hover {
+    color: var(--foreground);
+  }
+  .hm-demo .library-items {
+    display: grid;
+    gap: 4px;
+  }
+  .hm-demo .slot {
+    font: 500 13px var(--font-mono);
+    padding: 10px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    min-height: 40px;
+  }
+  .hm-demo .slot[aria-pressed="true"] {
+    color: var(--foreground);
+    background: var(--card);
+    border-color: var(--border);
+  }
+  .hm-demo .slot svg {
+    width: 14px;
+    height: 14px;
+    color: var(--muted-foreground);
+  }
+  .hm-demo .slot[aria-pressed="true"] svg {
+    color: var(--signal);
+  }
+  .hm-demo :is(button, input):focus-visible {
+    outline: 2px solid var(--acc);
+    outline-offset: 2px;
+  }
+  .hm-demo small,
+  .hm-demo .hint,
+  .hm-demo .fix {
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+  }
+  .hm-demo small {
+    margin-left: auto;
+    font-weight: 400;
+  }
+  .hm-demo .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .hm-demo label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 138px;
+    min-height: 40px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font: 13px var(--font-mono);
+  }
+  .hm-demo label span {
+    color: var(--muted-foreground);
+  }
+  .hm-demo input {
+    width: 100%;
+    min-width: 0;
+    background: transparent;
+    color: var(--foreground);
+    font: inherit;
+    border: 0;
+    padding: 0;
+  }
+  .hm-demo label:focus-within {
+    outline: 2px solid var(--acc);
+  }
+  .hm-demo label input:focus-visible {
+    outline: none;
+  }
+
+  .hm-demo button[data-slot] {
+    min-height: 40px;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .hm-demo button[data-slot] svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .hm-demo code {
+    font: 500 13px var(--font-mono);
+  }
+  .hm-demo .hint {
+    display: block;
+    min-height: 40px;
+    text-wrap: pretty;
+  }
+  .hm-demo output b {
+    font: 500 13px var(--font-mono);
+    color: var(--s-ok);
+  }
+
+  @media (hover: hover) {
+    .hm-demo .slot:hover {
+      background: var(--background);
+      border-color: var(--border);
+    }
+  }
+  @media (max-width: 980px) {
+    .hm-demo {
+      grid-template-columns: 1fr 1fr;
+    }
+    .hm-demo .library {
+      grid-column: 1/-1;
+      flex-direction: row;
+      align-items: center;
+      padding: 8px;
+      flex-wrap: wrap;
+    }
+    .hm-demo .library-items {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .hm-demo > div + div {
+      border-top: 1px solid var(--border);
+    }
+    .hm-demo > div:nth-child(2) {
+      border-left: 0;
+    }
+  }
+  @media (max-width: 740px) {
+    .hm-demo {
+      grid-template-columns: 1fr;
+    }
+    .hm-demo > div {
+      padding: 16px;
+      gap: 10px;
+    }
+    .hm-demo .library {
+      gap: 4px;
+    }
+    .hm-demo .library-items {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0;
+    }
+    .hm-demo .slot {
+      font-size: clamp(11px, 3.2vw, 13px);
+      padding: 4px 0;
+      justify-content: center;
+      min-height: 44px;
+    }
+    .hm-demo .slot svg {
+      display: none;
+    }
+    .hm-demo input {
+      font-size: 16px;
+    }
+    .hm-demo button[data-slot] {
+      min-height: 44px;
+      padding-inline: 12px;
+    }
+    .hm-demo label {
+      min-height: 44px;
+      min-width: 132px;
+    }
+    .hm-demo > div + div {
+      border-left: 0;
+    }
+  }
+
+  .hm-demo small a {
+    color: var(--acc);
+  }
+  .hm-demo .fix code {
+    color: var(--foreground);
+  }
+
+  .hm-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 8px;
+  }
+  .hm-card {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 2;
+    row-gap: 0;
+    border-radius: 12px;
+    background: var(--muted);
+  }
+  .hm-stage {
+    display: grid;
+    place-items: center;
+    min-height: 148px;
+    margin: 6px 6px 0;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--card);
+  }
+  .hm-txt {
+    display: grid;
+    padding: 16px;
+  }
+  .hm-txt p {
+    color: var(--muted-foreground);
+  }
+  .hm-map[data-code="MCP0005"] .branches {
+    stroke: var(--muted-foreground);
+    stroke-dasharray: 3 5;
+    opacity: 0.58;
+  }
+  .hm-map {
+    container-type: inline-size;
+    position: relative;
+    width: min(100%, 324px);
+    aspect-ratio: 324/112;
+    --state: var(--s-error);
+  }
+  .hm-map[data-code="MCP0007"] {
+    --state: var(--acc);
+  }
+  .hm-map[data-code="MCP0006"] {
+    --state: var(--s-warn);
+  }
+
+  .hm-map > * {
+    position: absolute;
+  }
+  .hm-map .wire {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    color: var(--state);
+  }
+  .hm-map .tool,
+  .hm-map .client {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform: translateY(-50%);
+    border: 1px solid var(--border);
+    background: var(--card);
+    box-shadow: 0 2px 3px #00000006;
+  }
+  .hm-map .tool {
+    top: 50%;
+    left: 0;
+    gap: 1.6cqw;
+    border-radius: 8px;
+    width: 37%;
+    height: 36%;
+    font: 500 clamp(10px, 4cqw, 13px) var(--font-mono);
+  }
+  .hm-map .tool svg {
+    width: 4.7cqw;
+    height: 4.7cqw;
+  }
+  .hm-map .client {
+    right: 0;
+    width: 13%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    top: 21.5%;
+    font-size: 13px;
+    font-weight: 650;
+  }
+  .hm-map .client:last-child {
+    top: 78.5%;
+  }
+  .hm-map .client svg {
+    width: 62%;
+    height: 62%;
+  }
+  .hm-cards .hm-txt {
+    align-content: start;
+    gap: 7px;
+    grid-template-rows: auto 1fr auto;
+  }
+  .hm-cards .hm-txt h3 {
+    font-size: 17px;
+    font-weight: 560;
+  }
+  .hm-txt a,
+  .hm-more {
+    color: var(--acc);
+  }
+  .hm-cards .actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+  .hm-cards .actions a {
+    font-size: 12px;
+  }
+  .hm-cards .actions button {
+    margin: 0;
+    padding-inline: 12px;
+  }
+  @media (max-width: 940px) {
+    .hm-sec .hm-cards {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hm-cards .hm-card {
+      grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+      grid-row: auto;
+      grid-template-rows: auto;
+      align-items: stretch;
+    }
+    .hm-cards .hm-stage {
+      margin: 6px;
+    }
+  }
+  @media (max-width: 740px) {
+    .hm-cards .hm-card {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto auto;
+    }
+    .hm-cards .hm-stage {
+      margin-bottom: 0;
+    }
+  }
+  .hm-faq {
+    max-width: 680px;
+  }
+  .hm-faq details {
+    border-bottom: 1px solid var(--border);
+  }
+  .hm-faq summary {
+    padding: 14px 0;
+    font-size: 15px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .hm-faq p {
+    padding-bottom: 16px;
+    color: var(--muted-foreground);
+  }
+  .hm-sub {
+    max-width: 76ch;
+    color: var(--muted-foreground);
+    font-size: 15px;
+  }
+  .hm-step {
+    max-width: 760px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--card);
+    overflow: hidden;
+  }
+  .hm-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted-foreground);
+  }
+  .hm-bar [role="radiogroup"] {
+    display: flex;
+    gap: 4px;
+  }
+  .hm-step pre {
+    margin: 0;
+    padding: 14px 16px 16px;
+  }
+  .hm-step .hm-bar label {
+    cursor: pointer;
+    position: relative;
+    font-size: 14px;
+    padding: 6px 10px;
+    border-radius: 6px;
+  }
+  .hm-step label:has(:checked) {
+    background: var(--muted);
+    color: var(--foreground);
+    font-weight: 550;
+  }
+  .hm-step label:has(:focus-visible) {
+    outline: 2px solid var(--acc);
+  }
+  .hm-step label input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+
+  .hm-step pre.mono {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.6;
+    font-size: 13px;
+  }
+
+  @media (max-width: 540px) {
+    .hm-sec .hm-step pre {
+      font-size: 12px;
+      padding: 12px;
+    }
+    .hm-step .hm-bar label {
+      font-size: 13px;
+      padding: 6px 8px;
+    }
+  }
+}
+@keyframes hm-travel {
+  from {
+    stroke-dashoffset: var(--start);
+  }
+  to {
+    stroke-dashoffset: var(--finish);
+  }
+}
+@keyframes hm-fault {
+  0%,
+  10.5%,
+  100% {
+    opacity: 0;
+  }
+  1%,
+  7.5% {
+    opacity: 1;
+  }
+}
+@keyframes hm-echo {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.65;
+  }
+  5.5%,
+  100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { createApp, createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
-import { MCP_CLIENT_LABELS, mcpBudget, mcpReport } from "is-mcp-ok";
+import { MCP_CLIENT_LABELS, mcpReport } from "is-mcp-ok";
 import { describe, expect, it, vi } from "vite-plus/test";
 import deepWiki from "../../../test/fixtures/deepwiki.json";
 import Mcp from "../../app/components/Mcp.vue";
@@ -299,9 +299,23 @@ async function render(props: Record<string, unknown> = {}) {
 }
 
 describe("the MCP check page on a server", () => {
+  it("labels groups only when fixes have different severities", async () => {
+    const warnings = mcpReport({
+      tools: [{ name: "search.docs", inputSchema: { type: "object" } }],
+    });
+    const html = await render({ url: URL, result: warnings });
+    const aside = html.match(/<aside aria-label="Problems">(.*?)<\/aside>/s)?.[1];
+    expect(aside).toContain("<button");
+    expect(aside).not.toContain("<h2");
+    expect(html).toContain("Fixes <span>3</span>");
+    const mixed = await render({ url: URL, result: check });
+    expect(mixed).toContain("<h2>Blocking");
+    expect(mixed).toContain("<h2>Warnings");
+  });
+
   it("renders the form, three servers to try and every client", async () => {
     const html = await render();
-    expect(html).toContain("Check your MCP server");
+    expect(html).toContain("MCP inspector and doctor");
     expect(html).toContain("Free, no sign-up.");
     expect(html).not.toContain("We never keep URLs.");
     for (const s of ["mcp.deepwiki.com/mcp", "nuxt.com/mcp", "mcp.linear.app/mcp"])
@@ -317,31 +331,23 @@ describe("the MCP check page on a server", () => {
   it("shows the examples, the questions and the CI step under the form until a server is checked", async () => {
     const home = await render();
     const main = home.match(/<main\b[^>]*>(.*?)<\/main>/s)?.[1];
-    expect(main).toContain("Why tools fail, plus Claude token cost");
-    expect(main).toContain("Does it call my tools?");
-    expect(main).toContain("Fail CI before clients drop a tool");
-    expect(main).toContain("npx is-mcp-ok@0.1.1 https://mcp.example.com/mcp");
+    expect(main).toContain("Catch missing or renamed tools before your users do");
+    expect(main).toContain("When and where do my tools run?");
+    expect(main).toContain("Catch missing tools before you merge");
+    expect(main).toContain("npx is-mcp-ok@0.3.3 tools.json --quiet");
+    for (const [tool, code] of [
+      ["run_query", "mcp0005"],
+      ["search.docs", "mcp0007"],
+      ["list_orders", "mcp0006"],
+    ]) {
+      expect(main).toContain(`Copy prompt for ${tool}`);
+      expect(main).toContain(`/docs/reference/mcp#${code}`);
+    }
     expect(main).not.toContain("<footer");
     expect(home.slice(home.indexOf("</main>"))).toContain("<footer");
     const checked = await render({ url: URL, pending: true });
-    expect(checked).not.toContain("Why tools fail");
-    expect(checked).not.toContain("Fail CI before clients drop a tool");
-  });
-
-  it("shows DeepWiki's tool-list estimate without including output schemas", async () => {
-    const budget = mcpBudget(deepWiki);
-    const home = await render();
-    expect(home).toContain(`${budget.total} estimated Claude tokens`);
-    for (const { tool, total, description, inputSchema } of budget.tools) {
-      expect(home).toContain(`${tool} ${total}`);
-      const row = home.match(
-        new RegExp(`<li><div class="hm-row mono"><span>${tool}</span>(.*?)</li>`, "s"),
-      )?.[1];
-      expect(row).toContain(`data-part="description" style="--f:${description};"`);
-      expect(row).toContain(`data-part="input" style="--f:${inputSchema};"`);
-      expect(row).toContain(`data-part="other" style="--f:${total - description - inputSchema};"`);
-    }
-    expect(home).not.toContain('data-part="output"');
+    expect(checked).not.toContain("Catch missing or renamed tools");
+    expect(checked).not.toContain("Catch missing tools before you merge");
   });
 
   it("swaps the form for the server's URL and a way back once a server is checked", async () => {
@@ -366,7 +372,7 @@ describe("the MCP check page on a server", () => {
     const html = await render({ pending: true });
     expect(html).toContain("Finishing sign-in…");
     expect(html).not.toContain('id="mcp-url"');
-    expect(html).not.toContain("Why tools fail");
+    expect(html).not.toContain("Catch missing or renamed tools");
     expect(html).not.toContain("reads the list once");
   });
 

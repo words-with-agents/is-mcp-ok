@@ -63,16 +63,18 @@ const {
 );
 
 const description =
-  "Paste an MCP server's URL and see what Claude, ChatGPT, Cursor and 6 other clients do with its tools, worst problem first.";
+  "Paste an MCP server URL to list its tools and run selected read-only ones from your browser. Check every tool against rules from 9 clients, with fixes.";
 const server = computed(() => (url.value ? shortUrl(url.value) : ""));
 useSeoMeta({
   title: () =>
     server.value
       ? `${server.value} in every MCP client · is-mcp-ok`
-      : "Check an MCP server in every client · is-mcp-ok",
+      : "MCP inspector and doctor · is-mcp-ok",
   description,
   ogTitle: () =>
-    server.value ? `Does ${server.value} work in every MCP client?` : "Is your MCP OK?",
+    server.value
+      ? `Does ${server.value} work in every MCP client?`
+      : "MCP inspector and doctor · is-mcp-ok",
   ogDescription: description,
 });
 
