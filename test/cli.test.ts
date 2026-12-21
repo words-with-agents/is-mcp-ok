@@ -667,6 +667,14 @@ describe("is-mcp-ok with recorded calls", () => {
     expect(result.stderr).not.toContain(S);
   });
 
+  it("suggests --web with only the session file", async () => {
+    const file = await writeList("session-link", session);
+    for (const flags of [["--client", "codex"], ["--copilot-studio-standard"]]) {
+      const result = await run(file, ...flags);
+      expect(result.stdout).toContain(`is-mcp-ok ${file} --web`);
+    }
+  });
+
   it("--web prints only a link to ismcpok.dev that carries the session in its fragment", async () => {
     const result = await run(await writeList("session-web", session), "--web");
     expect(result.status).toBe(0);
@@ -694,9 +702,16 @@ describe("is-mcp-ok with recorded calls", () => {
   });
 
   it("--web refuses the flags of a report", async () => {
-    const result = await run(await writeList("session-web-save", session), "--web", "--save", "x");
-    expect(result.status).toBe(2);
-    expect(result.stderr).toContain("--web prints a link, not a report; drop --save");
+    const file = await writeList("session-web-save", session);
+    for (const [args, flag] of [
+      [["--save", "x"], "--save"],
+      [["--client", "codex"], "--client"],
+      [["--copilot-studio-standard"], "--copilot-studio-standard"],
+    ] as const) {
+      const result = await run(file, "--web", ...args);
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain(`--web prints a link, not a report; drop ${flag}`);
+    }
   });
 });
 
@@ -941,6 +956,11 @@ describe("is-mcp-ok --tool", () => {
       ["--tool", "lookup", "--summary", "summary.md"],
       JSON.stringify(result),
       "--summary checks a server or a tools/list",
+    ],
+    [
+      ["--tool", "lookup", "--web"],
+      JSON.stringify(result),
+      "--web checks a server or a tools/list",
     ],
     [["--tool", "lookup", "--tools", "missing.json"], JSON.stringify(result), "no such file"],
   ])("%j with bad input is a usage error, exit 2", async (args, input, message) => {

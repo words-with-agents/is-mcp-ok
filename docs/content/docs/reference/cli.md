@@ -39,24 +39,24 @@ Client ids: `claude-code`, `claude`, `claude-directory`, `chatgpt`, `codex`, `cu
 
 ### One result
 
-| Option           | Works with    | What it does                                                                                                                   |
-| ---------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `--tool <name>`  | File or `-`   | Check one result; only `--tools`, `--client` and output options other than `--summary` and `--web` apply (`--web` is ignored). |
-| `--tools <file>` | With `--tool` | Supply `tools/list` for tool `_meta` limits, `uuid` and recognizing another listed tool as a next step.                        |
+| Option           | Works with    | What it does                                                                                              |
+| ---------------- | ------------- | --------------------------------------------------------------------------------------------------------- |
+| `--tool <name>`  | File or `-`   | Check one result; only `--tools`, `--client` and output options other than `--summary` and `--web` apply. |
+| `--tools <file>` | With `--tool` | Supply `tools/list` for tool `_meta` limits, `uuid` and recognizing another listed tool as a next step.   |
 
 ### Output
 
-| Option                  | Works with                      | What it does                                                                                                                                   |
-| ----------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--web`                 | Session file, or URL + `--call` | Print `https://ismcpok.dev/session#s=…` link; refuses `--save`, `--baseline`, `--summary`, `--max-warnings`, `--max-tokens`, `--max-increase`. |
-| `--json`                | Any                             | Print JSON report (`POST /api/mcp` shape), or one `answers` entry with `--tool`.                                                               |
-| `--summary <file>`      | URL or file                     | Append Markdown summary ([Run in CI](/docs/guide/ci#publish-summaries-and-annotations)).                                                       |
-| `--format <name>`       | Any                             | Force `text`, `agent`, `json` or `jsonl`.                                                                                                      |
-| `--full`                | Any                             | Print every finding with its docs link, past limits.                                                                                           |
-| `--max-chars <n>`       | `agent`                         | Cut `agent` output at `<n>` characters instead of `8,000`.                                                                                     |
-| `--quiet`               | `text`                          | Omit `info`, budget and answers.                                                                                                               |
-| `--verbose`             | Any                             | Print on stderr why each output setting was picked.                                                                                            |
-| `--color`, `--no-color` | `text`                          | Force or disable ANSI color.                                                                                                                   |
+| Option                  | Works with                      | What it does                                                                                                                                                                            |
+| ----------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--web`                 | Session file, or URL + `--call` | Print `https://ismcpok.dev/session#s=…` link; refuses `--client`, `--copilot-studio-standard`, `--save`, `--baseline`, `--summary`, `--max-warnings`, `--max-tokens`, `--max-increase`. |
+| `--json`                | Any                             | Print JSON report (`POST /api/mcp` shape), or one `answers` entry with `--tool`.                                                                                                        |
+| `--summary <file>`      | URL or file                     | Append Markdown summary ([Run in CI](/docs/guide/ci#publish-summaries-and-annotations)).                                                                                                |
+| `--format <name>`       | Any                             | Force `text`, `agent`, `json` or `jsonl`.                                                                                                                                               |
+| `--full`                | Any                             | Print every finding with its docs link, past limits.                                                                                                                                    |
+| `--max-chars <n>`       | `agent`                         | Cut `agent` output at `<n>` characters instead of `8,000`.                                                                                                                              |
+| `--quiet`               | `text`                          | Omit `info`, budget and answers.                                                                                                                                                        |
+| `--verbose`             | Any                             | Print on stderr why each output setting was picked.                                                                                                                                     |
+| `--color`, `--no-color` | `text`                          | Force or disable ANSI color.                                                                                                                                                            |
 
 ## Login
 

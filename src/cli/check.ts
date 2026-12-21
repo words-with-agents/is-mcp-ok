@@ -239,7 +239,7 @@ async function checkReport(
       "calls the read-only tools in samples.json and checks their answers",
     );
   if (!url && list.calls?.length)
-    out.next(rerunWith(argv, "--web"), "prints a link that opens this report on ismcpok.dev");
+    out.next(rerunWith([target], "--web"), "prints a link that opens this report on ismcpok.dev");
 
   const errors = report.diagnostics.filter((d) => d.severity === "error").length;
   const warnings = report.diagnostics.filter((d) => d.severity === "warn").length;
@@ -361,6 +361,7 @@ const LIST_FLAGS = [
   "max-increase",
   "max-tokens",
   "summary",
+  "web",
 ] as const;
 
 /** `is-mcp-ok <file | -> --tool <name>`: one tools/call result, checked as one of a report's answers. */
@@ -539,6 +540,8 @@ async function printLink(values: Values, positionals: string[]): Promise<number>
   if (positionals.length !== 1 || target === undefined)
     fail(`Expected one session file, or a URL with --call, got ${positionals.length}`);
   for (const flag of [
+    "client",
+    "copilot-studio-standard",
     "save",
     "baseline",
     "summary",
