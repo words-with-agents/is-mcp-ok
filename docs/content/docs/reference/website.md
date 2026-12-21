@@ -10,11 +10,14 @@ Use [ismcpok.dev](/) to check a public HTTPS server, sign in from a tab or open 
 | Step                    | In your tab                                                              | Sent to ismcpok.dev                                                                                   |
 | ----------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
 | Public URL              | Shows report                                                             | Reads `tools/list` (`POST /api/mcp`, rejects `calls`)                                                 |
+| Live catalog            | Sends requests directly to the MCP server and may save tool inputs       | Nothing                                                                                               |
 | Direct sign-in          | Exchanges code, holds token in memory, checks list                       | Callback query on `/` (`code`, `state`, `iss`) and sign-in event names via `POST /api/mcp/event`      |
 | Hosted sign-in          | Starts fresh sign-in                                                     | Exchanges code once, reads list, discards token                                                       |
 | Sample calls            | Drafts args (`null` if unknown), calls chosen `readOnlyHint: true` tools | Nothing                                                                                               |
 | Session link / drop     | Reads `#s=…` or dropped `mcp-session.json`                               | Plain page (`#` never sent)                                                                           |
 | `POST /api/mcp/session` | Nothing                                                                  | Validates session or `{ "link" }`, returns `{ ok, tools, calls }` or `422` `{ ok, errors }`, discards |
+
+For endpoints without a query string or fragment, the live catalog saves tool inputs in `localStorage` as you edit them, even if you never call the tool. Choose **Clear inputs** to remove the current draft or clear site data for ismcpok.dev to remove all drafts.
 
 ## Hosted sign-in and tab state
 

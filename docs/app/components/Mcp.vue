@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { useEventListener } from "@vueuse/core";
-import { computed, onMounted, ref, watch } from "vue";
+import {
+  computed,
+  defineAsyncComponent,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+} from "vue";
 import McpClient from "./McpClient.vue";
 import { localCommand } from "../../shared/localCommand";
 import Cmd from "./Cmd.vue";
@@ -96,6 +104,42 @@ function check(value = draft.value) {
 }
 
 const r = computed(() => (props.pending ? undefined : props.result));
+const Markdown = defineAsyncComponent(
+  async () => (await import("@vite-hub/ui/markdown")).MarkdownRenderer,
+);
+const components = { img: () => null };
+const live = shallowRef<ReturnType<typeof import("../lib/inspector").openCatalog>>();
+const opening = ref(false);
+const unavailable = ref(false);
+const connected = computed(() => live.value?.client.connections[0]?.status === "connected");
+let attempt = 0;
+function closeCatalog() {
+  attempt++;
+  live.value?.dispose();
+  live.value = undefined;
+  opening.value = false;
+  unavailable.value = false;
+}
+watch([r, () => props.url], closeCatalog);
+onBeforeUnmount(closeCatalog);
+async function browse() {
+  closeCatalog();
+  const id = attempt;
+  opening.value = true;
+  try {
+    const { openCatalog } = await import("../lib/inspector");
+    if (id !== attempt || !props.url) return;
+    const session = openCatalog(props.url);
+    live.value = session;
+    await session.initialize();
+  } catch {
+    if (id !== attempt) return;
+    closeCatalog();
+    unavailable.value = true;
+  } finally {
+    if (id === attempt) opening.value = false;
+  }
+}
 const problems = computed(() => (r.value ? mcpProblems(r.value) : []));
 const real = computed(() => problems.value.filter((p) => p.severity !== "info"));
 const sampled = computed(() => r.value?.answers.map((a) => a.tool) ?? []);
@@ -181,7 +225,17 @@ const ask = computed(() =>
             <p v-if="url && !session" class="mc-endpoint mono">{{ shortUrl(url) }}</p>
           </div>
           <template v-if="report && r">
-            <div v-if="r.ci || (real.length && prompt)" class="mc-actions">
+            <div class="mc-actions">
+              <button
+                v-if="!session && !r.signedIn && url?.startsWith('https://')"
+                data-slot="button"
+                data-variant="ghost"
+                type="button"
+                :disabled="opening"
+                @click="connected ? closeCatalog() : browse()"
+              >
+                {{ opening ? "Connecting…" : connected ? "Back to report" : "Open live catalog" }}
+              </button>
               <button
                 v-if="r.ci"
                 type="button"
@@ -328,9 +382,28 @@ const ask = computed(() =>
               @skip="emit('skipStep')"
             />
 
+            <p v-if="unavailable || (live && !opening && !connected)" role="alert">
+              Couldn’t open the catalog from this browser. You can still inspect the report or try
+              again.
+            </p>
+            <McpClient v-if="connected && live" class="mc-public" :client="live.client">
+              <template #result="{ outcome, code, text, request }">
+                <Markdown
+                  v-if="request.method === 'prompts/get' && !outcome.error && text"
+                  :value="text"
+                  :components
+                  data-slot="markdown"
+                />
+                <component v-else :is="code" :wrap="true"
+                  ><code>{{
+                    text || JSON.stringify(outcome.error ?? outcome.result ?? {}, null, 2)
+                  }}</code></component
+                >
+              </template>
+            </McpClient>
             <KeepAlive>
               <McpClient
-                v-if="!step"
+                v-if="!step && !connected"
                 :report="r"
                 :server="session ? url : host"
                 :anchor="anchor"

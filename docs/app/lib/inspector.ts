@@ -177,6 +177,22 @@ export function createInspectorClient(endpoint: string, base: string) {
       // The hub may be disabled or unreachable. Only the configured server is required.
     });
 
+  return {
+    ...adapter(connections, sessions),
+    retry,
+    canAuthenticate,
+    dispose() {
+      discovery.abort();
+      for (const session of sessions.values()) session.close();
+      sessions.clear();
+    },
+  };
+}
+
+function adapter(
+  connections: McpConnection[],
+  sessions: Map<string, ReturnType<typeof openSession>>,
+) {
   async function execute(
     id: string,
     method: string,
@@ -222,14 +238,28 @@ export function createInspectorClient(endpoint: string, base: string) {
       execute(id, "prompts/get", { name, arguments: args }, signal),
     read: ({ id, uri }, signal) => execute(id, "resources/read", { uri }, signal),
   };
-  return {
-    ...client,
-    retry,
-    canAuthenticate,
-    dispose() {
-      discovery.abort();
-      for (const session of sessions.values()) session.close();
-      sessions.clear();
-    },
-  };
+  return client;
+}
+
+/** Public servers run in an isolated browser session without the DevTools discovery or credentials. */
+export function openCatalog(endpoint: string) {
+  const url = new URL(endpoint);
+  if (url.protocol !== "https:" || url.username || url.password)
+    throw new TypeError("Expected a public HTTPS server.");
+  const connection = reactive<McpConnection>({
+    id: "public",
+    label: url.host,
+    url: url.href,
+    status: "authorizing",
+  });
+  const session = openSession(connection);
+  const client = adapter([connection], new Map([[connection.id, session]]));
+  if (!url.search && !url.hash) {
+    try {
+      client.drafts = window.localStorage;
+    } catch {
+      // Storage can be disabled. Inputs still work for this visit.
+    }
+  }
+  return { client, initialize: () => session.initialize(), dispose: () => session.close() };
 }

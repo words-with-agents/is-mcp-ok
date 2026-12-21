@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createApp, createSSRApp, h } from "vue";
+import { createApp, createSSRApp, h, nextTick } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { MCP_CLIENT_LABELS, mcpReport } from "is-mcp-ok";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -167,10 +167,11 @@ describe("the MCP check's reading of an answer", () => {
     });
   });
 
-  it("copies one reproducible check without the report or tool names", () => {
-    expect(mcpFixPrompt(check, URL)).toBe(
-      `Run \`npx is-mcp-ok@latest ${URL}\` and fix the reported MCP errors and warnings. Rerun it to verify the fixes.`,
-    );
+  it("copies a reproducible check with one removable line per issue and no tool names", () => {
+    const prompt = mcpFixPrompt(check, URL);
+    expect(prompt).toContain(`npx is-mcp-ok@latest ${URL}`);
+    expect(prompt.match(/^- MCP\d+/gm)?.sort()).toEqual(["- MCP0001", "- MCP0005"]);
+    expect(prompt).not.toContain("fetch_everything");
   });
 
   it.each([undefined, "/session#s=recording"])(
@@ -385,7 +386,7 @@ describe("the MCP check page on a server", () => {
   it("lists warnings by problem and opens just the first fix", async () => {
     const html = await render({ url: URL, result: mcpReport(deepWiki), canSample: true });
     expect(html).toContain('aria-label="Problems"');
-    expect(html).toContain("3 tools · Directory review");
+    expect(html).toContain("3 tools · Claude connector directory");
     expect(html).toContain("Missing safety hints");
     expect(html).toContain("Missing display titles");
     expect(html).toContain("ChatGPT</b> (note)");
@@ -658,4 +659,36 @@ describe("the MCP check page on a server", () => {
     expect(html).toContain('href="https://github.com/words-with-agents/is-mcp-ok"');
     expect(html).not.toContain("loadsheet");
   });
+});
+
+it("returns to the selected report view after browsing the live catalog", async () => {
+  vi.doMock("../../app/lib/inspector", () => ({
+    openCatalog: () => ({
+      client: {
+        connections: [{ id: "public", label: "Example", status: "connected" }],
+        list: async () => [],
+      },
+      initialize: vi.fn(),
+      dispose: vi.fn(),
+    }),
+  }));
+  const root = document.createElement("div");
+  const result = mcpReport(deepWiki);
+  const app = createApp(() => h(Mcp, { url: URL, result }));
+  const button = (label: string) =>
+    [...root.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(label));
+  try {
+    app.mount(root);
+    button("Tools")!.click();
+    await nextTick();
+    expect(root.querySelector("nav [aria-current]")?.textContent).toContain("Tools");
+    button("Open live catalog")!.click();
+    await vi.waitFor(() => expect(button("Back to report")).toBeTruthy());
+    button("Back to report")!.click();
+    await nextTick();
+    expect(root.querySelector("nav [aria-current]")?.textContent).toContain("Tools");
+  } finally {
+    app.unmount();
+    vi.doUnmock("../../app/lib/inspector");
+  }
 });

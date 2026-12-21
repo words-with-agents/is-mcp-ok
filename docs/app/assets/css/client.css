@@ -278,7 +278,7 @@
     font-weight: 500;
   }
   &.mc-saved .mc-rail {
-    width: 10rem;
+    width: 3.5rem;
     padding-inline-start: 0;
   }
   .mc-report-body {
@@ -320,6 +320,98 @@
         inset-inline-start: 0;
         inset-inline-end: auto;
       }
+    }
+  }
+  .mc-empty-skills {
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    gap: 12px;
+    margin: auto;
+    padding: clamp(20px, 6cqi, 64px);
+    max-width: 42ch;
+    line-height: 1.55;
+    color: var(--muted-foreground);
+  }
+  .mc-empty-skills svg {
+    width: 32px;
+    height: 32px;
+  }
+  .mc-empty-skills h2 {
+    color: var(--foreground);
+  }
+  .mc-index {
+    width: clamp(13rem, 22cqi, 18rem);
+    flex: none;
+    overflow: auto;
+    padding: 10px 8px;
+    border-inline-end: 1px solid var(--border);
+  }
+  .mc-dock {
+    position: relative;
+    flex: none;
+    width: 3.5rem;
+  }
+  @container mcp-client (width > 47rem) {
+    .mc-dock .mc-icons {
+      position: absolute;
+      inset-block: 0;
+      z-index: 4;
+      width: 100%;
+      background: var(--background);
+    }
+    .mc-dock .mc-icons:is(:hover, :focus-within) {
+      width: 16rem;
+      box-shadow: 6px 0 16px #0001;
+    }
+    .mc-icons:not(:hover, :focus-within) {
+      .mc-account-row > .mc-reload,
+      .mc-account-text,
+      .mc-catalog-row > :not(:first-child) {
+        display: none;
+      }
+      .mc-rail-button {
+        overflow: hidden;
+        white-space: nowrap;
+        gap: 24px;
+        padding-inline: 11px;
+      }
+      .mc-accounts > button {
+        padding-inline: 5px;
+      }
+    }
+    .mc-icons .mc-catalog-row:first-child {
+      padding-bottom: 8px;
+      margin-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .mc-icons .mc-catalog-row:nth-last-child(2) {
+      margin-top: auto;
+    }
+  }
+  @container mcp-client (width > 51rem) {
+    &.mc-saved .mc-rail {
+      position: relative;
+      padding-inline: 8px;
+    }
+    &.mc-saved .mc-rail nav {
+      position: absolute;
+      inset: 0 auto auto 0;
+      width: 100%;
+      padding: 8px;
+      background: var(--background);
+      z-index: 3;
+    }
+    &.mc-saved .mc-rail nav:is(:hover, :focus-within) {
+      width: 10rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    &.mc-saved .mc-rail nav:not(:hover, :focus-within) button {
+      overflow: hidden;
+      gap: 26px;
+      padding-inline: 11px;
+      white-space: nowrap;
     }
   }
   .mc-workspace {
@@ -435,7 +527,7 @@
     padding: 12px;
   }
   .mc-menu,
-  .mc-workspace.mc-collapsed .mc-rail {
+  .mc-workspace.mc-collapsed :is(.mc-dock, .mc-index) {
     display: none;
   }
   .mc-workspace.mc-collapsed {
@@ -506,6 +598,69 @@
     -webkit-line-clamp: 2;
     overflow: hidden;
     mask-image: linear-gradient(black 52%, transparent 114%);
+  }
+  &.mc-public {
+    height: clamp(28rem, 72dvh, 60rem);
+    border-block: 1px solid var(--border);
+  }
+  .mc-tool-tabs,
+  .mc-draft {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .mc-draft {
+    justify-content: space-between;
+    color: var(--muted-foreground);
+  }
+  .mc-tool-tabs {
+    border-bottom: 1px solid var(--border);
+  }
+  .mc-tool-tabs button {
+    padding-block: 10px;
+    color: var(--muted-foreground);
+    border-bottom: 2px solid transparent;
+  }
+  .mc-tool-tabs button[aria-pressed="true"] {
+    border-color: currentColor;
+    color: var(--foreground);
+  }
+  .mc-execute {
+    display: grid;
+    gap: 16px;
+  }
+  .mc-parameters {
+    margin-block: 16px;
+    overflow-wrap: anywhere;
+  }
+  .mc-parameters > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 12px;
+    padding: 12px 0;
+    border-top: 1px solid var(--border);
+  }
+  .mc-parameters dt code {
+    color: var(--foreground);
+  }
+  .mc-parameters small,
+  .mc-description > small {
+    display: block;
+  }
+  [data-cost] {
+    position: relative;
+  }
+  [data-cost]:is(:hover, :focus)::after {
+    content: attr(data-cost);
+    position: absolute;
+    inset: auto 0 100% auto;
+    pointer-events: none;
+    background: var(--background);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 12px;
+    color: var(--foreground);
   }
   .mc-operation {
     gap: 14px;
@@ -758,10 +913,18 @@
     .mc-workspace {
       flex-direction: column;
     }
-    .mc-workspace:not(.mc-open) .mc-rail,
-    .mc-workspace.mc-open > :not(.mc-rail),
+    .mc-workspace:not(.mc-open) :is(.mc-dock, .mc-index),
+    .mc-workspace.mc-open > :not(.mc-dock, .mc-index),
     .mc-shell > .mc-loading {
       display: none;
+    }
+    .mc-workspace.mc-open {
+      overflow: auto;
+    }
+    .mc-dock,
+    .mc-index {
+      width: 100%;
+      overflow: visible;
     }
     .mc-workspace .mc-rail {
       width: 100%;

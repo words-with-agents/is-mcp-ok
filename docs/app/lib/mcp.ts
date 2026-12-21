@@ -423,7 +423,12 @@ export function problemTools(problem: McpProblem) {
 
 export function mcpFixPrompt(r: McpCheck, url: string): string {
   const command = localCommand(url, r.signedIn ? "login" : undefined);
-  return `Run \`${command}\` and fix the reported MCP errors and warnings. Rerun it to verify the fixes.`;
+  const issues = mcpProblems(r).filter((p) => p.severity !== "info");
+  return [
+    `Run \`${command}\` and fix only these issues. Rerun it to verify.`,
+    "",
+    ...issues.map((p) => `- ${p.code} — ${problemLabel(p)}`),
+  ].join("\n");
 }
 
 /**
