@@ -177,6 +177,9 @@ it("drops a stale list when the account changes and respects missing capabilitie
   };
   const { root, click, ready } = mount({ client: { connections: [account, peer], list } });
   await vi.waitFor(() => expect(list).toHaveBeenCalledOnce());
+  const index = root.querySelector<HTMLElement>(".mc-index")!;
+  expect(index.style.display).not.toBe("none");
+  expect(index.querySelector(".mc-loading")).toBeTruthy();
   await click(".mc-accounts > button");
   await click("aside button:not([aria-current])");
   await ready();
@@ -184,6 +187,7 @@ it("drops a stale list when the account changes and respects missing capabilitie
   pending.resolve([{ name: "private" }]);
   await nextTick();
   expect(root.textContent).not.toContain("private");
+  expect(root.querySelector(".mc-index .mc-loading")).toBeNull();
   expect(root.querySelector(".mc-rail nav")?.textContent).not.toContain("Prompts");
   await click(".mc-entry");
   expect(root.querySelector(".mc-run")).toBeNull();

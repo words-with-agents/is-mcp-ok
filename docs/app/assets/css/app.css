@@ -769,6 +769,7 @@
 }
 :where(.ismcpok) .mc-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   [data-slot="button"] {
@@ -1186,12 +1187,19 @@
   flex: 1;
 }
 :where(.ismcpok) .mc-report .w {
-  max-width: 1280px;
+  --report-gutter: clamp(16px, 2vw, 24px);
+  max-width: none;
+  padding-inline: var(--report-gutter);
 }
 :where(.ismcpok) .mc-report .mc {
   display: flex;
   flex-direction: column;
   padding-bottom: 0;
+}
+@media (min-width: 821px) {
+  :where(.ismcpok) .mc-report .mc > .mc-client {
+    margin-inline-start: calc(-1 * var(--report-gutter));
+  }
 }
 :where(.ismcpok) .mc-report .mc-report-body {
   display: flex;
@@ -1261,7 +1269,7 @@
 }
 :where(.ismcpok) .mc-split {
   display: grid;
-  grid-template-columns: 29% minmax(0, 1fr);
+  grid-template-columns: min(29%, 20rem) minmax(0, 1fr);
   > .mc-select {
     display: none;
   }
@@ -1301,6 +1309,7 @@
     font-weight: 420;
   }
   .mc-probs {
+    max-width: 54rem;
     padding-left: clamp(20px, 3.6vw, 42px);
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1312,7 +1321,6 @@
   &.mc-single {
     display: block;
     max-width: 760px;
-    margin-inline: auto;
   }
   &.mc-single .mc-probs {
     padding: 0;

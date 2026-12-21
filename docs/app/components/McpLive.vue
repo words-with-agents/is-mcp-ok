@@ -65,7 +65,6 @@ const pages = computed(() =>
     (tab) => props.available.includes(tab),
   ),
 );
-const browsing = computed(() => props.active === kind.value && items.value.length > 0);
 watch(
   groups,
   (available) =>
@@ -117,6 +116,13 @@ const results = ref<Record<string, Result>>({});
 let batch: AbortController | undefined;
 
 const listKind = computed(() => (kind.value === "skills" ? "resources" : kind.value));
+const browsing = computed(
+  () =>
+    props.active === kind.value &&
+    (items.value.length > 0 ||
+      requests.has(listKind.value) ||
+      (kind.value === "resources" && requests.has("resource-templates"))),
+);
 const action = computed(
   () => ({ prompts: "Get prompt", resources: "Read", tools: "Run tool" })[listKind.value],
 );
@@ -455,6 +461,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <div v-show="browsing" class="mc-index">
+      <div v-if="!items.length && browsing" class="mc-loading" aria-hidden="true" />
       <McpCatalog
         v-for="group in groups"
         v-show="active === group.kind"
