@@ -90,3 +90,18 @@ test("returns undefined for a schema that is not an object", () => {
   expect(reduceCodexInputSchema(undefined)).toBeUndefined();
   expect(reduceCodexInputSchema([])).toBeUndefined();
 });
+
+test("ignores __proto__ as a schema keyword without inheriting a description", () => {
+  const input = JSON.parse('{"type":"object","__proto__":{"description":"hello"}}');
+  const expected = { type: "object", properties: {} };
+  const result = reduceCodexInputSchema(input, jsonBytes(expected));
+  expect(result?.schema).toEqual(expected);
+  expect(result?.passes).toEqual([]);
+});
+
+test("counts a property named __proto__ in the reduced schema", () => {
+  const input = JSON.parse('{"type":"object","properties":{"__proto__":{"type":"string"}}}');
+  const result = reduceCodexInputSchema(input);
+  expect(result?.schema).toEqual(input);
+  expect(result?.bytes).toBe(jsonBytes(input));
+});

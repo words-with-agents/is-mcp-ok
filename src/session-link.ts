@@ -1,4 +1,5 @@
 import { checkMcpSession, type McpSessionCheck } from "./input.ts";
+import { MCP_SESSION_LINK_MAX } from "./session-link-limit.ts";
 import type { McpSession } from "./types.ts";
 
 /**
@@ -10,12 +11,6 @@ import type { McpSession } from "./types.ts";
 
 /** The page that reads a session link, and takes a dropped `mcp-session.json`. */
 export const MCP_SESSION_PAGE = "https://ismcpok.dev/session";
-
-/**
- * The longest link `mcpSessionLink` makes, in characters. Browsers take longer URLs, but past this
- * a link is hard to paste from a terminal or a chat, so a larger session goes onto the page as a file.
- */
-export const MCP_SESSION_LINK_MAX = 32 * 1024;
 
 /** The most bytes a link may inflate to: a few kilobytes of fragment can't fill the tab or a Worker. */
 const MAX_INFLATED_BYTES = 16 * 1024 * 1024;

@@ -61,12 +61,8 @@ export {
   type McpReport,
   type McpReportOptions,
 } from "./report.ts";
-export {
-  MCP_SESSION_LINK_MAX,
-  MCP_SESSION_PAGE,
-  mcpSessionLink,
-  readMcpSessionLink,
-} from "./session-link.ts";
+export { MCP_SESSION_LINK_MAX } from "./session-link-limit.ts";
+export { MCP_SESSION_PAGE, mcpSessionLink, readMcpSessionLink } from "./session-link.ts";
 export { checkMcpToolResult, type CheckMcpToolResultOptions } from "./result.ts";
 export { walkSchema, type SchemaNode } from "./schema.ts";
 export { claudeTokens, MCP_CHARS_PER_TOKEN } from "./tokens.ts";

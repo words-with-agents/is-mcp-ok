@@ -11,16 +11,16 @@ import {
   resolveProfile,
   withFlag,
 } from "readerly";
-import {
-  isMcpHeaderName,
-  mcpDocsUrl,
-  type McpAdvice,
-  type McpAnswer,
-  type McpBudgetDiff,
-  type McpBudgetDiffTool,
-  type McpDiagnostic,
-  type McpFinding,
-} from "../index.ts";
+import { mcpDocsUrl } from "../docs-url.ts";
+import { isMcpHeaderName } from "../endpoint.ts";
+import type {
+  McpAdvice,
+  McpAnswer,
+  McpBudgetDiff,
+  McpBudgetDiffTool,
+  McpDiagnostic,
+  McpFinding,
+} from "../types.ts";
 import pkg from "../../package.json" with { type: "json" };
 
 const TOOL = "is-mcp-ok";
@@ -199,14 +199,3 @@ export function logSections<Result extends object>(
 ): void {
   for (const line of sections.flat()) out.log(line);
 }
-
-/** The reader flags readerly reads, for the help after `--json`. */
-export const OUTPUT_HELP = `  --format <name>         text, agent, json or jsonl. Without it, a coding agent gets agent, a
-                          compact report of at most 8,000 characters, and anyone else text; on
-                          GitHub Actions, text adds an annotation for each finding in a file
-  --full                  Print every finding with its docs link, past any limit
-  --max-chars <n>         Cut the agent report at <n> characters instead of 8,000
-  --quiet                 Leave the info findings, the budget and the answers out of text
-  --verbose               Print on stderr why each output setting was picked
-  --color, --no-color     Color text, or don't
-`;

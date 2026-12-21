@@ -1,3 +1,4 @@
+import { isMcpClient, MCP_CLIENTS } from "./clients-list.ts";
 import { checkMcpClientLimits, type CheckMcpClientLimitsOptions } from "./check.ts";
 import { declaredHintFix } from "./clients/claude-directory.ts";
 import { mcpEndpointLabel } from "./endpoint.ts";
@@ -44,14 +45,7 @@ export const MCP_CLIENT_LABELS: Record<McpClient, string> = {
   "copilot-studio": "Copilot Studio",
 };
 
-export function isMcpClient(id: string): id is McpClient {
-  return Object.hasOwn(MCP_CLIENT_LABELS, id);
-}
-
-/** Every client the rules cover, in the order of `MCP_CLIENT_LABELS`. */
-export const MCP_CLIENTS: readonly McpClient[] = Object.freeze(
-  Object.keys(MCP_CLIENT_LABELS).filter(isMcpClient),
-);
+export { isMcpClient, MCP_CLIENTS };
 
 export interface CheckMcpToolListOptions extends CheckMcpClientLimitsOptions {
   /** The server's endpoint. Findings name the server by its origin when it has no name. */
