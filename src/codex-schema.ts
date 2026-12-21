@@ -88,8 +88,12 @@ function cloneJsonObject(source: JsonObject): JsonObject {
   return copy;
 }
 
+// JSON.stringify escapes every byte below 0x20, so printable ASCII matches every 1-byte output.
+const NON_ASCII = /[^\u0020-\u007E]/;
+
 function jsonBytes(value: unknown): number {
   const text = JSON.stringify(value);
+  if (!NON_ASCII.test(text)) return text.length;
   let bytes = 0;
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
