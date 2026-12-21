@@ -528,3 +528,20 @@ test("aborts a stalled response stream at timeout even when custom fetch ignores
   ).rejects.toThrow("tools/list got no complete response within 40 ms.");
   expect(canceled).toBe(true);
 }, 1_000);
+
+test("handles cancellation that errors the response before the first read", async () => {
+  const controller = new AbortController();
+  const reason = new Error("cancelled");
+  const fetch: typeof globalThis.fetch = async () => {
+    const body = new ReadableStream({
+      start(stream) {
+        controller.abort(reason);
+        stream.error(controller.signal.reason);
+      },
+    });
+    return new Response(body);
+  };
+  await expect(
+    fetchMcpToolList("https://example.test/mcp", { fetch, signal: controller.signal }),
+  ).rejects.toBe(reason);
+});

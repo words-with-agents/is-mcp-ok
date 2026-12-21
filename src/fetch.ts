@@ -419,6 +419,7 @@ async function* chunks(body: Response["body"], budget: ByteBudget, signal?: Abor
   const reader = body.getReader();
   try {
     for (;;) {
+      signal?.throwIfAborted();
       const { done, value } = await (signal ? abortable(reader.read(), signal) : reader.read());
       if (done) return;
       budget.left -= value.byteLength;
