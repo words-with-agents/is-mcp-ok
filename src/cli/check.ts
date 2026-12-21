@@ -239,7 +239,7 @@ async function checkReport(
       "calls the read-only tools in samples.json and checks their answers",
     );
   if (!url && list.calls?.length)
-    out.next(rerunWith(argv, "--web"), "prints a link that opens this report on ismcpok.dev");
+    out.next(rerunWith([target], "--web"), "prints a link that opens this report on ismcpok.dev");
 
   const errors = report.diagnostics.filter((d) => d.severity === "error").length;
   const warnings = report.diagnostics.filter((d) => d.severity === "warn").length;

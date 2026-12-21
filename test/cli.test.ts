@@ -667,6 +667,14 @@ describe("is-mcp-ok with recorded calls", () => {
     expect(result.stderr).not.toContain(S);
   });
 
+  it("suggests --web with only the session file", async () => {
+    const file = await writeList("session-link", session);
+    for (const flags of [["--client", "codex"], ["--copilot-studio-standard"]]) {
+      const result = await run(file, ...flags);
+      expect(result.stdout).toContain(`is-mcp-ok ${file} --web`);
+    }
+  });
+
   it("--web prints only a link to ismcpok.dev that carries the session in its fragment", async () => {
     const result = await run(await writeList("session-web", session), "--web");
     expect(result.status).toBe(0);
