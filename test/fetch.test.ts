@@ -479,3 +479,52 @@ test("fetchMcpSession does not dispatch later calls after exhausting the respons
     { name: "fetch_page", reason: "budget-exhausted" },
   ]);
 });
+
+test("replaces default Accept and Content-Type headers case-insensitively", async () => {
+  const seen: Array<{ accept: string | null; contentType: string | null }> = [];
+  const fetch: typeof globalThis.fetch = async (_url, init) => {
+    const headers = new Headers(init?.headers);
+    seen.push({ accept: headers.get("accept"), contentType: headers.get("content-type") });
+    const message = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
+    if (message.method === "notifications/initialized") return new Response(null, { status: 202 });
+    return Response.json({
+      jsonrpc: "2.0",
+      id: message.id,
+      result: message.method === "initialize" ? initialize : { tools: [] },
+    });
+  };
+  await fetchMcpToolList("https://example.test/mcp", {
+    fetch,
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json; charset=utf-8",
+    },
+  });
+  expect(seen[0]).toEqual({
+    accept: "application/json",
+    contentType: "application/json; charset=utf-8",
+  });
+});
+
+test("aborts a stalled response stream at timeout even when custom fetch ignores signal", async () => {
+  let canceled = false;
+  const fetch: typeof globalThis.fetch = async (_url, init) => {
+    const message = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
+    if (message.method === "notifications/initialized") return new Response(null, { status: 202 });
+    if (message.method === "initialize")
+      return Response.json({ jsonrpc: "2.0", id: message.id, result: initialize });
+    return new Response(
+      new ReadableStream({
+        start() {},
+        cancel() {
+          canceled = true;
+        },
+      }),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+  };
+  await expect(
+    fetchMcpToolList("https://example.test/mcp", { fetch, timeout: 40, deadline: 500 }),
+  ).rejects.toThrow("tools/list got no complete response within 40 ms.");
+  expect(canceled).toBe(true);
+}, 1_000);

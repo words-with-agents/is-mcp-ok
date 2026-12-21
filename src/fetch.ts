@@ -220,23 +220,25 @@ export function createRequester(
     const result = new Headers({
       accept: "application/json, text/event-stream",
       "content-type": "application/json",
-      ...options.headers,
     });
+    for (const [name, value] of Object.entries(options.headers ?? {})) result.set(name, value);
     if (session.sessionId) result.set("mcp-session-id", session.sessionId);
     if (session.protocolVersion) result.set("mcp-protocol-version", session.protocolVersion);
     return result;
   }
-  async function send(method: "POST" | "DELETE", body?: unknown) {
+  const requestSignal = () =>
+    AbortSignal.any([
+      AbortSignal.timeout(timeout),
+      deadline,
+      ...(options.signal ? [options.signal] : []),
+    ]);
+  async function send(method: "POST" | "DELETE", body?: unknown, signal = requestSignal()) {
     return fetch(url, {
       method,
       headers: headers(),
       body: body === undefined ? undefined : JSON.stringify(body),
       redirect: "manual",
-      signal: AbortSignal.any([
-        AbortSignal.timeout(timeout),
-        deadline,
-        ...(options.signal ? [options.signal] : []),
-      ]),
+      signal,
     });
   }
   async function close() {
@@ -249,8 +251,12 @@ export function createRequester(
     }
   }
   /** POSTs a JSON-RPC message and returns the response once its status is 2xx. */
-  async function postMessage(method: string, body: unknown): Promise<Response> {
-    const response = await send("POST", body);
+  async function postMessage(
+    method: string,
+    body: unknown,
+    signal?: AbortSignal,
+  ): Promise<Response> {
+    const response = await send("POST", body, signal);
     if (!response.ok) {
       cancelBody(response);
       const auth = response.status === 401 || response.status === 403;
@@ -304,7 +310,13 @@ export function createRequester(
         method,
         ...(params === undefined ? {} : { params }),
       };
-      const message = await readMessage(await postMessage(method, body), requestId, budget);
+      const signal = requestSignal();
+      const message = await readMessage(
+        await postMessage(method, body, signal),
+        requestId,
+        budget,
+        signal,
+      );
       if (message.error) {
         if (isRecord(message.error) && typeof message.error.code === "number")
           throw new McpRpcError(method, message.error.code);
@@ -378,11 +390,12 @@ async function readMessage(
   response: Response,
   id: number,
   budget: ByteBudget,
+  signal?: AbortSignal,
 ): Promise<JsonRpcResponse> {
   const type = response.headers.get("content-type") ?? "";
   const message = type.toLowerCase().includes("text/event-stream")
-    ? await readEventStream(response.body, id, budget)
-    : matchingMessage(await readBody(response.body, budget), id);
+    ? await readEventStream(response.body, id, budget, signal)
+    : matchingMessage(await readBody(response.body, budget, signal), id);
   if (message) return message;
   throw new McpFetchError(
     `The server sent no JSON-RPC response for request ${id}.`,
@@ -390,13 +403,23 @@ async function readMessage(
   );
 }
 
+/** Settles with `promise`, or rejects with the signal's reason once it aborts, whether or not `fetch` honours it. */
+function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
+}
+
 /** Yields the body's chunks, failing once they pass what is left of `maxBytes`. */
-async function* chunks(body: Response["body"], budget: ByteBudget) {
+async function* chunks(body: Response["body"], budget: ByteBudget, signal?: AbortSignal) {
   if (!body) return;
   const reader = body.getReader();
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await (signal ? abortable(reader.read(), signal) : reader.read());
       if (done) return;
       budget.left -= value.byteLength;
       if (budget.left < 0)
@@ -413,10 +436,15 @@ async function* chunks(body: Response["body"], budget: ByteBudget) {
   }
 }
 
-export async function readBody(body: Response["body"], budget: ByteBudget): Promise<string> {
+export async function readBody(
+  body: Response["body"],
+  budget: ByteBudget,
+  signal?: AbortSignal,
+): Promise<string> {
   const decoder = new TextDecoder();
   let text = "";
-  for await (const chunk of chunks(body, budget)) text += decoder.decode(chunk, { stream: true });
+  for await (const chunk of chunks(body, budget, signal))
+    text += decoder.decode(chunk, { stream: true });
   return text + decoder.decode();
 }
 
@@ -427,12 +455,17 @@ function matchingMessage(text: string, id: number): JsonRpcResponse | undefined 
   }
 }
 
-async function readEventStream(body: Response["body"], id: number, budget: ByteBudget) {
+async function readEventStream(
+  body: Response["body"],
+  id: number,
+  budget: ByteBudget,
+  signal?: AbortSignal,
+) {
   const decoder = new TextDecoder();
   let line = "";
   let skipLF = false;
   let data: string[] = [];
-  for await (const chunk of chunks(body, budget)) {
+  for await (const chunk of chunks(body, budget, signal)) {
     for (const character of decoder.decode(chunk, { stream: true })) {
       const ignore = skipLF && character === "\n";
       skipLF = character === "\r";
