@@ -503,7 +503,7 @@ function removeDottedPrefixes(value: unknown): Removal | undefined {
     }
     if (!isRecord(node)) return node;
     const objectKeys = Object.keys(node);
-    const sig = objectKeys.join("\0");
+    const sig = JSON.stringify(objectKeys);
     let plan = planCache.get(sig);
     if (!plan) {
       plan = prefixPlan(objectKeys, prefixes, cachedPrefix);
@@ -609,17 +609,6 @@ function isEmpty(value: unknown): boolean {
 
 function isColorValue(field: unknown): boolean {
   if (typeof field !== "string" || field.length < 4) return false;
-  const first = field.charCodeAt(0);
-  if (
-    first > 32 &&
-    first !== 35 &&
-    first !== 114 &&
-    first !== 82 &&
-    first !== 104 &&
-    first !== 72
-  ) {
-    return false;
-  }
   const trimmed = field.trim();
   if (trimmed.length < 4) return false;
   const c = trimmed.charCodeAt(0);
@@ -646,17 +635,12 @@ function uuidCount(value: unknown): number {
   return Array.isArray(value) ? value.length : 1;
 }
 
-const acceptsIdsCache = new WeakMap<readonly McpTool[], boolean>();
-
 /**
  * Whether any listed tool takes an id: a `format: "uuid"` or UUID-shaped `pattern`, or a property
  * named like `id`, `orderId` or `order_ids`, at any depth of its input schema.
  */
 function acceptsIds(tools: readonly McpTool[]): boolean {
-  const cached = acceptsIdsCache.get(tools);
-  if (cached !== undefined) return cached;
-  let found = false;
-  outer: for (const tool of tools) {
+  for (const tool of tools) {
     const stack: unknown[] = [tool.inputSchema];
     while (stack.length) {
       const schema = stack.pop();
@@ -664,16 +648,11 @@ function acceptsIds(tools: readonly McpTool[]): boolean {
       if (
         schema.format === "uuid" ||
         (typeof schema.pattern === "string" && /[\da-f]\{8\}/i.test(schema.pattern))
-      ) {
-        found = true;
-        break outer;
-      }
+      )
+        return true;
       if (isRecord(schema.properties)) {
         for (const [key, child] of Object.entries(schema.properties)) {
-          if (ID_PROPERTY.test(key)) {
-            found = true;
-            break outer;
-          }
+          if (ID_PROPERTY.test(key)) return true;
           stack.push(child);
         }
       }
@@ -684,8 +663,7 @@ function acceptsIds(tools: readonly McpTool[]): boolean {
       }
     }
   }
-  acceptsIdsCache.set(tools, found);
-  return found;
+  return false;
 }
 
 /** Count JSON whitespace without changing number or string spellings. */

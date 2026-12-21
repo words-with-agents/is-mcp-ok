@@ -249,3 +249,23 @@ test("a cause never counts for more than the whole answer", () => {
   expect(uuid.share).toBeLessThanOrEqual(1);
   expect(removable.tokens).toBeLessThanOrEqual(uuid.tokens);
 });
+
+test("rechecks UUID advice after a tool schema changes", () => {
+  const properties: Record<string, { type: string }> = {};
+  const tools: McpTool[] = [{ name: "get", inputSchema: { type: "object", properties } }];
+  expect(ids(fixtures.uuid.fail, { tools })).toEqual(["uuid"]);
+  properties.id = { type: "string" };
+  expect(ids(fixtures.uuid.fail, { tools })).toEqual([]);
+});
+
+test("keeps prefix clash plans distinct for keys containing NUL", () => {
+  const rows = [{ "a.id\0id": 1 }, { "a.id": 2, id: 3 }];
+  const call = textCall("search", JSON.stringify(rows));
+  expect(answerCauses(call, context).causes).toMatchObject([
+    { cause: "dotted-prefix", chars: 2, count: 1 },
+  ]);
+});
+
+test("trims Unicode whitespace before matching colors", () => {
+  expect(ids(textCall("search", '{"color":"\u00a0#fff"}'))).toEqual(["color"]);
+});
