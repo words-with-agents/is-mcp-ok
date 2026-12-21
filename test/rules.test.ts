@@ -202,7 +202,10 @@ describe("rule details", () => {
     const inputSchema = object({ limit: { type: "number", maximum: 10 } });
     const covered = tool({ name: "covered", description: "Max 10", inputSchema });
     const missing = tool({ name: "missing", description: "Limit", inputSchema });
-    for (const tools of [[covered, missing], [missing, covered]]) {
+    for (const tools of [
+      [covered, missing],
+      [missing, covered],
+    ]) {
       const findings = hits("codex/dropped-constraints", { tools });
       expect(findings.map((finding) => finding.tool)).toEqual(["missing"]);
     }
