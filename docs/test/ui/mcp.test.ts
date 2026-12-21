@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createApp, createSSRApp, h } from "vue";
+import { createApp, createSSRApp, h, nextTick } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { MCP_CLIENT_LABELS, mcpReport } from "is-mcp-ok";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -659,4 +659,36 @@ describe("the MCP check page on a server", () => {
     expect(html).toContain('href="https://github.com/words-with-agents/is-mcp-ok"');
     expect(html).not.toContain("loadsheet");
   });
+});
+
+it("returns to the selected report view after browsing the live catalog", async () => {
+  vi.doMock("../../app/lib/inspector", () => ({
+    openCatalog: () => ({
+      client: {
+        connections: [{ id: "public", label: "Example", status: "connected" }],
+        list: async () => [],
+      },
+      initialize: vi.fn(),
+      dispose: vi.fn(),
+    }),
+  }));
+  const root = document.createElement("div");
+  const result = mcpReport(deepWiki);
+  const app = createApp(() => h(Mcp, { url: URL, result }));
+  const button = (label: string) =>
+    [...root.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(label));
+  try {
+    app.mount(root);
+    button("Tools")!.click();
+    await nextTick();
+    expect(root.querySelector("nav [aria-current]")?.textContent).toContain("Tools");
+    button("Open live catalog")!.click();
+    await vi.waitFor(() => expect(button("Back to report")).toBeTruthy());
+    button("Back to report")!.click();
+    await nextTick();
+    expect(root.querySelector("nav [aria-current]")?.textContent).toContain("Tools");
+  } finally {
+    app.unmount();
+    vi.doUnmock("../../app/lib/inspector");
+  }
 });

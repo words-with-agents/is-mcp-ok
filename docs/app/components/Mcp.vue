@@ -401,9 +401,9 @@ const ask = computed(() =>
                 >
               </template>
             </McpClient>
-            <KeepAlive v-else>
+            <KeepAlive>
               <McpClient
-                v-if="!step"
+                v-if="!step && !connected"
                 :report="r"
                 :server="session ? url : host"
                 :anchor="anchor"
