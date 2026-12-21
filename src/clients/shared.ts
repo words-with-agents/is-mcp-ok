@@ -35,7 +35,7 @@ export function assumedNote(server: { assumed: boolean }): string {
 interface SchemaRunCache {
   readonly nodes: Map<McpJsonSchema, readonly IndexedSchemaNode[]>;
   readonly codex: Map<McpJsonSchema, CodexSchemaReduction | undefined>;
-  readonly proseWithDesc: Map<IndexedSchemaNode, string>;
+  readonly proseWithDesc: Map<McpTool, Map<IndexedSchemaNode, string>>;
   readonly proseToolOnly: Map<McpTool, string>;
 }
 
@@ -119,6 +119,7 @@ export function droppedConstraintsHit(
 ) {
   const nodes = cachedSchemaNodes(tool.inputSchema, context);
   const cache = context ? runCaches.get(context) : undefined;
+  let toolProse = descriptionsReachModel ? cache?.proseWithDesc.get(tool) : undefined;
   const keywords = new Set<string>();
   const pointers: string[] = [];
   for (let index = 0; index < nodes.length;) {
@@ -138,10 +139,13 @@ export function droppedConstraintsHit(
       if (isVacuousSizeMinimum(keyword, value)) continue;
       if (prose === undefined) {
         if (descriptionsReachModel) {
-          prose = cache?.proseWithDesc.get(node);
+          prose = toolProse?.get(node);
           if (prose === undefined) {
             prose = nodeProse(tool, node, true);
-            cache?.proseWithDesc.set(node, prose);
+            if (cache) {
+              if (!toolProse) cache.proseWithDesc.set(tool, (toolProse = new Map()));
+              toolProse.set(node, prose);
+            }
           }
         } else {
           prose = cache?.proseToolOnly.get(tool);
