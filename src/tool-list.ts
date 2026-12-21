@@ -30,6 +30,10 @@ export const MCP_TOOL_LIST_CODES: readonly McpCode[] = [
   "MCP0010",
 ];
 
+const CODE_ORDER = new Map<McpCode, number>(
+  MCP_TOOL_LIST_CODES.map((code, index) => [code, index]),
+);
+
 /** Coding agents are named by whohosts, so their ids and labels match the `skills` CLI's. */
 const agentLabel = (id: McpAgentClient): string => getHost(id)?.name ?? id;
 
@@ -129,19 +133,35 @@ export function checkMcpToolList(
     (options.url === undefined ? undefined : mcpEndpointLabel(options.url)) ??
     "an MCP server";
   const diagnostics: McpDiagnostic[] = [];
-  const byTool = groupByTool(findings);
+  const byTool = new Map<string | undefined, McpFinding[]>();
+  const byEffect = new Map<McpEffect, Map<string | undefined, McpFinding[]>>();
+  for (const finding of findings) {
+    let toolGroup = byTool.get(finding.tool);
+    if (!toolGroup) byTool.set(finding.tool, (toolGroup = []));
+    toolGroup.push(finding);
+
+    let effectMap = byEffect.get(finding.effect);
+    if (!effectMap) byEffect.set(finding.effect, (effectMap = new Map()));
+    let effectGroup = effectMap.get(finding.tool);
+    if (!effectGroup) effectMap.set(finding.tool, (effectGroup = []));
+    effectGroup.push(finding);
+  }
   for (const tool of list.tools) {
     // When MCP0010 explains annotations that aren't ToolAnnotations, a missing title or hint in
     // them would point the author at the wrong fix.
-    const replaced = codes.has("MCP0010") && !!annotationsProblem(tool);
+    const problem = annotationsProblem(tool);
+    const replaced = codes.has("MCP0010") && !!problem;
     const grouped = byTool.get(tool.name) ?? [];
     const wire = replaced
       ? grouped.filter((finding) => !finding.pointer?.startsWith("/annotations"))
       : grouped;
-    diagnostics.push(...toolDiagnostics(tool, wire, toolLabel(tool, label)));
+    diagnostics.push(...toolDiagnostics(tool, wire, toolLabel(tool, label), problem));
   }
   for (const limit of CLIENT_LIMITS) {
-    for (const [tool, grouped] of groupByTool(findings.filter((f) => f.effect === limit.effect))) {
+    if (!codes.has(limit.code)) continue;
+    const groupedByTool = byEffect.get(limit.effect);
+    if (!groupedByTool) continue;
+    for (const [tool, grouped] of groupedByTool) {
       const kept =
         tool !== undefined && defined.has(tool)
           ? grouped.filter((finding) => !repeatsValidName(finding, tool))
@@ -151,10 +171,7 @@ export function checkMcpToolList(
   }
   return diagnostics
     .filter((diagnostic) => codes.has(diagnostic.code))
-    .sort(
-      (left, right) =>
-        MCP_TOOL_LIST_CODES.indexOf(left.code) - MCP_TOOL_LIST_CODES.indexOf(right.code),
-    );
+    .sort((left, right) => (CODE_ORDER.get(left.code) ?? -1) - (CODE_ORDER.get(right.code) ?? -1));
 }
 
 function reportedServerName(list: McpToolList, alias: string | undefined): string | undefined {
@@ -177,7 +194,12 @@ const TYPE_FIX =
 const SCHEMA_FIX =
   "A schema landed where the annotations go. With `server.tool()`, pass the input schema as a raw Zod shape (`{ path: z.string() }`, not `z.object(...)`). With `server.registerTool(name, { inputSchema, annotations }, cb)`, pass a raw shape or a `z.object(...)`: a root `z.union(...)` or `.nullable()` still publishes an empty object schema, so make optional arguments optional fields (`{ path: z.string().optional() }`). Then set `annotations` to `{ title, readOnlyHint: true }` or `{ title, destructiveHint: true }`.";
 
-function toolDiagnostics(tool: McpTool, wire: McpFinding[], label: string): McpDiagnostic[] {
+function toolDiagnostics(
+  tool: McpTool,
+  wire: McpFinding[],
+  label: string,
+  problem: AnnotationsProblem | undefined,
+): McpDiagnostic[] {
   const diagnostics: McpDiagnostic[] = [];
   const titles = wire.filter((finding) => finding.rule === "claude-directory/missing-title");
   if (titles.length) {
@@ -234,7 +256,6 @@ function toolDiagnostics(tool: McpTool, wire: McpFinding[], label: string): McpD
         },
       ),
     );
-  const problem = annotationsProblem(tool);
   if (problem) {
     const empty =
       problem.schema && emptyInputSchema(tool)
@@ -316,16 +337,6 @@ function clientLimitDiagnostic(
 
 function clientsOf(findings: McpFinding[]): McpClient[] {
   return [...new Set(findings.map((finding) => finding.client))];
-}
-
-function groupByTool(findings: McpFinding[]): Map<string | undefined, McpFinding[]> {
-  const byTool = new Map<string | undefined, McpFinding[]>();
-  for (const finding of findings) {
-    const group = byTool.get(finding.tool);
-    if (group) group.push(finding);
-    else byTool.set(finding.tool, [finding]);
-  }
-  return byTool;
 }
 
 // MCP0003 already asks to rename a tool whose name breaks MCP's rules; a client renaming that

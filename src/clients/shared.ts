@@ -35,6 +35,8 @@ export function assumedNote(server: { assumed: boolean }): string {
 interface SchemaRunCache {
   readonly nodes: Map<McpJsonSchema, readonly IndexedSchemaNode[]>;
   readonly codex: Map<McpJsonSchema, CodexSchemaReduction | undefined>;
+  readonly proseWithDesc: Map<McpTool, Map<IndexedSchemaNode, string>>;
+  readonly proseToolOnly: Map<McpTool, string>;
 }
 
 const EMPTY_NODES: readonly IndexedSchemaNode[] = [];
@@ -42,7 +44,12 @@ const runCaches = new WeakMap<McpListContext, SchemaRunCache>();
 
 /** Attaches a per-run schema cache to `context` so rules checking the same tool walk its schema once. */
 export function beginSchemaRunCache(context: McpListContext): void {
-  runCaches.set(context, { nodes: new Map(), codex: new Map() });
+  runCaches.set(context, {
+    nodes: new Map(),
+    codex: new Map(),
+    proseWithDesc: new Map(),
+    proseToolOnly: new Map(),
+  });
 }
 
 export function cachedSchemaNodes(
@@ -110,17 +117,45 @@ export function droppedConstraintsHit(
   descriptionsReachModel = true,
   context?: McpListContext,
 ) {
+  const nodes = cachedSchemaNodes(tool.inputSchema, context);
+  const cache = context ? runCaches.get(context) : undefined;
+  let toolProse = descriptionsReachModel ? cache?.proseWithDesc.get(tool) : undefined;
   const keywords = new Set<string>();
   const pointers: string[] = [];
-  for (const node of schemaNodesVia(tool, traversed, context)) {
+  for (let index = 0; index < nodes.length;) {
+    const node = nodes[index]!;
+    if (node.keyword !== undefined && !traversed.has(node.keyword)) {
+      index = node.subtreeEnd;
+      continue;
+    }
+    index++;
     let prose: string | undefined;
-    for (const keyword of Object.keys(node.schema)) {
+    let lowerProse: string | undefined;
+    const schema = node.schema;
+    for (const keyword of Object.keys(schema)) {
       if (!dropped.has(keyword)) continue;
-      if (node.schema.type === "integer" && isSafeIntegerBound(keyword, node.schema[keyword]))
-        continue;
-      if (isVacuousSizeMinimum(keyword, node.schema[keyword])) continue;
-      prose ??= nodeProse(tool, node, descriptionsReachModel);
-      if (mentions(prose, keyword, node.schema[keyword])) continue;
+      const value = schema[keyword];
+      if (schema.type === "integer" && isSafeIntegerBound(keyword, value)) continue;
+      if (isVacuousSizeMinimum(keyword, value)) continue;
+      if (prose === undefined) {
+        if (descriptionsReachModel) {
+          prose = toolProse?.get(node);
+          if (prose === undefined) {
+            prose = nodeProse(tool, node, true);
+            if (cache) {
+              if (!toolProse) cache.proseWithDesc.set(tool, (toolProse = new Map()));
+              toolProse.set(node, prose);
+            }
+          }
+        } else {
+          prose = cache?.proseToolOnly.get(tool);
+          if (prose === undefined) {
+            prose = typeof tool.description === "string" ? tool.description : "";
+            cache?.proseToolOnly.set(tool, prose);
+          }
+        }
+      }
+      if (mentions(prose, keyword, value, () => (lowerProse ??= prose!.toLowerCase()))) continue;
       keywords.add(keyword);
       pointers.push(inputPointer(`${node.pointer}/${keyword}`));
     }
@@ -173,17 +208,37 @@ const DATE_PATTERNS = new Set([
   String.raw`^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-9])))$`,
 ]);
 
-function mentions(prose: string, keyword: string, value: unknown): boolean {
+const isDigit = (code: number) => code >= 48 && code <= 57;
+
+function mentionsNumber(prose: string, needle: string): boolean {
+  const len = needle.length;
+  for (let at = prose.indexOf(needle); at !== -1; at = prose.indexOf(needle, at + 1)) {
+    const prev = at > 0 ? prose.charCodeAt(at - 1) : -1;
+    if (isDigit(prev) || prev === 46) continue;
+    const next = at + len < prose.length ? prose.charCodeAt(at + len) : -1;
+    if (isDigit(next)) continue;
+    return true;
+  }
+  return false;
+}
+
+const HAS_DEFAULT = /default/i;
+
+function mentions(
+  prose: string,
+  keyword: string,
+  value: unknown,
+  lowerProse?: () => string,
+): boolean {
   if (!prose) return false;
   if (keyword === "default") return mentionsDefault(prose, value);
-  if (typeof value === "number")
-    return new RegExp(`(?<![\\d.])${escapeRegExp(String(value))}(?![\\d])`).test(prose);
+  if (typeof value === "number") return mentionsNumber(prose, String(value));
   if (typeof value === "boolean")
     return keyword === "uniqueItems" && /unique|duplicate/i.test(prose);
   if (typeof value === "string") {
     if (keyword === "pattern")
       return prose.includes(value) || (DATE_PATTERNS.has(value) && /\bYYYY-MM-DD\b/.test(prose));
-    return prose.toLowerCase().includes(value.toLowerCase());
+    return (lowerProse ? lowerProse() : prose.toLowerCase()).includes(value.toLowerCase());
   }
   return prose.includes(JSON.stringify(value));
 }
@@ -197,6 +252,7 @@ function isLocallyNegated(prose: string, start: number): boolean {
 }
 
 function mentionsDefault(prose: string, value: unknown): boolean {
+  if (!HAS_DEFAULT.test(prose)) return false;
   for (const declaration of prose.matchAll(
     /\bdefault(?:s?\s+to\b|\s+is\b|\s*:|(?<numericShorthand>\s+(?=`?-?\d)))\s*`?/gi,
   )) {

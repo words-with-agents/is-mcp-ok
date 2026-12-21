@@ -24,6 +24,8 @@ const SCHEMA_VALUES = [
   "else",
 ];
 
+const CONTAINER_KEYS = new Set<string>([...SCHEMA_MAPS, ...SCHEMA_LISTS, ...SCHEMA_VALUES]);
+
 export interface SchemaNode {
   schema: McpJsonSchema;
   /** JSON Pointer from the schema root, such as `/properties/limit`. */
@@ -95,12 +97,22 @@ function pushChildren<T>(
   stack: T[],
   create: (schema: McpJsonSchema, pointer: string, label: string, keyword: string) => T,
 ): void {
+  const schema = node.schema;
+  let hasContainer = false;
+  for (const key in schema) {
+    if (Object.hasOwn(schema, key) && CONTAINER_KEYS.has(key)) {
+      hasContainer = true;
+      break;
+    }
+  }
+  if (!hasContainer) return;
   const start = stack.length;
   for (const keyword of SCHEMA_MAPS) {
-    const map = node.schema[keyword];
+    const map = schema[keyword];
     if (!isRecord(map)) continue;
     const property = keyword === "properties";
-    for (const [key, child] of Object.entries(map)) {
+    for (const key of Object.keys(map)) {
+      const child = map[key];
       if (!isRecord(child)) continue;
       stack.push(
         create(
@@ -113,7 +125,7 @@ function pushChildren<T>(
     }
   }
   for (const keyword of SCHEMA_LISTS) {
-    const list = node.schema[keyword];
+    const list = schema[keyword];
     if (!Array.isArray(list)) continue;
     for (let index = 0; index < list.length; index++) {
       const child = list[index];
@@ -122,7 +134,7 @@ function pushChildren<T>(
     }
   }
   for (const keyword of SCHEMA_VALUES) {
-    const value = node.schema[keyword];
+    const value = schema[keyword];
     if (Array.isArray(value) && keyword === "items") {
       for (let index = 0; index < value.length; index++) {
         const child = value[index];
