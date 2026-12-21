@@ -47,6 +47,59 @@ function mount() {
 }
 
 describe("checking a server from the URL form", () => {
+  it("runs and undoes simulated calls without checking a server", async () => {
+    const { root, onCheck } = mount();
+    const demo = root.querySelector(".hm-demo")!;
+    const input = () => demo.querySelector("input")!;
+    const answer = () => demo.querySelector("output")!.textContent;
+    async function click(label: string) {
+      Array.from(demo.querySelectorAll("button"))
+        .find((b) => b.textContent?.trim() === label)!
+        .click();
+      await nextTick();
+    }
+    async function edit(value: string) {
+      input().value = value;
+      input().dispatchEvent(new Event("input"));
+      await nextTick();
+    }
+
+    expect(demo.textContent).toContain("search_docs");
+    await click("Run example");
+    expect(answer()).toContain("3 results");
+    await edit("pagination");
+    expect(answer()).not.toContain("3 results");
+    await click("Run example");
+    expect(answer()).toContain("Pagination");
+    await click("list_docs");
+    expect(input().value).toBe("2");
+    await click("delete_doc");
+    expect(input().value).toBe("doc_01");
+    await click("Run example");
+    expect(answer()).toContain('Deleted "Authentication"');
+    await click("Run example");
+    expect(answer()).toContain("No doc");
+    await click("list_docs");
+    expect(input().type).toBe("number");
+    await edit("5");
+    await click("Run example");
+    expect(answer()).toContain("4 results");
+    expect(answer()).not.toContain("Authentication");
+    await click("Undo");
+    expect(answer()).toContain("5 results");
+    expect(answer()).toContain("Authentication");
+    expect(onCheck).not.toHaveBeenCalled();
+  });
+
+  it("switches between a workflow step and a terminal command", async () => {
+    const { root } = mount();
+    const snippet = () => root.querySelector(".hm-step pre")!.textContent;
+    expect(snippet()).toContain("$GITHUB_STEP_SUMMARY");
+    root.querySelectorAll<HTMLInputElement>(".hm-step input")[1]!.click();
+    await nextTick();
+    expect(snippet()).toBe("npx is-mcp-ok@0.3.3 tools.json --quiet");
+  });
+
   it("ignores blank input and checks the chosen example directly", async () => {
     const { root, submit, onCheck } = mount();
     await submit("   ");

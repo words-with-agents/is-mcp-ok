@@ -6,6 +6,7 @@ import { localCommand } from "../../shared/localCommand";
 import Cmd from "./Cmd.vue";
 import CopyIcon from "./CopyIcon.vue";
 import McpClientMark from "./McpClientMark.vue";
+import McpConnections from "./McpConnections.vue";
 import McpHome from "./McpHome.vue";
 import McpSamples from "./McpSamples.vue";
 import McpStep from "./McpStep.vue";
@@ -74,11 +75,12 @@ const emit = defineEmits<{
 }>();
 
 const TRY = [
-  ["DeepWiki", "https://mcp.deepwiki.com/mcp"],
-  ["Nuxt", "https://nuxt.com/mcp"],
-  ["Linear", "https://mcp.linear.app/mcp"],
+  ["DeepWiki", "https://mcp.deepwiki.com/mcp", "/deepwiki.png"],
+  ["Nuxt", "https://nuxt.com/mcp", "/nuxt.png"],
+  ["Linear", "https://mcp.linear.app/mcp", "/linear.svg"],
 ] as const;
 
+const activeClient = ref(-1);
 const home = computed(() => !props.url && !props.pending && !props.result);
 
 const draft = ref(props.url ?? "");
@@ -167,7 +169,7 @@ const ask = computed(() =>
         {{ session ? "New session" : "New check" }}
       </button>
     </SiteTop>
-    <main>
+    <main :class="{ 'mc-home': home }">
       <div class="w mc" :class="{ 'mc-res': report }" aria-live="polite">
         <div v-if="!home" class="mc-verdict">
           <div v-if="serverName" class="mc-id">
@@ -229,8 +231,12 @@ const ask = computed(() =>
           </template>
         </div>
         <template v-else>
-          <h1>Check your MCP server</h1>
-          <p class="mc-lede">See which tools Claude, ChatGPT and 7 other clients can use.</p>
+          <McpConnections :active="activeClient" />
+          <h1>MCP inspector and doctor</h1>
+          <p class="mc-lede">
+            Browse all tools on your server. Run selected read-only tools in your browser. Diagnose
+            compatibility across nine clients.
+          </p>
         </template>
         <form
           v-if="home || (failed && (!oauth || oauth === 'blocked'))"
@@ -266,7 +272,7 @@ const ask = computed(() =>
           <p class="mc-try">
             Try
             <button
-              v-for="[name, example] in TRY"
+              v-for="[name, example, icon] in TRY"
               :key="example"
               type="button"
               data-slot="button"
@@ -274,11 +280,22 @@ const ask = computed(() =>
               :title="example"
               @click="check(example)"
             >
-              {{ name }}
+              <img :src="icon" alt="" width="16" height="16" />{{ name }}
             </button>
           </p>
           <ul data-slot="vh-avatar-group" aria-label="9 clients checked">
-            <li v-for="[id, label] in HOME_CLIENTS" :key="id" data-slot="avatar" :title="label">
+            <li
+              v-for="([id, label], index) in HOME_CLIENTS"
+              :key="id"
+              data-slot="avatar"
+              :title="label"
+              :aria-label="label"
+              tabindex="0"
+              @pointerenter="activeClient = index"
+              @pointerleave="activeClient = -1"
+              @focus="activeClient = index"
+              @blur="activeClient = -1"
+            >
               <McpClientMark :id="id" :label="label" />
             </li>
           </ul>
