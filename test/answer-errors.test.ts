@@ -1,4 +1,4 @@
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { answerErrorAdvice } from "../src/answers/errors.ts";
 import { answerErrorCases, answerErrorTools } from "./support/answers/errors.fixtures.ts";
 import { MCP_SESSION_SENTINEL } from "./support/session-fixtures.ts";
@@ -88,4 +88,26 @@ test("a non-error JSON answer with a status field is not an error body", () => {
     },
   };
   expect(answerErrorAdvice(call, context(call))).toEqual([]);
+});
+
+test("compiles no pattern for a listed tool the error text doesn't name", () => {
+  let compiled = 0;
+  vi.stubGlobal(
+    "RegExp",
+    class extends RegExp {
+      constructor(pattern: string | RegExp, flags?: string) {
+        super(pattern, flags);
+        compiled++;
+      }
+    },
+  );
+  const tools = Array.from({ length: 100 }, (_, index) => ({ name: `tool_${index}` }));
+  const call: McpCall = {
+    name: "tool_0",
+    result: { isError: true, content: [{ type: "text", text: "Something failed." }] },
+  };
+  const advice = answerErrorAdvice(call, context(call, tools));
+  vi.unstubAllGlobals();
+  expect(advice).toMatchObject([{ rule: "answer/error-no-next-step" }]);
+  expect(compiled).toBe(0);
 });

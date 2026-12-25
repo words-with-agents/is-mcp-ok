@@ -76,3 +76,41 @@ test("paging prose can carry a flag or total but not a continuation token", () =
     { keys: ["nextCursor"], pointer: "/structuredContent/nextCursor" },
   ]);
 });
+
+// Filtering every text item for every key took seconds at this size.
+test("reads thousands of text items without filtering them all for each key", () => {
+  const keys = Array.from({ length: 20_000 }, (_, index) => `k${index}`);
+  const started = performance.now();
+  const advice = answerMismatchAdvice(
+    {
+      name: "list_products",
+      result: {
+        content: keys.map((key) => ({ type: "text", text: `{"${key}":1}` })),
+        structuredContent: Object.fromEntries(keys.map((key) => [key, 1])),
+      },
+    },
+    context,
+  );
+  expect(advice).toEqual([]);
+  expect(performance.now() - started).toBeLessThan(3000);
+});
+
+test.each(["constructor", "toString", "__proto__"])(
+  "takes %j as shown by any object in the text, which inherits it",
+  (key) => {
+    const advice = answerMismatchAdvice(
+      {
+        name: "list_products",
+        result: {
+          content: [
+            { type: "text", text: "{}" },
+            { type: "text", text: "{}" },
+          ],
+          structuredContent: JSON.parse(`{"${key}":1,"total":2}`),
+        },
+      },
+      context,
+    );
+    expect(advice).toMatchObject([{ keys: ["total"], count: 1 }]);
+  },
+);
