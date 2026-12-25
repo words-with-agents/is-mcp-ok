@@ -14,7 +14,9 @@ import {
   mcpReport,
   normalizeSession,
   readMcpSessionLink,
+  type McpAdvice,
 } from "../src/index.ts";
+import { adviceRecords } from "../src/cli/output.ts";
 import { MCP_SESSION_SENTINEL, mcpSessionFixtures } from "./support/session-fixtures.ts";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
@@ -159,6 +161,24 @@ describe("is-mcp-ok", () => {
       /^is-mcp-ok: failed\. 6 warnings, 1 info .*, more warnings than --max-warnings 0\.\n/u,
     );
   });
+
+  it("groups one advice over 100,000 tools without comparing every pair of names", () => {
+    const advice = { rule: "rule", message: "Shorten it.", fix: "Shorten it." } as McpAdvice;
+    const names = Array.from({ length: 100_000 }, (_, index) => `tool_${index}`);
+    const items = [...names, ...names].map((tool) => ({ advice: { ...advice, tool } }));
+    const start = performance.now();
+    const records = adviceRecords(items);
+    // Comparing every pair takes over 10 s.
+    expect(performance.now() - start).toBeLessThan(3_000);
+    expect(records).toEqual([
+      {
+        severity: "info",
+        code: "rule",
+        message: `${names.join(", ")}: Shorten it.`,
+        fix: "Shorten it.",
+      },
+    ]);
+  }, 120_000);
 
   it("cuts an agent's report to --max-chars, with a rerun that holds no token", async () => {
     const target = `${base}/private/mcp?key=abc`;
