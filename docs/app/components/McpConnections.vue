@@ -128,8 +128,7 @@ function layout(svg: SVGSVGElement) {
   let fault;
   const pulses = [];
   for (const [i, client] of clients.entries()) {
-    const lane = laneFor(client);
-    const parts = [feeds[client]!, ...lanes[lane]!];
+    const parts = [feeds[client]!, ...lanes[laneFor(client)]!];
     const lengths = parts.map((points) => {
       let length = 0;
       return points.map(([x, y], n) => {
@@ -182,7 +181,7 @@ function layout(svg: SVGSVGElement) {
       const lag = seconds((k + 0.5) * bar);
       return { delay: (period * i) / clients.length + lag + "s", still: lag - still + "s" };
     });
-    pulses.push({ lane, bars, frames });
+    pulses.push({ bars, frames });
   }
   const layers = {
     feeds: feeds.map((feed) => [line(feed)]),
@@ -235,7 +234,6 @@ useIntersectionObserver(art, ([entry]) => {
         v-for="(pulse, i) in drawing.pulses"
         :key="i"
         class="pulse"
-        :class="{ lit: active >= 0 && laneFor(active) === pulse.lane }"
         :style="{ '--travel': 'hm-travel-' + i }"
       >
         <path
