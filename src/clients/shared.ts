@@ -165,9 +165,31 @@ function proseTexts(
 
 interface MentionText {
   lower?: string;
+  hasDefault?: boolean;
   readonly found: Map<string, boolean>;
 }
 type MentionMemo = Map<string, MentionText>;
+
+// Scanning a short text again costs less than remembering the answer.
+function remembered(text: string, memo: MentionMemo): MentionText | undefined {
+  if (text.length < 1000) return undefined;
+  let entry = memo.get(text);
+  if (!entry) memo.set(text, (entry = { found: new Map() }));
+  return entry;
+}
+
+function saysDefault(text: string, memo: MentionMemo): boolean {
+  const entry = remembered(text, memo);
+  return entry ? (entry.hasDefault ??= HAS_DEFAULT.test(text)) : HAS_DEFAULT.test(text);
+}
+
+// `undefined` when two values could share a key: JSON writes `1e400` as `null`.
+function mentionKey(keyword: string, value: unknown): string | undefined {
+  // Numbers are keyed by their own text for the same reason.
+  const json = typeof value === "number" ? String(value) : JSON.stringify(value);
+  if (value !== null && typeof value === "object" && json.includes("null")) return undefined;
+  return `${keyword} ${typeof value} ${json}`;
+}
 
 /** Whether the descriptions, read as one text with a line break between them, state the value. */
 function statedIn(texts: string[], keyword: string, value: unknown, memo: MentionMemo): boolean {
@@ -176,21 +198,18 @@ function statedIn(texts: string[], keyword: string, value: unknown, memo: Mentio
   // description, so a long one isn't copied per schema node.
   const needsJoin =
     keyword === "default"
-      ? texts.some((text) => HAS_DEFAULT.test(text))
+      ? texts.some((text) => saysDefault(text, memo))
       : typeof value === "string" && (value === "" || value.includes("\n"));
   if (needsJoin && texts.length > 1) return mentions(texts.join("\n"), keyword, value);
-  let key: string | undefined;
+  const key = mentionKey(keyword, value);
   return texts.some((text) => {
-    // Scanning a short description again costs less than remembering the answer.
-    if (text.length < 1000) return mentions(text, keyword, value, () => text.toLowerCase());
-    let entry = memo.get(text);
-    if (!entry) memo.set(text, (entry = { found: new Map() }));
-    // JSON writes the number `1e400` as `null`, so numbers are keyed by their own text.
-    key ??= `${keyword} ${typeof value} ${typeof value === "number" ? value : JSON.stringify(value)}`;
-    let found = entry.found.get(key);
+    const entry = remembered(text, memo);
+    let found = key === undefined ? undefined : entry?.found.get(key);
     if (found === undefined) {
-      found = mentions(text, keyword, value, () => (entry.lower ??= text.toLowerCase()));
-      entry.found.set(key, found);
+      found = mentions(text, keyword, value, () =>
+        entry ? (entry.lower ??= text.toLowerCase()) : text.toLowerCase(),
+      );
+      if (key !== undefined) entry?.found.set(key, found);
     }
     return found;
   });

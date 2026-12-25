@@ -102,14 +102,25 @@ function describesEvery(description: unknown, values: unknown[]): boolean {
   if (typeof description !== "string") return false;
   const word = String.raw`[\p{L}\p{M}\p{N}_-]`;
   const onlyWord = new RegExp(`^${word}+$`, "u");
-  // Split once: searching the description again for every value grows with both.
+  const wordBefore = new RegExp(`(?<=${word})`, "uy");
+  const wordAfter = new RegExp(word, "uy");
+  // Split once, and compile no pattern per value: both grow with the number of values.
   let words: Set<string> | undefined;
   return values.every((value) => {
     if (value !== null && typeof value === "object") return false;
     const literal = value === "" ? '""' : String(value);
     if (onlyWord.test(literal))
       return (words ??= new Set(description.match(new RegExp(`${word}+`, "gu")))).has(literal);
-    return new RegExp(`(?<!${word})${escapeRegExp(literal)}(?!${word})`, "u").test(description);
+    // `indexOf` would find half a surrogate pair, which the pattern doesn't.
+    if (/\p{Cs}/u.test(literal))
+      return new RegExp(`(?<!${word})${escapeRegExp(literal)}(?!${word})`, "u").test(description);
+    for (let at = description.indexOf(literal); at !== -1;) {
+      wordBefore.lastIndex = at;
+      wordAfter.lastIndex = at + literal.length;
+      if (!wordBefore.test(description) && !wordAfter.test(description)) return true;
+      at = description.indexOf(literal, at + 1);
+    }
+    return false;
   });
 }
 
