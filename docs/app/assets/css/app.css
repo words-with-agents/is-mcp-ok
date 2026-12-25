@@ -972,6 +972,19 @@
 :where(.ismcpok) .mc-signin [data-variant="solid"] [aria-hidden="true"] {
   visibility: hidden;
 }
+/* The spinner stands over the unseen sign-in text and button, in the rows between heading and fold. */
+:where(.ismcpok) .mc-signin[data-checking] {
+  position: relative;
+  grid-template-rows: repeat(5, auto);
+}
+:where(.ismcpok) .mc-signin[data-checking] > :not(h2, .mc-status, .mc-fold) {
+  visibility: hidden;
+}
+:where(.ismcpok) .mc-signin > .mc-status {
+  position: absolute;
+  grid-row: 2 / 5;
+  align-self: center;
+}
 :where(.ismcpok) .mc-signin .mc-fold {
   padding-top: 4px;
   border-top: 0;
