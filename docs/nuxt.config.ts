@@ -26,6 +26,25 @@ export default defineNuxtConfig({
     // `vitehub deploy` requests these after an upload, with the health route.
     deploy: { check: ["/", "/docs"] },
   },
+  nitro: {
+    cloudflare: {
+      wrangler: {
+        // The older registry compiles every uploaded module before the first answer, imported or not. The new one is
+        // the default from the compatibility date 2026-11-17, later than the one ViteHub writes.
+        compatibility_flags: ["new_module_registry"],
+      },
+    },
+  },
+  hooks: {
+    // @vite-hub/docs registers its routes to load with the Worker, so /api/mcp waited for Shiki and the Markdown parser.
+    "nitro:init"(nitro) {
+      const routes = nitro.options.handlers.filter(
+        ({ middleware, handler }) => !middleware && handler.includes("/@vite-hub/docs/"),
+      );
+      if (routes.length === 0) throw new Error("Found no route of @vite-hub/docs to load lazily");
+      for (const route of routes) route.lazy = true;
+    },
+  },
   // content/docs, served at /docs: the guide, and the reference of the CLI, the clients and every Diagnostic Code the
   // check links to.
   docs: {
