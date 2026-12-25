@@ -33,12 +33,16 @@ export function answerMismatchAdvice(call: McpCall, context: McpAnswerContext): 
   const subtrees = jsonSubtrees(parsed);
   const dropped: { pointer: string[]; key: string }[] = [];
   const visitKeys = (value: Record<string, unknown>, shown: unknown[], path: string[]) => {
+    const objects = shown.filter(isRecord);
+    // Several objects, from several text items, are indexed: filtering each for each key grows with their product.
+    const byKey = objects.length > 1 ? valuesByKey(objects) : undefined;
     for (const [key, item] of Object.entries(value)) {
       if (item === null || item === undefined) continue;
-      const here = shown
-        .filter(isRecord)
-        .filter((object) => key in object)
-        .map((object) => object[key]);
+      // `in` also sees what every object inherits, such as `constructor`, which no index of own keys holds.
+      const here =
+        byKey && !(key in Object.prototype)
+          ? (byKey.get(key) ?? [])
+          : objects.filter((object) => key in object).map((object) => object[key]);
       const nested = here.filter(isRecord);
       if (isRecord(item) && nested.length && path.length + 1 < MAX_DEPTH) {
         visitKeys(item, nested, [...path, key]);
@@ -71,6 +75,17 @@ export function answerMismatchAdvice(call: McpCall, context: McpAnswerContext): 
       count: dropped.length,
     },
   ];
+}
+
+function valuesByKey(objects: Record<string, unknown>[]): Map<string, unknown[]> {
+  const byKey = new Map<string, unknown[]>();
+  for (const object of objects)
+    for (const [key, field] of Object.entries(object)) {
+      const fields = byKey.get(key);
+      if (fields) fields.push(field);
+      else byKey.set(key, [field]);
+    }
+  return byKey;
 }
 
 /** Each text item, and the whole text, parsed as JSON where it parses. */
