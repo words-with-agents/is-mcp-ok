@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vite-plus/test";
+import { describe, expect, test, vi } from "vite-plus/test";
 import {
   checkMcpToolResult,
   mcpClientRules,
@@ -105,6 +105,37 @@ describe("structured content", () => {
       structuredContent: { a: "x", b: [1, { c: true }] },
     };
     expect(checkMcpToolResult(result)).toEqual([]);
+  });
+
+  test("arrays are compared item by item, without listing their entries", () => {
+    const structuredContent = { values: [1, [2, { a: 3 }], 4] };
+    const result = {
+      content: [{ type: "text", text: JSON.stringify(structuredContent) }],
+      structuredContent,
+    };
+    const entries = vi.spyOn(Object, "entries");
+    try {
+      expect(checkMcpToolResult(result)).toEqual([]);
+      expect(entries).toHaveBeenCalled();
+      expect(entries.mock.calls.filter(([value]) => Array.isArray(value))).toEqual([]);
+    } finally {
+      entries.mockRestore();
+    }
+  });
+
+  test.each([
+    ["an array and an object with index keys", [1], { "0": 1 }],
+    ["an object with index keys and an array", { "0": 1 }, [1]],
+    ["a shorter array", [1], [1, 2]],
+    ["a longer array", [1, 2], [1]],
+    ["another order", [1, 2], [2, 1]],
+    ["a nested item", [[1, { a: [1] }]], [[1, { a: [2] }]]],
+  ])("text that differs by %s counts as hidden", (_, inText, structured) => {
+    const result = {
+      content: [{ type: "text", text: JSON.stringify({ values: inText }) }],
+      structuredContent: { values: structured },
+    };
+    expect(hits("codex/structured-content-replaces-text", result)).toHaveLength(1);
   });
 
   test("blank blocks do not count as hidden, but additional meaningful text does", () => {

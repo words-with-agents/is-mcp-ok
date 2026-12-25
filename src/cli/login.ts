@@ -114,7 +114,14 @@ async function listenForCallback() {
   let taken = false;
   let expectedState: string | undefined;
   const { promise: outcome, resolve: respond } = Promise.withResolvers<string>();
-  const answer = (res: ServerResponse) => {
+  let grace: NodeJS.Timeout | undefined;
+  const answer = (req: IncomingMessage, res: ServerResponse) => {
+    // A consent page may fetch the callback and then navigate to it, so only a tab that has its
+    // page ends the wait for another request.
+    if (req.headers["sec-fetch-dest"] === "document")
+      res.once("finish", () => {
+        grace?.unref();
+      });
     void outcome.then((text) => {
       if (res.destroyed) return;
       res
@@ -140,18 +147,24 @@ async function listenForCallback() {
         .end("This callback doesn't belong to the sign-in in progress.\n");
       return;
     }
-    answer(res);
+    answer(req, res);
     if (taken) return;
     taken = true;
     resolveNext({ url, respond });
   });
+  // A browser's idle preconnect must not outlive the grace period's hold on the process.
+  server.on("connection", (socket) => socket.unref());
   const shut = () => {
     server.close();
     server.closeAllConnections();
   };
   const shutdown = () => {
-    if (taken) setTimeout(shut, CALLBACK_GRACE_MS);
-    else shut();
+    if (!taken) {
+      shut();
+      return;
+    }
+    server.unref();
+    grace = setTimeout(shut, CALLBACK_GRACE_MS);
   };
   const listen = (port: number) =>
     new Promise<void>((resolve, reject) => {

@@ -130,15 +130,15 @@
     stroke: var(--background);
     stroke-linecap: butt;
   }
-  .thread .pulse {
+  .pulse {
     stroke: var(--signal);
-    stroke-opacity: 0.94;
     stroke-width: 2.1;
-    stroke-dashoffset: var(--start);
-    animation: hm-travel var(--period) linear var(--delay) infinite;
   }
-  .thread.lit .pulse {
+  .pulse.lit {
     stroke-width: 2.4;
+  }
+  .pulse path {
+    animation: var(--travel) var(--period) linear var(--delay) infinite;
   }
   .fault {
     opacity: 0;
@@ -166,16 +166,16 @@
     stroke: currentColor;
     animation: hm-echo var(--period) ease-out var(--arrival) infinite;
   }
-  .hm-connections.paused :is(.pulse, .fault, .echo) {
+  .hm-connections.paused :is(.pulse path, .fault, .echo) {
     animation-play-state: paused;
   }
   .mc:focus-within .fault {
     visibility: hidden;
   }
   @media (prefers-reduced-motion: reduce) {
-    .thread .pulse {
-      animation: none;
-      stroke-dashoffset: var(--still, var(--start));
+    .pulse path {
+      animation-delay: var(--still);
+      animation-play-state: paused;
     }
     .thread,
     .mc-under li {
@@ -683,14 +683,6 @@
       font-size: 13px;
       padding: 6px 8px;
     }
-  }
-}
-@keyframes hm-travel {
-  from {
-    stroke-dashoffset: var(--start);
-  }
-  to {
-    stroke-dashoffset: var(--finish);
   }
 }
 @keyframes hm-fault {

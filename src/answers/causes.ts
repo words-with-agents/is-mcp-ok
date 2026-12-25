@@ -400,7 +400,8 @@ function removeConstantColumns(value: unknown): Removal | undefined {
     }
     if (constant.size) {
       count += constant.size * (rows.length - 1);
-      keys.push(...constant);
+      // Not a spread: a row can have more columns than a call takes arguments.
+      for (const key of constant) keys.push(key);
     }
     let outRows: unknown[] | undefined;
     for (let index = 0; index < rows.length; index++) {
@@ -658,7 +659,8 @@ function acceptsIds(tools: readonly McpTool[]): boolean {
       }
       for (const keyword of ["items", "anyOf", "oneOf", "allOf"]) {
         const child = schema[keyword];
-        if (Array.isArray(child)) stack.push(...child);
+        // Not a spread: a list can hold more branches than a call takes arguments.
+        if (Array.isArray(child)) for (const branch of child) stack.push(branch);
         else if (child) stack.push(child);
       }
     }
