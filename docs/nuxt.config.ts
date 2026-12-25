@@ -91,5 +91,12 @@ export default defineNuxtConfig({
     "/session": { headers: { "referrer-policy": "no-referrer" } },
     // The hosted instructions an agent reads: Markdown, served as text so any fetcher shows it.
     "/mcp-session.md": { headers: { "content-type": "text/markdown; charset=utf-8" } },
+    // The docs pages' Markdown copies are static files, with the headers the Worker gives the ones it renders.
+    "/raw/**": {
+      headers: {
+        "content-type": "text/markdown; charset=utf-8",
+        "referrer-policy": "strict-origin-when-cross-origin",
+      },
+    },
   },
 });
