@@ -354,6 +354,7 @@ export function createRequester(
     method: string,
     key: string,
     parse: (items: unknown[]) => T[],
+    onPage?: (items: T[]) => void,
   ): Promise<T[]> {
     const items: T[] = [];
     let cursor: string | undefined;
@@ -366,6 +367,7 @@ export function createRequester(
         return typeof result.nextCursor === "string" ? result.nextCursor : undefined;
       });
       if (!cursor) return items;
+      onPage?.([...items]);
     }
     throw new McpFetchError(
       `The server's ${method} kept paginating past ${maxPages} pages; raise \`maxPages\` to read more.`,

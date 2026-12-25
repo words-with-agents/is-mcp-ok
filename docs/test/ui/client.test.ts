@@ -481,3 +481,179 @@ it("serialises a result once, not on every keystroke in the arguments", async ()
   }
   expect(serialised()).toBe(once);
 });
+
+/** A host whose tool list is delivered by the test, one page or outcome at a time. */
+function pagedHost() {
+  const reads: {
+    signal: AbortSignal;
+    page: (items: McpItem[]) => void;
+    resolve: (items: McpItem[]) => void;
+    reject: (error: Error) => void;
+  }[] = [];
+  const list = vi.fn<McpClientAdapter["list"]>((_, signal, page) => {
+    const { promise, resolve, reject } = Promise.withResolvers<McpItem[]>();
+    reads.push({ signal, page: page!, resolve, reject });
+    return promise;
+  });
+  const call = vi.fn<NonNullable<McpClientAdapter["call"]>>(async () => ({ durationMs: 1 }));
+  return { reads, list, call, connections: [account] };
+}
+
+/** Counts how often a tool's output schema is read, which only the report does. */
+function countedTool(name: string) {
+  const reads = vi.fn();
+  return {
+    reads,
+    tool: Object.defineProperty({ ...tool, name } as McpItem, "outputSchema", {
+      enumerable: true,
+      get: reads,
+    }),
+  };
+}
+
+it("builds the report once while the other lists land", async () => {
+  const gates = {
+    prompts: Promise.withResolvers<McpItem[]>(),
+    resources: Promise.withResolvers<McpItem[]>(),
+    "resource-templates": Promise.withResolvers<McpItem[]>(),
+  };
+  const counted = countedTool("counted");
+  const list = vi.fn<McpClientAdapter["list"]>(async ({ kind }) =>
+    kind === "tools" ? [tool, counted.tool] : gates[kind].promise,
+  );
+  const capabilities = { tools: true, prompts: true, resources: true };
+  const { root, ready } = mount({
+    client: { connections: [{ ...account, server: { name: "Demo", capabilities } }], list },
+  });
+  await ready();
+  const once = counted.reads.mock.calls.length;
+  expect(once).toBeGreaterThan(0);
+  gates.prompts.resolve([{ name: "guide" }]);
+  gates.resources.resolve([{ name: "manual", uri: "docs://manual" }]);
+  gates["resource-templates"].resolve([{ name: "doc", uriTemplate: "doc://{id}" }]);
+  await vi.waitFor(() => expect(root.querySelector('[title="doc://{id}"]')).toBeTruthy());
+  expect(counted.reads).toHaveBeenCalledTimes(once);
+});
+
+it("shows tools page by page but runs none and builds no report until the list is complete", async () => {
+  const client = pagedHost();
+  const drafts = window.localStorage;
+  drafts.clear();
+  const draft = mount({ client: { ...client, drafts, list: async () => [tool] } });
+  await draft.ready();
+  await draft.click(".mc-tool-tabs button:last-child");
+  const saved = draft.root.querySelector<HTMLInputElement>("input[type=number]")!;
+  saved.value = "42";
+  saved.dispatchEvent(new Event("input"));
+
+  const { root, click, view } = mount({ client: { ...client, drafts } });
+  await vi.waitFor(() => expect(client.reads).toHaveLength(1));
+  const [read] = client.reads;
+  const counted = countedTool("counted");
+  read!.page([tool, counted.tool]);
+  await nextTick();
+  expect(root.querySelectorAll(".mc-entry")).toHaveLength(2);
+  expect(root.querySelector(".mc-index [role=status]")?.textContent).toBe("Loading more tools…");
+  expect(root.querySelector(".mc-execute")?.textContent).toContain("until the whole list");
+  expect(root.textContent).not.toMatch(/inspection/i);
+  expect(root.querySelector(".mc-page")?.getAttribute("aria-busy")).toBe("true");
+  expect(root.querySelector(".mc-run")).toBeNull();
+  const operation = root.querySelector<HTMLElement>(".mc-operation")!;
+  operation.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true }));
+  const entry = root.querySelector<HTMLElement>('[title="echo"]')!;
+  entry.focus();
+
+  read!.page([tool, counted.tool, { ...tool, name: "third" }]);
+  await nextTick();
+  expect(root.querySelectorAll(".mc-entry")).toHaveLength(3);
+  await view("Doctor");
+  expect(root.querySelector("[aria-label=Doctor]")?.textContent).toBe("Doctor");
+  await view("Tools");
+  entry.focus();
+  expect(counted.reads).not.toHaveBeenCalled();
+
+  read!.resolve([tool, counted.tool, { ...tool, name: "third" }, { ...tool, name: "last" }]);
+  await vi.waitFor(() => expect(root.querySelectorAll(".mc-entry")).toHaveLength(4));
+  expect(root.querySelector(".mc-index [role=status]")).toBeNull();
+  expect(counted.reads).toHaveBeenCalled();
+  expect(root.querySelector(".mc-operation")).toBe(operation);
+  expect(document.activeElement).toBe(entry);
+  expect(client.call).not.toHaveBeenCalled();
+  await click(".mc-tool-tabs button:last-child");
+  expect(root.querySelector<HTMLInputElement>("input[type=number]")?.value).toBe("42");
+  await click(".mc-run");
+  expect(client.call).toHaveBeenCalledOnce();
+});
+
+it("waits for the page that holds the selected tool instead of opening another", async () => {
+  const client = pagedHost();
+  const select = vi.fn();
+  const { root } = mount({ client, selected: "second", "onUpdate:selected": select });
+  await vi.waitFor(() => expect(client.reads).toHaveLength(1));
+  const [read] = client.reads;
+  read!.page([tool]);
+  await nextTick();
+  expect(root.querySelector(".mc-entry")).toBeTruthy();
+  expect(root.querySelector(".mc-operation")).toBeNull();
+  expect(root.querySelector(".mc-page")?.textContent).toContain("Loading…");
+  const items = [tool, { ...tool, name: "second" }];
+  read!.page(items);
+  await nextTick();
+  const operation = root.querySelector(".mc-operation");
+  expect(operation?.querySelector("h2")?.textContent).toBe("second");
+  read!.resolve([...items, { ...tool, name: "third" }]);
+  await vi.waitFor(() => expect(root.querySelector(".mc-tool-tabs")).toBeTruthy());
+  expect(root.querySelector(".mc-operation")).toBe(operation);
+  expect(select).not.toHaveBeenCalled();
+});
+
+it("drops a partial list when a later page fails, and keeps a complete one while it refreshes", async () => {
+  const client = pagedHost();
+  const { root, click } = mount({ client });
+  await vi.waitFor(() => expect(client.reads).toHaveLength(1));
+  client.reads[0]!.page([tool]);
+  await nextTick();
+  expect(root.querySelector(".mc-entry")).toBeTruthy();
+  client.reads[0]!.reject(new Error("dropped"));
+  await vi.waitFor(() => expect(root.querySelector("[role=alert]")).toBeTruthy());
+  expect(root.querySelector(".mc-entry")).toBeNull();
+  expect(root.querySelector(".mc-operation")).toBeNull();
+  client.reads[0]!.page([tool]);
+  await nextTick();
+  expect(root.querySelector(".mc-entry")).toBeNull();
+
+  await click("[role=alert] button");
+  await vi.waitFor(() => expect(client.reads).toHaveLength(2));
+  const complete = [tool, { ...tool, name: "second" }];
+  client.reads[1]!.page([tool]);
+  await nextTick();
+  expect(root.querySelectorAll(".mc-entry")).toHaveLength(1);
+  client.reads[0]!.page([tool, { ...tool, name: "stale" }]);
+  await nextTick();
+  expect(root.querySelectorAll(".mc-entry")).toHaveLength(1);
+  client.reads[1]!.resolve(complete);
+  await vi.waitFor(() => expect(root.querySelectorAll(".mc-entry")).toHaveLength(2));
+
+  await click('[aria-label="Refresh catalog"]');
+  await vi.waitFor(() => expect(client.reads).toHaveLength(3));
+  client.reads[2]!.page([{ ...tool }]);
+  await nextTick();
+  expect(root.querySelectorAll(".mc-entry")).toHaveLength(2);
+  expect(root.querySelector(".mc-index [role=status]")).toBeNull();
+});
+
+it("drops a partial list with its account", async () => {
+  const client = pagedHost();
+  const connections = reactive<McpConnection[]>([{ ...account }]);
+  const { root } = mount({ client: { ...client, connections } });
+  await vi.waitFor(() => expect(client.reads).toHaveLength(1));
+  client.reads[0]!.page([{ name: "private" }]);
+  await nextTick();
+  expect(root.textContent).toContain("private");
+  connections[0]!.server = { name: "Demo", capabilities: {} };
+  await nextTick();
+  expect(client.reads[0]!.signal.aborted).toBe(true);
+  client.reads[0]!.page([{ name: "private" }]);
+  await nextTick();
+  expect(root.textContent).not.toContain("private");
+});

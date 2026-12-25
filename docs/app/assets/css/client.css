@@ -347,6 +347,11 @@
     padding: 10px 8px;
     border-inline-end: 1px solid var(--border);
   }
+  .mc-index > p {
+    padding: 4px 24px;
+    color: var(--muted-foreground);
+    font-size: 12px;
+  }
   .mc-dock {
     position: relative;
     flex: none;
