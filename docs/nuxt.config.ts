@@ -89,7 +89,14 @@ export default defineNuxtConfig({
     // Prerendered, so a visit is served as a static file and never waits for the Worker to start.
     "/": { prerender: true, headers: { "referrer-policy": "no-referrer" } },
     // A session's answers ride in the fragment, which no Referer carries; this keeps the page's own address out too.
-    "/session": { headers: { "referrer-policy": "no-referrer" } },
+    // It is the same page for everyone, so it is a file, with no Worker in front to add the link to its Markdown.
+    "/session": {
+      prerender: true,
+      headers: {
+        link: '</session.md>; rel="alternate"; type="text/markdown"',
+        "referrer-policy": "no-referrer",
+      },
+    },
     // The hosted instructions an agent reads: Markdown, served as text so any fetcher shows it.
     "/mcp-session.md": { headers: { "content-type": "text/markdown; charset=utf-8" } },
   },
