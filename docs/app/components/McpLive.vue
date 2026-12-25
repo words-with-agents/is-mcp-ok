@@ -40,7 +40,8 @@ const emit = defineEmits<{
   connect: [request?: McpConnect];
   catalog: [entries: CatalogEntry[]];
 }>();
-const { catalog, partial, stale, groups, errors, requests, load, sources } = useCatalog(props);
+const { catalog, partial, stale, groups, errors, requests, load, sources, isResourceTemplate } =
+  useCatalog(props);
 const kind = computed<CatalogKind>(() => {
   const view = itemKind(props.active);
   return view === "server" ? "tools" : view;
@@ -187,7 +188,9 @@ const restriction = computed(() => {
     }
   }
 });
-const isTemplate = computed(() => typeof current.value?.uriTemplate === "string");
+const isTemplate = computed(
+  () => kind.value === "resources" && !!current.value && isResourceTemplate(current.value),
+);
 const schema = computed<McpItem | undefined>(() => {
   const item = current.value;
   if (!item) return;

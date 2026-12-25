@@ -619,6 +619,23 @@ it("shows an account's last lists but runs nothing until they refresh, and reset
   expect(names()).toEqual(["bobs"]);
 });
 
+it("blocks a remembered tool with an extra template field until its tools list refreshes", async () => {
+  const call = vi.fn<NonNullable<McpClientAdapter["call"]>>();
+  const { root, answer, swap } = accounts({ call });
+  const item = { name: "echo", inputSchema: { type: "object" }, uriTemplate: "file:///{name}" };
+  await answer(item);
+  await swap(2);
+  await answer();
+  await swap(1);
+  root
+    .querySelector(".mc-operation")!
+    .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true }));
+  expect(call).not.toHaveBeenCalled();
+  expect(root.querySelector(".mc-run")).toBeNull();
+  await answer(item);
+  expect(root.querySelector(".mc-run")).toBeTruthy();
+});
+
 it("forgets an account's lists when its connection changes, even back to the same fields", async () => {
   const { names, answer, swap, connections } = accounts();
   await answer(tool);

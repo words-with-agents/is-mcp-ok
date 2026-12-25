@@ -59,6 +59,7 @@ function mount() {
 it("keeps an unmarked tool inspectable and explains why Run is unavailable", async () => {
   serve("", [{ name: "write", description: "Update a record." }]);
   const { root, click } = mount();
+  await vi.dynamicImportSettled();
   await vi.waitFor(() => expect(root.querySelector(".mc-entry")).toBeTruthy());
   await click(".mc-entry");
   expect(root.textContent).toContain("Update a record.");

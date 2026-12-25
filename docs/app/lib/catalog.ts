@@ -137,5 +137,7 @@ export function useCatalog(props: {
       .filter((kind) => kinds.value.includes(kind === "skills" ? "resources" : kind))
       .map((kind) => ({ kind, items: catalog.value[kind] })),
   );
-  return { catalog, partial, stale, groups, errors, requests, load, sources };
+  const isResourceTemplate = (item: McpItem) =>
+    lists["resource-templates"]?.includes(item) ?? false;
+  return { catalog, partial, stale, groups, errors, requests, load, sources, isResourceTemplate };
 }
