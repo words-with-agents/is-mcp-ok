@@ -76,7 +76,13 @@ export function useCatalog(props: {
         const items = await props.client.list(
           { id: props.connection.id, kind },
           signal,
-          kind === "tools" ? (items) => (page.value = { signal, items }) : undefined,
+          kind === "tools"
+            ? (items) => {
+                // A failed request can still report a page while its retry shows its own.
+                if (!signal.aborted && requests.get(kind) === controller)
+                  page.value = { signal, items };
+              }
+            : undefined,
         );
         if (signal.aborted) return;
         // An unchanged item stays the same object: a new one resets its arguments and results.

@@ -819,6 +819,9 @@ it("drops a partial list when a later page fails, and keeps a complete one while
   client.reads[1]!.page([tool]);
   await nextTick();
   expect(root.querySelectorAll(".mc-entry")).toHaveLength(1);
+  client.reads[0]!.page([tool, { ...tool, name: "stale" }]);
+  await nextTick();
+  expect(root.querySelectorAll(".mc-entry")).toHaveLength(1);
   client.reads[1]!.resolve(complete);
   await vi.waitFor(() => expect(root.querySelectorAll(".mc-entry")).toHaveLength(2));
 
