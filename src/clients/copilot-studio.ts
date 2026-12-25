@@ -99,15 +99,18 @@ const typeArray: McpClientRule = {
 // The fix asks for the values in the description, so a description that already names each one
 // as a whole word passes. "ascending" doesn't name `asc`.
 function describesEvery(description: unknown, values: unknown[]): boolean {
-  return (
-    typeof description === "string" &&
-    values.every((value) => {
-      if (value !== null && typeof value === "object") return false;
-      const literal = value === "" ? '""' : String(value);
-      const word = String.raw`[\p{L}\p{M}\p{N}_-]`;
-      return new RegExp(`(?<!${word})${escapeRegExp(literal)}(?!${word})`, "u").test(description);
-    })
-  );
+  if (typeof description !== "string") return false;
+  const word = String.raw`[\p{L}\p{M}\p{N}_-]`;
+  const onlyWord = new RegExp(`^${word}+$`, "u");
+  // Split once: searching the description again for every value grows with both.
+  let words: Set<string> | undefined;
+  return values.every((value) => {
+    if (value !== null && typeof value === "object") return false;
+    const literal = value === "" ? '""' : String(value);
+    if (onlyWord.test(literal))
+      return (words ??= new Set(description.match(new RegExp(`${word}+`, "gu")))).has(literal);
+    return new RegExp(`(?<!${word})${escapeRegExp(literal)}(?!${word})`, "u").test(description);
+  });
 }
 
 const enumAsString: McpClientRule = {

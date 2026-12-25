@@ -35,8 +35,6 @@ export function assumedNote(server: { assumed: boolean }): string {
 interface SchemaRunCache {
   readonly nodes: Map<McpJsonSchema, readonly IndexedSchemaNode[]>;
   readonly codex: Map<McpJsonSchema, CodexSchemaReduction | undefined>;
-  readonly proseWithDesc: Map<McpTool, Map<IndexedSchemaNode, string>>;
-  readonly proseToolOnly: Map<McpTool, string>;
 }
 
 const EMPTY_NODES: readonly IndexedSchemaNode[] = [];
@@ -47,8 +45,6 @@ export function beginSchemaRunCache(context: McpListContext): void {
   runCaches.set(context, {
     nodes: new Map(),
     codex: new Map(),
-    proseWithDesc: new Map(),
-    proseToolOnly: new Map(),
   });
 }
 
@@ -118,8 +114,7 @@ export function droppedConstraintsHit(
   context?: McpListContext,
 ) {
   const nodes = cachedSchemaNodes(tool.inputSchema, context);
-  const cache = context ? runCaches.get(context) : undefined;
-  let toolProse = descriptionsReachModel ? cache?.proseWithDesc.get(tool) : undefined;
+  const memo: MentionMemo = new Map();
   const keywords = new Set<string>();
   const pointers: string[] = [];
   for (let index = 0; index < nodes.length;) {
@@ -129,33 +124,15 @@ export function droppedConstraintsHit(
       continue;
     }
     index++;
-    let prose: string | undefined;
-    let lowerProse: string | undefined;
+    let texts: string[] | undefined;
     const schema = node.schema;
     for (const keyword of Object.keys(schema)) {
       if (!dropped.has(keyword)) continue;
       const value = schema[keyword];
       if (schema.type === "integer" && isSafeIntegerBound(keyword, value)) continue;
       if (isVacuousSizeMinimum(keyword, value)) continue;
-      if (prose === undefined) {
-        if (descriptionsReachModel) {
-          prose = toolProse?.get(node);
-          if (prose === undefined) {
-            prose = nodeProse(tool, node, true);
-            if (cache) {
-              if (!toolProse) cache.proseWithDesc.set(tool, (toolProse = new Map()));
-              toolProse.set(node, prose);
-            }
-          }
-        } else {
-          prose = cache?.proseToolOnly.get(tool);
-          if (prose === undefined) {
-            prose = typeof tool.description === "string" ? tool.description : "";
-            cache?.proseToolOnly.set(tool, prose);
-          }
-        }
-      }
-      if (mentions(prose, keyword, value, () => (lowerProse ??= prose!.toLowerCase()))) continue;
+      texts ??= proseTexts(tool, node, descriptionsReachModel);
+      if (statedIn(texts, keyword, value, memo)) continue;
       keywords.add(keyword);
       pointers.push(inputPointer(`${node.pointer}/${keyword}`));
     }
@@ -169,11 +146,11 @@ export function droppedConstraintsHit(
   };
 }
 
-function nodeProse(
+function proseTexts(
   tool: McpTool,
   node: IndexedSchemaNode,
   descriptionsReachModel: boolean,
-): string {
+): string[] {
   const texts: string[] = [];
   if (typeof tool.description === "string") texts.push(tool.description);
   if (descriptionsReachModel) {
@@ -183,7 +160,40 @@ function nodeProse(
         texts.push(ancestor.schema.description);
     }
   }
-  return texts.join("\n");
+  return texts;
+}
+
+interface MentionText {
+  lower?: string;
+  readonly found: Map<string, boolean>;
+}
+type MentionMemo = Map<string, MentionText>;
+
+/** Whether the descriptions, read as one text with a line break between them, state the value. */
+function statedIn(texts: string[], keyword: string, value: unknown, memo: MentionMemo): boolean {
+  // Only a `default` statement or a value with a line break can match across two descriptions, and
+  // only an empty value can match the break between empty ones. Everything else is looked up in each
+  // description, so a long one isn't copied per schema node.
+  const needsJoin =
+    keyword === "default"
+      ? texts.some((text) => HAS_DEFAULT.test(text))
+      : typeof value === "string" && (value === "" || value.includes("\n"));
+  if (needsJoin && texts.length > 1) return mentions(texts.join("\n"), keyword, value);
+  let key: string | undefined;
+  return texts.some((text) => {
+    // Scanning a short description again costs less than remembering the answer.
+    if (text.length < 1000) return mentions(text, keyword, value, () => text.toLowerCase());
+    let entry = memo.get(text);
+    if (!entry) memo.set(text, (entry = { found: new Map() }));
+    // JSON writes the number `1e400` as `null`, so numbers are keyed by their own text.
+    key ??= `${keyword} ${typeof value} ${typeof value === "number" ? value : JSON.stringify(value)}`;
+    let found = entry.found.get(key);
+    if (found === undefined) {
+      found = mentions(text, keyword, value, () => (entry.lower ??= text.toLowerCase()));
+      entry.found.set(key, found);
+    }
+    return found;
+  });
 }
 
 // Zod's `.int()` emits these bounds; they reject nothing a model would send.
@@ -268,9 +278,10 @@ function mentionsDefault(prose: string, value: unknown): boolean {
     )
       return true;
   }
-  for (const match of prose.matchAll(/(?<=\()[ \t]*default[ \t]+([^\r\n)]+)\)/gi)) {
-    if (isLocallyNegated(prose, match.index)) continue;
-    // The pattern's one group takes part in every match.
+  // `)` is optional in the pattern so an unclosed `(default ` is consumed once, not rescanned.
+  for (const match of prose.matchAll(/(?<=\()[ \t]*default[ \t]+([^\r\n)]+)(\)?)/gi)) {
+    if (!match[2] || isLocallyNegated(prose, match.index)) continue;
+    // Both groups take part in every match.
     const literal = match[1]!.trim().replace(/^`(.*)`$/, "$1");
     if (literal === value || jsonEqual(readDefaultLiteral(literal, true), value)) return true;
   }
