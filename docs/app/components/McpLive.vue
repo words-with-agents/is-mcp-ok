@@ -38,15 +38,17 @@ const emit = defineEmits<{
   connect: [request?: McpConnect];
   catalog: [entries: CatalogEntry[]];
 }>();
-const { catalog, groups, errors, requests, load, sources } = useCatalog(props);
+const { catalog, partial, groups, errors, requests, load, sources } = useCatalog(props);
 const kind = computed<CatalogKind>(() => {
   const view = itemKind(props.active);
   return view === "server" ? "tools" : view;
 });
 const items = computed(() => catalog.value[kind.value]);
+// The catalog is a new object whenever any list lands; the report depends on this one alone.
+const tools = computed(() => catalog.value.tools);
 const checks = computed(() =>
   supports(props.connection, "tools") && !requests.has("tools") && !errors.tools
-    ? mcpChecks({ server: props.connection.server, tools: catalog.value.tools })
+    ? mcpChecks({ server: props.connection.server, tools: tools.value })
     : undefined,
 );
 const report = computed(() =>
@@ -148,7 +150,9 @@ const targets = computed(() => peers.value.filter((peer) => runAs.value.includes
 const current = computed(() =>
   props.active === "server"
     ? undefined
-    : (items.value.find((item) => mcpItemKey(item) === selected.value) ?? items.value[0]),
+    : (items.value.find((item) => mcpItemKey(item) === selected.value) ??
+      // A later page may hold the selected tool; opening the first one meanwhile would jump.
+      (kind.value === "tools" && partial.value && selected.value ? undefined : items.value[0])),
 );
 watch([items, () => requests.size, selected], () => {
   if (
@@ -161,6 +165,8 @@ watch([items, () => requests.size, selected], () => {
 });
 const restriction = computed(() => {
   if (kind.value === "tools" && current.value) {
+    // A later page can list the same name again without the read-only mark.
+    if (partial.value && execute.value) return "No tool can run until the whole list has loaded.";
     for (const peer of targets.value) {
       const reason = props.client.callRestriction?.(peer.id, String(current.value.name));
       if (reason) return reason;
@@ -209,6 +215,9 @@ const metadata = computed(() =>
   ),
 );
 const expanded = ref(false);
+const clampable = computed(
+  () => !cost.value && !partial.value && String(current.value?.description ?? "").length > 180,
+);
 watch(peers, (available) => {
   const ids = new Set(available.map((peer) => peer.id));
   runAs.value = runAs.value.filter((id) => ids.has(id));
@@ -353,6 +362,24 @@ const draftKey = computed(() =>
       ])
     : undefined,
 );
+function restoreDraft() {
+  draftStatus.value = "Inputs save on this device";
+  if (!draftKey.value) return;
+  try {
+    const raw = props.client.drafts?.getItem(draftKey.value);
+    if (!raw) return;
+    const saved: unknown = JSON.parse(raw);
+    if (!isMcpItem(saved)) return;
+    values.value = saved;
+    draftStatus.value = "Draft restored";
+  } catch {
+    draftStatus.value = "Saved inputs unavailable";
+  }
+}
+// A tool opened from a partial list has no draft key until the list completes.
+watch(partial, (loading) => {
+  if (!loading) restoreDraft();
+});
 watch(
   current,
   (item) => {
@@ -361,21 +388,7 @@ watch(
     formKey.value++;
     editing.value = false;
     values.value = {};
-    draftStatus.value = "Inputs save on this device";
-    if (draftKey.value) {
-      try {
-        const raw = props.client.drafts?.getItem(draftKey.value);
-        if (raw) {
-          const saved: unknown = JSON.parse(raw);
-          if (isMcpItem(saved)) {
-            values.value = saved;
-            draftStatus.value = "Draft restored";
-          }
-        }
-      } catch {
-        draftStatus.value = "Saved inputs unavailable";
-      }
-    }
+    restoreDraft();
     results.value = {};
     templateUri.value = typeof item?.uriTemplate === "string" ? item.uriTemplate : "";
   },
@@ -478,6 +491,7 @@ onBeforeUnmount(() => {
         :selected="active === group.kind && current ? mcpItemKey(current) : undefined"
         @select="navigate(group.kind, $event)"
       />
+      <p v-if="active === 'tools' && partial" role="status">Loading more tools…</p>
     </div>
     <button
       type="button"
@@ -577,6 +591,7 @@ onBeforeUnmount(() => {
         </div>
         <div v-show="!canEdit || !editing" class="mc-description">
           <small v-if="cost">~{{ cost.total }} Claude tokens</small>
+          <small v-else-if="kind === 'tools' && partial">Loading the rest of the tools…</small>
           <span
             v-for="hint in toolHints(current)"
             :key="hint.label"
@@ -589,12 +604,12 @@ onBeforeUnmount(() => {
             v-if="current.description"
             :tabindex="cost ? 0 : undefined"
             :data-cost="cost ? '~' + cost.description + ' tokens' : undefined"
-            :class="{ 'mc-clamp': !cost && !expanded && String(current.description).length > 180 }"
+            :class="{ 'mc-clamp': clampable && !expanded }"
           >
             {{ current.description }}
           </p>
           <button
-            v-if="!cost && String(current.description ?? '').length > 180"
+            v-if="clampable"
             type="button"
             :aria-expanded="expanded"
             @click="expanded = !expanded"
