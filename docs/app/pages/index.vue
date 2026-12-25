@@ -116,6 +116,15 @@ function check(next: string) {
   void scan(next);
 }
 
+/**
+  The page is a static file, so without this the visitor's first check waits for the Worker to start. A preflight of the
+  control fixture is the cheapest answer the Worker gives: empty, uncached, and no log, counter or database.
+*/
+function wake() {
+  // A failure changes nothing: the check itself reports a server it can't reach.
+  void fetch("/api/fixtures/mcp/control", { method: "OPTIONS" }).catch(() => {});
+}
+
 /** "New check": the empty form, and an address without the server's URL. */
 function restart() {
   clear();
@@ -139,6 +148,7 @@ function restart() {
     :sample-preview="samplePreview"
     :preview-refused="previewRefused"
     :sample-failed="sampleFailed"
+    @approach.once="wake"
     @check="check"
     @restart="restart"
     @sign-in="startSignIn"
