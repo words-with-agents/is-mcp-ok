@@ -1,5 +1,5 @@
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- the catalog runs in standalone Vue hosts
-import { computed, onBeforeUnmount, shallowReactive, watch } from "vue";
+import { computed, onBeforeUnmount, shallowReactive, shallowRef, watch } from "vue";
 import { supports, type McpClientAdapter, type McpConnection, type McpListKind } from "./client";
 import { mcpItemKey, type McpItem } from "./items";
 
@@ -35,7 +35,8 @@ export function useCatalog(props: {
 }) {
   // Hosts can share one server object or URL between accounts, so the whole connection is the key.
   const account = JSON.stringify(props.connection);
-  const lists = shallowReactive<CatalogLists>({ ...props.known.get(account) });
+  const remembered = props.known.get(account);
+  const lists = shallowReactive<CatalogLists>({ ...remembered });
   let changed = false;
   // A new session can end up with the same fields, so comparing them at unmount is not enough.
   watch(
@@ -47,6 +48,17 @@ export function useCatalog(props: {
   );
   const errors = shallowReactive<Partial<Record<McpListKind, unknown>>>({});
   const requests = shallowReactive(new Map<McpListKind, AbortController>());
+  const page = shallowRef<{ signal: AbortSignal; items: McpItem[] }>();
+  // Tied to its request, so an error, an abort or a retry drops an incomplete list.
+  const partial = computed(() =>
+    !lists.tools && page.value && page.value.signal === requests.get("tools")?.signal
+      ? page.value.items
+      : undefined,
+  );
+  // A refresh that lands replaces the array. One that fails leaves the remembered list unconfirmed.
+  const unconfirmed = computed(
+    () => !!partial.value || (!!lists.tools && lists.tools === remembered?.tools),
+  );
   const kinds = computed(() =>
     (["tools", "prompts", "resources"] as const).filter((kind) => supports(props.connection, kind)),
   );
@@ -61,7 +73,11 @@ export function useCatalog(props: {
     pending = pending.then(async () => {
       try {
         signal.throwIfAborted();
-        const items = await props.client.list({ id: props.connection.id, kind }, signal);
+        const items = await props.client.list(
+          { id: props.connection.id, kind },
+          signal,
+          kind === "tools" ? (items) => (page.value = { signal, items }) : undefined,
+        );
         if (signal.aborted) return;
         // An unchanged item stays the same object: a new one resets its arguments and results.
         const prior = new Map(lists[kind]?.map((item) => [JSON.stringify(item), item]));
@@ -99,7 +115,7 @@ export function useCatalog(props: {
     const resources = lists.resources ?? [];
     const skill = (item: McpItem) => mcpItemKey(item).startsWith("skill://");
     return {
-      tools: lists.tools ?? [],
+      tools: lists.tools ?? partial.value ?? [],
       prompts: lists.prompts ?? [],
       resources: [
         ...resources.filter((item) => !skill(item)),
@@ -113,5 +129,5 @@ export function useCatalog(props: {
       .filter((kind) => kinds.value.includes(kind === "skills" ? "resources" : kind))
       .map((kind) => ({ kind, items: catalog.value[kind] })),
   );
-  return { catalog, groups, errors, requests, load, sources };
+  return { catalog, partial, unconfirmed, groups, errors, requests, load, sources };
 }

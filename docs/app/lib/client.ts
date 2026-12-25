@@ -34,7 +34,15 @@ export interface McpClientAdapter {
   drafts?: Storage;
   /** Supply a list (even an empty one) to offer connection setup through the connect event. */
   servers?: readonly { label: string; url: string; auth?: "console" }[];
-  list(input: { id: string; kind: McpListKind }, signal: AbortSignal): Promise<McpItem[]>;
+  /**
+   * A host that reads `tools` in pages may call `onPage` with every tool read so far, until the
+   * last page. The returned list must start with those same objects, or the open tool resets.
+   */
+  list(
+    input: { id: string; kind: McpListKind },
+    signal: AbortSignal,
+    onPage?: (items: McpItem[]) => void,
+  ): Promise<McpItem[]>;
   callRestriction?(id: string, tool: string): string | undefined;
   call?(
     input: { id: string; tool: string; arguments: Record<string, unknown> },

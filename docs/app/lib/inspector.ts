@@ -10,6 +10,7 @@ import {
 import { isRecord, parseJson } from "../../../src/json";
 import { isLoopback } from "../../../src/oauth";
 import type { McpClientAdapter, McpConnection, McpOutcome } from "./client";
+import type { McpItem } from "./items";
 
 // Vite's hub advertises its own HTTP service relative to its connection descriptor.
 // An optional sidecar can change the port on loopback, never the host.
@@ -93,11 +94,11 @@ function openSession(connection: McpConnection, bearer?: string) {
   return {
     run,
     canCall: (name: string) => connection.status === "connected" && hints.value?.get(name) === true,
-    async listTools(signal: AbortSignal) {
+    async listTools(signal: AbortSignal, onPage?: (items: McpItem[]) => void) {
       const current = ++revision;
       hints.value = undefined;
       const tools = await run(
-        (client) => client.list("tools/list", "tools", (items) => items.map(item)),
+        (client) => client.list("tools/list", "tools", (items) => items.map(item), onPage),
         signal,
       );
       signal.throwIfAborted();
@@ -214,8 +215,8 @@ function adapter(
   const client: McpClientAdapter = {
     callRestriction,
     connections,
-    async list({ id, kind }, signal) {
-      if (kind === "tools") return sessions.get(id)!.listTools(signal);
+    async list({ id, kind }, signal, onPage) {
+      if (kind === "tools") return sessions.get(id)!.listTools(signal, onPage);
       const templates = kind === "resource-templates";
       const method = templates ? "resources/templates/list" : `${kind}/list`;
       const key = templates ? "resourceTemplates" : kind;
