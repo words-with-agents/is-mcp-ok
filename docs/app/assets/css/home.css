@@ -131,11 +131,9 @@
     stroke-linecap: butt;
   }
   .pulse {
-    stroke: var(--signal);
+    /* Opacity would darken the points where two bars overlap. */
+    stroke: color-mix(in srgb, var(--signal) 94%, var(--background));
     stroke-width: 2.1;
-  }
-  .pulse.lit {
-    stroke-width: 2.4;
   }
   .pulse path {
     animation: var(--travel) var(--period) linear var(--delay) infinite;
