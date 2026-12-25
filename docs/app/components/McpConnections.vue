@@ -12,8 +12,6 @@ const period = 12.8;
 const laneFor = (index: number) => Math.round((index * 5) / (HOME_CLIENTS.length - 1));
 
 type Point = [number, number];
-type Pulse = { start: string; finish: string; delay: string; still?: string; dash: string };
-type Segment = { d: string; pulses: Pulse[] };
 function layout(svg: SVGSVGElement) {
   const hero = svg.parentElement!;
   const bounds = svg.getBoundingClientRect();
@@ -35,22 +33,35 @@ function layout(svg: SVGSVGElement) {
   const unit = small ? Math.min((title - 34) / 24, 7) : Math.min((form - 50) / 24, 12);
   const dx = (small ? w * 0.67 : Math.min(w - 165, w / 2 + 360)) - 12 * unit;
   const dy = (small ? title : form) / 2 - 12 * unit;
-  const q = (x: number, y: number) => `${(dx + x * unit).toFixed(2)} ${(dy + y * unit).toFixed(2)}`;
+  const q = (x: number, y: number): Point => [dx + x * unit, dy + y * unit];
+  const line = (points: Point[]) =>
+    "M" + points.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join("L");
   const start = Math.max(-dx / unit, -225 / unit);
   // Offset each bend along its normal so the six lines stay parallel through turns.
   function bend(offset: number, a: Point, b: Point, c: Point, e: Point) {
-    let path = "";
-    for (let i = 1; i <= 48; i++) {
-      const v = i / 48,
+    return Array.from({ length: 48 }, (_, i): Point => {
+      const v = (i + 1) / 48,
         u = 1 - v;
       const x = u * u * u * a[0] + 3 * u * u * v * b[0] + 3 * u * v * v * c[0] + v * v * v * e[0];
       const y = u * u * u * a[1] + 3 * u * u * v * b[1] + 3 * u * v * v * c[1] + v * v * v * e[1];
       const tx = u * u * (b[0] - a[0]) + 2 * u * v * (c[0] - b[0]) + v * v * (e[0] - c[0]);
       const ty = u * u * (b[1] - a[1]) + 2 * u * v * (c[1] - b[1]) + v * v * (e[1] - c[1]);
       const k = offset / Math.hypot(tx, ty);
-      path += " L " + q(x - ty * k, y + tx * k);
-    }
-    return path;
+      return [x - ty * k, y + tx * k];
+    });
+  }
+  // The shorter way round, clockwise.
+  function arc(r: number, a: Point, b: Point) {
+    const half = Math.hypot(b[0] - a[0], b[1] - a[1]) / 2;
+    const k = Math.sqrt(r * r - half * half) / (2 * half);
+    const x = (a[0] + b[0]) / 2 - (b[1] - a[1]) * k,
+      y = (a[1] + b[1]) / 2 + (b[0] - a[0]) * k;
+    return Array.from({ length: 25 }, (_, i): Point => {
+      const turn = (Math.asin(half / r) * i) / 12;
+      const cos = Math.cos(turn),
+        sin = Math.sin(turn);
+      return [x + (a[0] - x) * cos - (a[1] - y) * sin, y + (a[0] - x) * sin + (a[1] - y) * cos];
+    });
   }
 
   const radius = 3.34 * unit;
@@ -60,62 +71,126 @@ function layout(svg: SVGSVGElement) {
       d = t / Math.SQRT2;
     const r1 = (3.34 - t) * unit,
       r2 = (3.34 + t) * unit;
-    const top = `M 0 ${dy + (6.45 + t) * unit} H ${Math.max(0, dx - 225)}${bend(t, [start, 6.45], [-10, 6.45], [-5, 18.25], [2, 11.25])} L ${q(11.49 + d, 1.76 + d)} A ${r1} ${r1} 0 0 1 ${q(16.21 - d, 6.48 - d)} L ${q(9.1 - d, 13.59 - d)}`;
-    const mid = `M ${q(18.58 - d, 8.86 - d)} L ${q(11.58 - d, 15.86 - d)} A ${r1} ${r1} 0 0 1 ${q(6.86 + d, 11.14 + d)} L ${q(13.86 + d, 4.14 + d)}`;
-    const end = `M ${q(16.21 - d, 6.48 - d)} A ${r2} ${r2} 0 0 1 ${q(20.93 + d, 11.2 + d)} L ${q(13.25 + d, 18.88 + d)}${bend(-t, [13.25, 18.88], [11.95, 20.18], [11.95, 21.48], [13.25, 22.78])}${bend(-t, [13.25, 22.78], [17, 26.53], [24, 16], [31, 16])} H ${w + 10}`;
-    return [top, mid, end].map((d): Segment => ({ d, pulses: [] }));
+    const top: Point[] = [
+      [0, dy + (6.45 + t) * unit],
+      [Math.max(0, dx - 225), dy + (6.45 + t) * unit],
+      ...bend(t * unit, q(start, 6.45), q(-10, 6.45), q(-5, 18.25), q(2, 11.25)),
+      ...arc(r1, q(11.49 + d, 1.76 + d), q(16.21 - d, 6.48 - d)),
+      q(9.1 - d, 13.59 - d),
+    ];
+    const mid: Point[] = [
+      q(18.58 - d, 8.86 - d),
+      ...arc(r1, q(11.58 - d, 15.86 - d), q(6.86 + d, 11.14 + d)),
+      q(13.86 + d, 4.14 + d),
+    ];
+    const end: Point[] = [
+      ...arc(r2, q(16.21 - d, 6.48 - d), q(20.93 + d, 11.2 + d)),
+      q(13.25 + d, 18.88 + d),
+      ...bend(-t * unit, q(13.25, 18.88), q(11.95, 20.18), q(11.95, 21.48), q(13.25, 22.78)),
+      ...bend(-t * unit, q(13.25, 22.78), q(17, 26.53), q(24, 16), q(31, 16)),
+      [w + 10, dy + (16 - t) * unit],
+    ];
+    return [top, mid, end];
   });
-  const feeds = Array.from(hero.querySelectorAll(".mc-under li"), (logo, i): Segment => {
+  const feeds = Array.from(hero.querySelectorAll(".mc-under li"), (logo, i): Point[] => {
     const { x, bottom } = position(logo);
     const y = bottom + 5;
     const sy = Math.max(y, under + 5);
     const end = sy + Math.min((h - sy) * 0.6, 110) + (i - 4) * Math.min(5, (h - sy) * 0.059);
-    const d = mobile
-      ? `M ${x} ${i < 4 ? sy : y} V ${sy} C ${x} ${sy + (end - sy) * 0.8} ${Math.max(x * 0.33, x - 62)} ${end} -5 ${end}`
-      : `M ${x} ${y} C ${x} ${y + (end - y) * 0.81} ${Math.max(w * 0.52, x - 181)} ${end} ${w * 0.46} ${end} C ${w * 0.29} ${end} ${w * 0.21} ${end - 83 + i * 2} -15 ${end - 5 + i * 4}`;
-    return { d, pulses: [] };
+    if (mobile)
+      return [
+        [x, i < 4 ? sy : y],
+        [x, sy],
+        ...bend(
+          0,
+          [x, sy],
+          [x, sy + (end - sy) * 0.8],
+          [Math.max(x * 0.33, x - 62), end],
+          [-5, end],
+        ),
+      ];
+    const middle: Point = [w * 0.46, end];
+    return [
+      [x, y],
+      ...bend(0, [x, y], [x, y + (end - y) * 0.81], [Math.max(w * 0.52, x - 181), end], middle),
+      ...bend(0, middle, [w * 0.29, end], [w * 0.21, end - 83 + i * 2], [-15, end - 5 + i * 4]),
+    ];
   });
 
   // Each pulse travels one continuous distance, including the jump at the left edge.
+  // Browsers repaint the whole drawing for a moving dash but not for a transform, so a pulse is a
+  // row of bars short enough to follow the bends.
   const dash = Math.min(43, w * 0.047);
+  const bar = dash / 6;
+  const width = unit * 1.6 + 6;
   const clients = mobile ? [6, 4, 8, 5] : [5, 2, 8, 4];
-  const ruler = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "path");
+  const [bendX, bendY] = q(13.85, 4.12);
   let fault;
+  const pulses = [];
   for (const [i, client] of clients.entries()) {
-    const parts = [feeds[client]!, ...lanes[laneFor(client)]!];
-    const lengths = parts.map(({ d }) => {
-      ruler.setAttribute("d", d);
-      return ruler.getTotalLength();
-    });
-    const travel = lengths.reduce((sum, n) => sum + n, dash);
-    let offset = dash;
-    for (const [j, part] of parts.entries()) {
-      part.pulses.push({
-        start: offset + "px",
-        finish: offset - travel + "px",
-        delay: (period * i) / clients.length + "s",
-        still: i === j ? -lengths[j]! * 0.54 + "px" : undefined,
-        dash: dash + " " + travel,
+    const lane = laneFor(client);
+    const parts = [feeds[client]!, ...lanes[lane]!];
+    const lengths = parts.map((points) => {
+      let length = 0;
+      return points.map(([x, y], n) => {
+        const [px, py] = points[n - 1] ?? [x, y];
+        return (length += Math.hypot(x - px, y - py));
       });
-      offset += lengths[j]!;
+    });
+    const travel = lengths.reduce((sum, at) => sum + at.at(-1)!, dash);
+    const seconds = (distance: number) => (period * distance) / travel;
+    let frames = "";
+    let offset = 0;
+    let still = 0;
+    for (const [j, points] of parts.entries()) {
+      const length = lengths[j]!.at(-1)!;
+      for (const [n, [x, y]] of points.entries()) {
+        // Two keyframes at one offset merge, so a part ends just before the next one starts.
+        const last = n === points.length - 1 ? 0.001 : 0;
+        const at = (((offset + lengths[j]![n]!) / travel) * 100 - last).toFixed(3);
+        // The last part starts under the bridge, whose bend is centred here. Bars wait off-screen.
+        if (j === 3 && Math.hypot(x - bendX, y - bendY) < radius + (width + bar) / 2) {
+          frames += `${at}%{transform:translate(${-bar}px);animation-timing-function:step-end}`;
+          continue;
+        }
+        const from = points[n - 1] ?? [x, y];
+        const to = points[n + 1] ?? [x, y];
+        const size = Math.hypot(to[0] - from[0], to[1] - from[1]);
+        // A feed on a phone can start with a point twice, which has no direction.
+        if (!size) continue;
+        const cos = ((to[0] - from[0]) / size).toFixed(4);
+        const sin = ((to[1] - from[1]) / size).toFixed(4);
+        frames += `${at}%{transform:matrix(${cos},${sin},${-sin},${cos},${x.toFixed(2)},${y.toFixed(2)})}`;
+      }
+      if (i === j) still = seconds(offset + length * 0.54 + dash);
+      offset += length;
     }
+    // Past the right edge until the next round.
+    frames += `100%{transform:translate(${w + bar}px)}`;
     if (i === 0) {
-      const marker = Math.min(lengths[1]! * 0.39, w * 0.31);
-      ruler.setAttribute("d", parts[1]!.d);
+      const marker = Math.min(lengths[1]!.at(-1)! * 0.39, w * 0.31);
+      const ruler = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "path");
+      ruler.setAttribute("d", line(parts[1]!));
       const point = ruler.getPointAtLength(marker);
       fault = {
         position: `translate(${point.x} ${point.y})`,
-        arrival: (period * (lengths[0]! + marker)) / travel + "s",
+        arrival: seconds(lengths[0]!.at(-1)! + marker) + "s",
         label: -Math.ceil(unit * 1.1 + (mobile ? 14 : 8)),
       };
     }
+    const bars = Array.from({ length: 6 }, (_, k) => {
+      const lag = seconds((k + 0.5) * bar);
+      return { delay: (period * i) / clients.length + lag + "s", still: lag - still + "s" };
+    });
+    pulses.push({ lane, bars, frames });
   }
   const layers = {
-    feeds: feeds.map((feed) => [feed]),
-    back: lanes.map((lane) => lane.slice(1)),
-    front: lanes.map((lane) => lane.slice(0, 1)),
+    feeds: feeds.map((feed) => [line(feed)]),
+    back: lanes.map((lane) => lane.slice(1).map(line)),
+    front: lanes.map((lane) => lane.slice(0, 1).map(line)),
   };
-  return { layers, bridge, width: unit * 1.6 + 6, fault };
+  const keyframes = pulses.map(({ frames }, i) => `@keyframes hm-travel-${i}{${frames}}`).join("");
+  return { layers, bridge, width, fault, pulses, bar: `M${-bar / 2} 0h${bar}`, keyframes };
 }
 
 useResizeObserver(art, () => {
@@ -152,24 +227,24 @@ useIntersectionObserver(art, ([entry]) => {
             lit: layer === 'feeds' ? active === index : active >= 0 && laneFor(active) === index,
           }"
         >
-          <template v-for="(part, indexInLayer) in parts" :key="indexInLayer">
-            <path :d="part.d" />
-            <path
-              v-for="(pulse, i) in part.pulses"
-              :key="i"
-              :d="part.d"
-              class="pulse"
-              :stroke-dasharray="pulse.dash"
-              :style="{
-                '--start': pulse.start,
-                '--finish': pulse.finish,
-                '--delay': pulse.delay,
-                '--still': pulse.still,
-              }"
-            />
-          </template>
+          <path v-for="(d, i) in parts" :key="i" :d="d" />
         </g>
       </template>
+      <component :is="'style'">{{ drawing.keyframes }}</component>
+      <g
+        v-for="(pulse, i) in drawing.pulses"
+        :key="i"
+        class="pulse"
+        :class="{ lit: active >= 0 && laneFor(active) === pulse.lane }"
+        :style="{ '--travel': 'hm-travel-' + i }"
+      >
+        <path
+          v-for="(bar, k) in pulse.bars"
+          :key="k"
+          :d="drawing.bar"
+          :style="{ '--delay': bar.delay, '--still': bar.still }"
+        />
+      </g>
       <g
         v-if="drawing.fault"
         :transform="drawing.fault.position"
