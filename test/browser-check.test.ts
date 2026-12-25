@@ -66,3 +66,8 @@ test("gives no advice when the request fails or the URL is not an endpoint", asy
   expect(await checkMcpBrowser(url)).toEqual([]);
   expect(await checkMcpBrowser("not a url")).toEqual([]);
 });
+
+test("gives no advice for a page that stalls, without holding the report back", async () => {
+  const url = await serve(() => {});
+  expect(await checkMcpBrowser(url)).toEqual([]);
+}, 5_000);

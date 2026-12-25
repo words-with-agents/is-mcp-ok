@@ -276,6 +276,22 @@ test("gives up at the deadline even when every request is within its timeout", a
   expect(pages).toBeLessThan(10);
 });
 
+test("does not wait out the request timeout for a closing DELETE that stalls", async () => {
+  let deletes = 0;
+  const url = await serve((message, request, response) => {
+    if (request.method === "DELETE") return void deletes++;
+    if (message.method === "notifications/initialized") return void response.writeHead(202).end();
+    json(
+      response,
+      message.id,
+      message.method === "initialize" ? initialize : { tools: [] },
+      message.method === "initialize" ? { "mcp-session-id": "session-1" } : {},
+    );
+  });
+  await expect(fetchMcpToolList(url)).resolves.toMatchObject({ tools: [] });
+  expect(deletes).toBe(1);
+}, 5_000);
+
 test("reports a request that outlives its timeout", async () => {
   const url = await toolsServer(() => {});
   await expect(fetchMcpToolList(url, { timeout: 100 })).rejects.toThrow(

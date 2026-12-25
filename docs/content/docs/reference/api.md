@@ -39,7 +39,7 @@ The `is-mcp-ok` library has zero runtime dependencies, uses no Node.js builtins 
 | `mcpBudgetDiff(before, after)`                                 | Two `McpBudget`s                                                                             | `McpBudgetDiff`. Throws `RangeError` on ratio mismatch.                                                                                                                           |
 | `claudeTokens(chars, ratio)`                                   | Character count and ratio                                                                    | Estimated tokens (`MCP_CHARS_PER_TOKEN`: `list` 2.4, `answer` 2.2, `dottedPrefix` 2, `uuid` 1.5, `indent` 3.4).                                                                   |
 | `listAdvice(list)`                                             | `McpToolList`                                                                                | `McpAdvice[]` for `list/*` rules.                                                                                                                                                 |
-| `checkMcpBrowser(url, options?)`                               | An endpoint URL                                                                              | `Promise<McpAdvice[]>`: `browser/no-page` when `GET` with `Accept: text/html` gets neither a redirect nor an HTML page.                                                           |
+| `checkMcpBrowser(url, options?)`                               | An endpoint URL                                                                              | `Promise<McpAdvice[]>`: `browser/no-page` when `GET` with `Accept: text/html` gets neither a redirect nor an HTML page. Waits `2 s` by default, then says nothing.                |
 | `normalizeToolList`, `normalizeSession`, `normalizeToolResult` | Unknown JSON                                                                                 | Normalized value; throws on invalid input.                                                                                                                                        |
 | `checkMcpSession(input)`                                       | Unknown JSON                                                                                 | `{ ok: true, session }` or `{ ok: false, errors }` (first 20, then `…and N more.`).                                                                                               |
 | `mcpSessionLink`, `readMcpSessionLink`                         | `McpSession`, `{ page?, max? }?` / link or `#s=` code                                        | `Promise<{ link } \| { tooLong } \| { tooLargeBytes }>` (`32 KiB` / `16 MiB`); reader returns `Promise<McpSessionCheck>`.                                                         |
@@ -194,7 +194,7 @@ console.log(JSON.stringify(value, null, 2));
 
 ## `fetchMcpToolList`
 
-Sends protocol version `2025-11-25` over Streamable HTTP. Defaults are `timeout` `10,000` ms, `deadline` `30,000` ms, `maxBytes` `8 MiB`, `maxPages` `40` (under a Worker's 50 subrequests), and `clientInfo` `{ name: "is-mcp-ok", version }`.
+Sends protocol version `2025-11-25` over Streamable HTTP. Defaults are `timeout` `10,000` ms (the closing `DELETE` waits `1,000` ms at most), `deadline` `30,000` ms, `maxBytes` `8 MiB`, `maxPages` `40` (under a Worker's 50 subrequests), and `clientInfo` `{ name: "is-mcp-ok", version }`.
 
 ```ts [fetch.mjs]
 import { fetchMcpToolList } from "is-mcp-ok";
