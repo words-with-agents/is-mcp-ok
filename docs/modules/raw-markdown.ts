@@ -1,5 +1,5 @@
 import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { defineNuxtModule } from "nuxt/kit";
 
 // Every docs page's Markdown copy at /raw is a static file, which Cloudflare serves without starting the Worker.
@@ -16,7 +16,13 @@ export default defineNuxtModule((_options, nuxt) => {
       const missing = readdirSync(join(nuxt.options.rootDir, "content"), { recursive: true })
         .map(String)
         .filter((file) => file.endsWith(".md"))
-        .map((file) => `/raw/${file.replace(/\/index\.md$/, ".md")}`)
+        .map(
+          (file) =>
+            `/raw/${file
+              .split(sep)
+              .join("/")
+              .replace(/\/index\.md$/, ".md")}`,
+        )
         .filter((route) => !written.has(route));
       if (missing.length > 0) {
         throw new Error(`The build wrote no Markdown copy for ${missing.join(", ")}`);
