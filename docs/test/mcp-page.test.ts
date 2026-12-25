@@ -11,3 +11,14 @@ test.each(["?url=https%3A%2F%2Fmcp.example.com%2Fmcp%3Fprivate%3D1", "?code=secr
     expect(config.routeRules?.[pathname]?.headers?.["referrer-policy"]).toBe("no-referrer");
   },
 );
+
+// A cold Worker made this page, the same for everyone, wait to be rendered.
+test("the session page is prerendered and keeps its headers", () => {
+  expect(config.routeRules?.["/session"]).toEqual({
+    prerender: true,
+    headers: {
+      link: '</session.md>; rel="alternate"; type="text/markdown"',
+      "referrer-policy": "no-referrer",
+    },
+  });
+});
