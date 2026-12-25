@@ -4,6 +4,7 @@ import { supports, type McpClientAdapter, type McpConnection, type McpListKind }
 import { mcpItemKey, type McpItem } from "./items";
 
 export type CatalogKind = "tools" | "prompts" | "resources" | "skills";
+export type CatalogLists = Partial<Record<McpListKind, McpItem[]>>;
 export interface CatalogEntry {
   key: string;
   label: string;
@@ -27,8 +28,23 @@ export function skillFiles(items: McpItem[]) {
 }
 
 /** One catalog per mounted account. A broken source must not hide another source's entries. */
-export function useCatalog(props: { client: McpClientAdapter; connection: McpConnection }) {
-  const lists = shallowReactive<Partial<Record<McpListKind, McpItem[]>>>({});
+export function useCatalog(props: {
+  client: McpClientAdapter;
+  connection: McpConnection;
+  known: Map<string, CatalogLists>;
+}) {
+  // Hosts can share one server object or URL between accounts, so the whole connection is the key.
+  const account = JSON.stringify(props.connection);
+  const lists = shallowReactive<CatalogLists>({ ...props.known.get(account) });
+  let changed = false;
+  // A new session can end up with the same fields, so comparing them at unmount is not enough.
+  watch(
+    () => props.connection,
+    () => {
+      changed = true;
+    },
+    { deep: true, flush: "sync" },
+  );
   const errors = shallowReactive<Partial<Record<McpListKind, unknown>>>({});
   const requests = shallowReactive(new Map<McpListKind, AbortController>());
   const kinds = computed(() =>
@@ -47,7 +63,9 @@ export function useCatalog(props: { client: McpClientAdapter; connection: McpCon
         signal.throwIfAborted();
         const items = await props.client.list({ id: props.connection.id, kind }, signal);
         if (signal.aborted) return;
-        lists[kind] = items;
+        // An unchanged item stays the same object: a new one resets its arguments and results.
+        const prior = new Map(lists[kind]?.map((item) => [JSON.stringify(item), item]));
+        lists[kind] = items.map((item) => prior.get(JSON.stringify(item)) ?? item);
       } catch (error) {
         if (!signal.aborted) errors[kind] = error;
       } finally {
@@ -72,7 +90,11 @@ export function useCatalog(props: { client: McpClientAdapter; connection: McpCon
     },
     { immediate: true },
   );
-  onBeforeUnmount(() => requests.forEach((request) => request.abort()));
+  onBeforeUnmount(() => {
+    requests.forEach((request) => request.abort());
+    if (Object.keys(errors).length) props.known.delete(account);
+    else if (!changed && !requests.size) props.known.set(account, lists);
+  });
   const catalog = computed(() => {
     const resources = lists.resources ?? [];
     const skill = (item: McpItem) => mcpItemKey(item).startsWith("skill://");

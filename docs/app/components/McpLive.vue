@@ -20,7 +20,7 @@ import McpAccounts from "./McpAccounts.vue";
 import McpCatalog from "./McpCatalog.vue";
 import McpCosts from "./McpCosts.vue";
 import McpJson from "./McpJson.vue";
-import { useCatalog, type CatalogEntry, type CatalogKind } from "../lib/catalog";
+import { useCatalog, type CatalogEntry, type CatalogKind, type CatalogLists } from "../lib/catalog";
 import { plural } from "../lib/mcp";
 import McpResult from "./McpResult.vue";
 import McpViewIcon from "./McpViewIcon.vue";
@@ -28,6 +28,7 @@ import McpViewIcon from "./McpViewIcon.vue";
 const props = defineProps<{
   connection: McpConnection;
   client: McpClientAdapter;
+  known: Map<string, CatalogLists>;
   active: McpView;
   available: readonly McpView[];
 }>();
@@ -138,10 +139,14 @@ const peers = computed(() =>
   ),
 );
 const targets = computed(() => peers.value.filter((peer) => runAs.value.includes(peer.id)));
+// A refresh can list another item first. The one on screen may already hold arguments.
+const initial = computed<McpItem | undefined>(
+  (shown) => items.value.find((item) => item === shown) ?? items.value[0],
+);
 const current = computed(() =>
   props.active === "server"
     ? undefined
-    : (items.value.find((item) => mcpItemKey(item) === selected.value) ?? items.value[0]),
+    : (items.value.find((item) => mcpItemKey(item) === selected.value) ?? initial.value),
 );
 watch([items, () => requests.size, selected], () => {
   if (
@@ -346,6 +351,21 @@ const draftKey = computed(() =>
       ])
     : undefined,
 );
+function restoreDraft() {
+  if (!draftKey.value) return;
+  try {
+    const raw = props.client.drafts?.getItem(draftKey.value);
+    if (raw) {
+      const saved: unknown = JSON.parse(raw);
+      if (isMcpItem(saved)) {
+        values.value = saved;
+        draftStatus.value = "Draft restored";
+      }
+    }
+  } catch {
+    draftStatus.value = "Saved inputs unavailable";
+  }
+}
 watch(
   current,
   (item) => {
@@ -355,25 +375,15 @@ watch(
     editing.value = false;
     values.value = {};
     draftStatus.value = "Inputs save on this device";
-    if (draftKey.value) {
-      try {
-        const raw = props.client.drafts?.getItem(draftKey.value);
-        if (raw) {
-          const saved: unknown = JSON.parse(raw);
-          if (isMcpItem(saved)) {
-            values.value = saved;
-            draftStatus.value = "Draft restored";
-          }
-        }
-      } catch {
-        draftStatus.value = "Saved inputs unavailable";
-      }
-    }
+    restoreDraft();
     results.value = {};
     templateUri.value = typeof item?.uriTemplate === "string" ? item.uriTemplate : "";
   },
   { immediate: true },
 );
+
+// A tool can only be edited once its refreshed list allows calls, after it was selected.
+watch(draftKey, restoreDraft);
 
 // A router may commit the selected URI and view in separate updates.
 watch(
