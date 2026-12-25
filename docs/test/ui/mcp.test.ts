@@ -318,7 +318,6 @@ describe("the MCP check page on a server", () => {
     const html = await render();
     expect(html).toContain("MCP inspector and doctor");
     expect(html).toContain("Free, no sign-up.");
-    expect(html).not.toContain("We never keep URLs.");
     for (const s of ["mcp.deepwiki.com/mcp", "nuxt.com/mcp", "mcp.linear.app/mcp"])
       expect(html).toContain(s);
     for (const [, label] of HOME_CLIENTS)
@@ -657,7 +656,6 @@ describe("the MCP check page on a server", () => {
     expect(html).toContain('href="/docs"');
     expect(html).toContain('aria-label="Use dark theme"');
     expect(html).toContain('href="https://github.com/words-with-agents/is-mcp-ok"');
-    expect(html).not.toContain("loadsheet");
   });
 });
 

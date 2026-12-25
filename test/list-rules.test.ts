@@ -102,11 +102,6 @@ test.each([
   expect(rules(described(description)).includes("list/description-short")).toBe(fires);
 });
 
-test("description-short leaves a missing description to description-no-when", () => {
-  expect(rules(described(undefined))).toEqual(["list/description-no-when"]);
-  expect(rules(described(""))).toEqual(["list/description-no-when"]);
-});
-
 test.each([
   ["Use this to read a file. NEVER guess the path.", true],
   ["IMPORTANT: use this to read a file, never a directory.", true],

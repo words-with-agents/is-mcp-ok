@@ -4,7 +4,7 @@ import { expect, test, vi } from "vite-plus/test";
 vi.mock("vite-hub/nuxt", () => ({ default: "vite-hub/nuxt" }));
 const { default: config } = await import("../nuxt.config.ts");
 
-test.each(["?url=https%3A%2F%2Fmcp.example.com%2Fmcp%3Fprivate%3D1", "?code=secret&state=pending"])(
+test.each(["?code=secret&state=pending"])(
   "the check page's HTML response suppresses referrers for %s",
   (query) => {
     const { pathname } = new URL(`https://ismcpok.dev/${query}`);

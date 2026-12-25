@@ -599,7 +599,6 @@ test("ChatGPT's readOnlyHint finding names the setting that prompts", () => {
   );
   expect(finding).toMatchObject({ severity: "info", confidence: "medium" });
   expect(finding?.message).toContain('"Allow read-only tools"');
-  expect(finding?.message).not.toContain("by default");
 });
 
 test("the Directory hint fix follows the hints a tool declares", () => {

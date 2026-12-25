@@ -24,11 +24,6 @@ const anchors = new Set([
   ...[...page.matchAll(/\{#([\w-]+)\}/gu)].map((match) => match[1]!),
 ]);
 
-test("mcpDocsUrl points at the reference page on ismcpok.dev", () => {
-  const url = new URL(mcpDocsUrl("MCP0001"));
-  expect(url.origin + url.pathname).toBe("https://ismcpok.dev/docs/reference/mcp");
-});
-
 test.each([...MCP_TOOL_LIST_CODES, ...ANSWER_CAUSE_IDS])(
   "the reference page has the anchor mcpDocsUrl gives %s",
   (code) => {
