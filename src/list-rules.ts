@@ -19,9 +19,12 @@ const MAX_TOOLS = 30;
 /** Capitals the model reads as pressure: the boosters written for models that under-triggered. */
 const SHOUTS = /\b(MUST|NEVER|ALWAYS|IMPORTANT|CRITICAL)\b/;
 
-/** An example block, or a call written out, which the model copies literally. */
+/**
+ * An example block, or a call written out, which the model copies literally. The indent excludes
+ * line breaks, or each blank line would rescan every one after it.
+ */
 const EXAMPLE =
-  /<example|```|^\s*(example|examples|usage|sample)( calls?| invocations?| usage)?\s*:|\bexample (calls?|invocations?|usage)\b/im;
+  /<example|```|^[^\S\n\r\u2028\u2029]*(example|examples|usage|sample)( calls?| invocations?| usage)?\s*:|\bexample (calls?|invocations?|usage)\b/im;
 
 /** The `list/*` rules on a server's `initialize` and `tools/list`, such as `list/description-no-when`. */
 export function listAdvice(list: McpToolList): McpAdvice[] {
