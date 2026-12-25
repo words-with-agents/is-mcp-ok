@@ -2,7 +2,7 @@ import { parseMcpEndpoint } from "./endpoint.ts";
 import type { McpAdvice } from "./types.ts";
 
 export interface CheckMcpBrowserOptions {
-  /** Aborts the request after this many milliseconds. @default 2_000 */
+  /** Aborts the request after this many milliseconds. @default 10_000 */
   timeout?: number;
   /** Aborts the check when it aborts. */
   signal?: AbortSignal;
@@ -17,8 +17,7 @@ export interface CheckMcpBrowserOptions {
  */
 export async function checkMcpBrowser(
   url: string | URL,
-  // A report that is otherwise done waits on this, so a page this slow loses its advice.
-  { timeout = 2_000, signal, fetch }: CheckMcpBrowserOptions = {},
+  { timeout = 10_000, signal, fetch }: CheckMcpBrowserOptions = {},
 ): Promise<McpAdvice[]> {
   const endpoint = parseMcpEndpoint(url);
   if (!endpoint) return [];

@@ -70,6 +70,8 @@ const DEADLINE_MS = 15_000;
   so 40 pages leave room, and the counter write goes through the D1 binding, which isn't a subrequest.
 */
 const MAX_PAGES = 40;
+/** How much longer a finished read waits for the browser page before the report goes without its advice. */
+const PAGE_GRACE_MS = 2_000;
 
 // Object.keys types the keys as string; the labels have one entry per McpClient.
 const CLIENTS = Object.keys(MCP_CLIENT_LABELS) as McpClient[];
@@ -214,6 +216,8 @@ interface ScanMcpOptions {
   fetch?: typeof globalThis.fetch;
   signal?: AbortSignal;
   maxPages?: number;
+  /** Takes the closing DELETE off the response's path. */
+  waitUntil?: (closing: Promise<void>) => void;
 }
 
 export async function scanMcp(
@@ -222,17 +226,23 @@ export async function scanMcp(
 ): Promise<McpScanResult> {
   if (input.kind === "url") {
     const url = checkMcpUrl(input.url);
-    const list = await readServer(url, input.url, options);
+    // Alongside the read, so the page costs no extra round trip.
+    const pageCheck = new AbortController();
+    const page = checkMcpBrowser(url, {
+      ...(options.fetch ? { fetch: options.fetch } : {}),
+      signal: AbortSignal.any([pageCheck.signal, ...(options.signal ? [options.signal] : [])]),
+    });
+    const list = await readServer(url, input.url, options).catch((error: unknown) => {
+      pageCheck.abort();
+      throw error;
+    });
+    const pageGrace = setTimeout(() => pageCheck.abort(), PAGE_GRACE_MS);
     const report = mcpReport(list, {
       ...(input.clients ? { clients: input.clients } : {}),
       url: url.href,
     });
-    report.advice.push(
-      ...(await checkMcpBrowser(url, {
-        ...(options.fetch ? { fetch: options.fetch } : {}),
-        ...(options.signal ? { signal: options.signal } : {}),
-      })),
-    );
+    report.advice.push(...(await page));
+    clearTimeout(pageGrace);
     return {
       source: "url",
       ...report,
@@ -263,6 +273,7 @@ export function fetchServerToolList(
     maxPages: Math.min(options.maxPages ?? MAX_PAGES, MAX_PAGES),
     ...(options.fetch ? { fetch: options.fetch } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
+    ...(options.waitUntil ? { waitUntil: options.waitUntil } : {}),
   });
 }
 

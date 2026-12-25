@@ -5,15 +5,13 @@ import { normalizeToolResult, validateInitialize, validateTools } from "./input.
 import type { McpCall, McpInitializeResult, McpSession, McpToolList } from "./types.ts";
 
 const PROTOCOL_VERSION = "2025-11-25";
-// The closing DELETE holds back a finished read, and its answer changes nothing for the caller.
-const CLOSE_TIMEOUT_MS = 1_000;
 
 export interface FetchMcpToolListOptions {
   /** Extra request headers, such as `authorization`. */
   headers?: Record<string, string>;
   /** The client the `initialize` request names. @default { name: "is-mcp-ok", version } */
   clientInfo?: { name: string; version: string; [field: string]: unknown };
-  /** Aborts each request after this many milliseconds, the closing DELETE after 1_000 at most. @default 10_000 */
+  /** Aborts each request after this many milliseconds. @default 10_000 */
   timeout?: number;
   /** Aborts the whole read, every request and body together, after this many milliseconds. @default 30_000 */
   deadline?: number;
@@ -25,6 +23,12 @@ export interface FetchMcpToolListOptions {
    * @default 40
    */
   maxPages?: number;
+  /**
+   * Takes the closing DELETE, so the read resolves without waiting for it; `timeout`, `deadline` and
+   * `signal` still bound it, and the promise never rejects. A Cloudflare Worker passes
+   * `ctx.waitUntil`. Without it the read awaits the DELETE.
+   */
+  waitUntil?: (closing: Promise<void>) => void;
   /** Aborts the read when it aborts. */
   signal?: AbortSignal;
   /** Sends every request. Redirects are never followed. @default globalThis.fetch */
@@ -228,9 +232,9 @@ export function createRequester(
     if (session.protocolVersion) result.set("mcp-protocol-version", session.protocolVersion);
     return result;
   }
-  const requestSignal = (ms = timeout) =>
+  const requestSignal = () =>
     AbortSignal.any([
-      AbortSignal.timeout(ms),
+      AbortSignal.timeout(timeout),
       deadline,
       ...(options.signal ? [options.signal] : []),
     ]);
@@ -245,13 +249,10 @@ export function createRequester(
   }
   async function close() {
     if (!session.sessionId) return;
-    try {
-      const signal = requestSignal(Math.min(timeout, CLOSE_TIMEOUT_MS));
-      cancelBody(await send("DELETE", undefined, signal));
-    } catch {
-      // The session ends with the read; a server that refuses or stalls the DELETE changes nothing for the caller.
-      return;
-    }
+    // The session ends with the read; a server that refuses the DELETE changes nothing for the caller.
+    const closing = send("DELETE").then(cancelBody, () => {});
+    if (options.waitUntil) options.waitUntil(closing);
+    else await closing;
   }
   /** POSTs a JSON-RPC message and returns the response once its status is 2xx. */
   async function postMessage(

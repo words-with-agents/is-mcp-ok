@@ -2,7 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import { createServer as createTcpServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1336,4 +1336,56 @@ describe("is-mcp-ok --login", () => {
     expect(result.page).toContain("Signed in. You can close this tab");
     expect(result.stdout).toContain("MCP server DeepWiki");
   });
+});
+
+describe("is-mcp-ok with a slow server", () => {
+  let slow: Server;
+  let url: string;
+  let pageAsked: () => void;
+  const asked = new Promise<void>((resolve) => (pageAsked = resolve));
+  let closing: ServerResponse | undefined;
+
+  beforeAll(async () => {
+    slow = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", async () => {
+        // Neither answers until the test says so: the page never, the close once the report is out.
+        if (req.method === "GET") return pageAsked();
+        if (req.method === "DELETE") return void (closing = res);
+        const message = JSON.parse(body) as { id?: number; method: string };
+        if (message.id === undefined) return void res.writeHead(202).end();
+        if (message.method === "tools/list") await asked;
+        const result = message.method === "initialize" ? deepwiki.initialize : { tools: [search] };
+        res
+          .writeHead(200, { "content-type": "application/json", "mcp-session-id": "session" })
+          .end(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }));
+      });
+    });
+    await new Promise<void>((resolve) => slow.listen(0, "127.0.0.1", resolve));
+    url = `http://127.0.0.1:${(slow.address() as AddressInfo).port}/mcp`;
+  });
+
+  afterAll(() => {
+    slow.close();
+    slow.closeAllConnections();
+  });
+
+  it("asks for the page during the read and prints while the close is still pending", async () => {
+    const child = spawn(process.execPath, [cli, url, "--json"], {
+      env: { ...process.env, ...PIPE },
+    });
+    let stdout = "";
+    let openAtPrint: boolean | undefined;
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+      openAtPrint ??= closing !== undefined && !closing.destroyed;
+      closing?.writeHead(204).end();
+    });
+    const status = await new Promise((resolve) => child.on("close", resolve));
+    expect({ status, openAtPrint }).toEqual({ status: 0, openAtPrint: true });
+    expect(JSON.parse(stdout).advice).not.toContainEqual(
+      expect.objectContaining({ rule: "browser/no-page" }),
+    );
+  }, 15_000);
 });
