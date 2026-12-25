@@ -23,6 +23,12 @@ export interface FetchMcpToolListOptions {
    * @default 40
    */
   maxPages?: number;
+  /**
+   * Takes the closing DELETE, so the read resolves without waiting for it; `timeout`, `deadline` and
+   * `signal` still bound it, and the promise never rejects. A Cloudflare Worker passes
+   * `ctx.waitUntil`. Without it the read awaits the DELETE.
+   */
+  waitUntil?: (closing: Promise<void>) => void;
   /** Aborts the read when it aborts. */
   signal?: AbortSignal;
   /** Sends every request. Redirects are never followed. @default globalThis.fetch */
@@ -243,12 +249,10 @@ export function createRequester(
   }
   async function close() {
     if (!session.sessionId) return;
-    try {
-      cancelBody(await send("DELETE"));
-    } catch {
-      // The session ends with the read; a server that refuses the DELETE changes nothing for the caller.
-      return;
-    }
+    // The session ends with the read; a server that refuses the DELETE changes nothing for the caller.
+    const closing = send("DELETE").then(cancelBody, () => {});
+    if (options.waitUntil) options.waitUntil(closing);
+    else await closing;
   }
   /** POSTs a JSON-RPC message and returns the response once its status is 2xx. */
   async function postMessage(
@@ -350,6 +354,7 @@ export function createRequester(
     method: string,
     key: string,
     parse: (items: unknown[]) => T[],
+    onPage?: (items: T[]) => void,
   ): Promise<T[]> {
     const items: T[] = [];
     let cursor: string | undefined;
@@ -362,6 +367,7 @@ export function createRequester(
         return typeof result.nextCursor === "string" ? result.nextCursor : undefined;
       });
       if (!cursor) return items;
+      onPage?.([...items]);
     }
     throw new McpFetchError(
       `The server's ${method} kept paginating past ${maxPages} pages; raise \`maxPages\` to read more.`,

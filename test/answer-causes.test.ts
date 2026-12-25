@@ -269,3 +269,16 @@ test("keeps prefix clash plans distinct for keys containing NUL", () => {
 test("trims Unicode whitespace before matching colors", () => {
   expect(ids(textCall("search", '{"color":"\u00a0#fff"}'))).toEqual(["color"]);
 });
+
+// More columns, or branches, than one call takes arguments.
+test("reads 130,000 constant columns", { timeout: 30_000 }, () => {
+  const row = Object.fromEntries(Array.from({ length: 130_000 }, (_, index) => [`k${index}`, 1]));
+  const { causes } = answerCauses(textCall("search", JSON.stringify([row, row, row])), context);
+  expect(causes).toMatchObject([{ cause: "constant-column", count: 260_000 }]);
+});
+
+test("looks for an id in a schema with 200,000 branches", () => {
+  const anyOf = Array.from({ length: 200_000 }, () => ({ type: "string" }));
+  const tools = [{ name: "search", inputSchema: { type: "object", anyOf } }];
+  expect(ids(fixtures.uuid.fail, { tools })).toEqual(["uuid"]);
+});

@@ -1,5 +1,5 @@
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- the catalog runs in standalone Vue hosts
-import { computed, onBeforeUnmount, shallowReactive, watch } from "vue";
+import { computed, onBeforeUnmount, shallowReactive, shallowRef, watch } from "vue";
 import { supports, type McpClientAdapter, type McpConnection, type McpListKind } from "./client";
 import { mcpItemKey, type McpItem } from "./items";
 
@@ -31,6 +31,13 @@ export function useCatalog(props: { client: McpClientAdapter; connection: McpCon
   const lists = shallowReactive<Partial<Record<McpListKind, McpItem[]>>>({});
   const errors = shallowReactive<Partial<Record<McpListKind, unknown>>>({});
   const requests = shallowReactive(new Map<McpListKind, AbortController>());
+  const page = shallowRef<{ signal: AbortSignal; items: McpItem[] }>();
+  // Tied to its request, so an error, an abort or a retry drops an incomplete list.
+  const partial = computed(() =>
+    !lists.tools && page.value && page.value.signal === requests.get("tools")?.signal
+      ? page.value.items
+      : undefined,
+  );
   const kinds = computed(() =>
     (["tools", "prompts", "resources"] as const).filter((kind) => supports(props.connection, kind)),
   );
@@ -45,7 +52,17 @@ export function useCatalog(props: { client: McpClientAdapter; connection: McpCon
     pending = pending.then(async () => {
       try {
         signal.throwIfAborted();
-        const items = await props.client.list({ id: props.connection.id, kind }, signal);
+        const items = await props.client.list(
+          { id: props.connection.id, kind },
+          signal,
+          kind === "tools"
+            ? (items) => {
+                // A failed request can still report a page while its retry shows its own.
+                if (!signal.aborted && requests.get(kind) === controller)
+                  page.value = { signal, items };
+              }
+            : undefined,
+        );
         if (signal.aborted) return;
         lists[kind] = items;
       } catch (error) {
@@ -77,7 +94,7 @@ export function useCatalog(props: { client: McpClientAdapter; connection: McpCon
     const resources = lists.resources ?? [];
     const skill = (item: McpItem) => mcpItemKey(item).startsWith("skill://");
     return {
-      tools: lists.tools ?? [],
+      tools: lists.tools ?? partial.value ?? [],
       prompts: lists.prompts ?? [],
       resources: [
         ...resources.filter((item) => !skill(item)),
@@ -91,5 +108,5 @@ export function useCatalog(props: { client: McpClientAdapter; connection: McpCon
       .filter((kind) => kinds.value.includes(kind === "skills" ? "resources" : kind))
       .map((kind) => ({ kind, items: catalog.value[kind] })),
   );
-  return { catalog, groups, errors, requests, load, sources };
+  return { catalog, partial, groups, errors, requests, load, sources };
 }

@@ -11,3 +11,8 @@ test.each(["?url=https%3A%2F%2Fmcp.example.com%2Fmcp%3Fprivate%3D1", "?code=secr
     expect(config.routeRules?.[pathname]?.headers?.["referrer-policy"]).toBe("no-referrer");
   },
 );
+
+// A Worker that has to start first takes a second or more to answer.
+test("the check page is built as a static file", () => {
+  expect(config.routeRules?.["/"]?.prerender).toBe(true);
+});

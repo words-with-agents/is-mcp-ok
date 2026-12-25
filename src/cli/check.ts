@@ -124,6 +124,8 @@ async function check(out: Out<Report | McpAnswer>, argv: string[]): Promise<numb
   return out.end({ status, summary: verdict });
 }
 
+const PAGE_GRACE_MS = 2_000;
+
 async function checkReport(
   out: Out<Report | McpAnswer>,
   values: Values,
@@ -169,10 +171,22 @@ async function checkReport(
 
   // Messages and output name the origin only: a path or query can hold a token.
   const endpoint = url ? mcpEndpointLabel(target) : undefined;
+  // Alongside the read, so the page costs no extra round trip.
+  const pageCheck = new AbortController();
+  const page = url
+    ? import("../browser-check.ts").then(({ checkMcpBrowser }) =>
+        checkMcpBrowser(target, { signal: pageCheck.signal }),
+      )
+    : undefined;
   const { session: list, refused } =
     endpoint === undefined
       ? { session: await readSession(target), refused: undefined }
-      : await readServer(target, endpoint, headers, values);
+      : await readServer(target, endpoint, headers, values).catch((error: unknown) => {
+          pageCheck.abort();
+          throw error;
+        });
+  // A finished report waits this much longer for the page, then goes without its advice.
+  const pageGrace = setTimeout(() => pageCheck.abort(), PAGE_GRACE_MS);
   if (values.save !== undefined) {
     const saved = {
       ...(list.initialize ? { initialize: list.initialize } : {}),
@@ -195,10 +209,8 @@ async function checkReport(
     }),
     ...(refused ? { refused } : {}),
   };
-  if (url) {
-    const { checkMcpBrowser } = await import("../browser-check.ts");
-    report.advice.push(...(await checkMcpBrowser(target)));
-  }
+  if (page) report.advice.push(...(await page));
+  clearTimeout(pageGrace);
   if (baseline)
     report.budgetDiff = mcpBudgetDiff(
       mcpBudget(baseline.session, report.budget.ratio),
@@ -309,6 +321,8 @@ async function readServer(
     clientInfo: { name: "is-mcp-ok", version: pkg.version },
     // No Worker's subrequest budget here, so read more pages than ismcpok.dev does.
     maxPages: 100,
+    // Print without waiting; the pending DELETE keeps the process alive until it settles.
+    waitUntil: () => {},
   });
   const read = async (extra: Record<string, string> = {}) => {
     if (!samples) return { session: await fetchMcpToolList(target, options(extra)) };
@@ -478,7 +492,7 @@ function renderBudget(budget: McpBudget): string[] {
       String(tool.outputSchema),
       String(tool.total),
     ]);
-  lines.push(...textTable(header, rows));
+  for (const line of textTable(header, rows)) lines.push(line);
   if (budget.outputSchemas)
     lines.push(
       `  output schemas: ${plural(budget.outputSchemas, "token")}, outside the total; whether clients send them to the model is unverified`,
@@ -488,8 +502,9 @@ function renderBudget(budget: McpBudget): string[] {
 
 /** Indented rows with the first column left-aligned and the counts after it right-aligned. */
 function textTable(header: string[], rows: string[][]): string[] {
+  // Not a spread, here and where the lines are added: a server can list more tools than a call takes arguments.
   const widths = header.map((cell, column) =>
-    Math.max(cell.length, ...rows.map((row) => row[column]!.length)),
+    rows.reduce((width, row) => Math.max(width, row[column]!.length), cell.length),
   );
   return [header, ...rows].map((row) =>
     `  ${row.map((cell, column) => (column ? cell.padStart(widths[column]!) : cell.padEnd(widths[column]!))).join("  ")}`.trimEnd(),
@@ -509,7 +524,8 @@ function renderBudgetDiff(diff: McpBudgetDiff, baseline: string): string[] {
   const lines = [`budget vs ${baseline}: ${diff.before} → ${diff.after}, ${change(diff)}`];
   const rows = diff.tools.map((tool) => budgetRow(tool.tool, tool));
   if (diff.instructions.delta) rows.push(budgetRow("instructions", diff.instructions));
-  if (rows.length) lines.push(...textTable(["", "before", "after", "change"], rows));
+  if (rows.length)
+    for (const line of textTable(["", "before", "after", "change"], rows)) lines.push(line);
   if (diff.unchanged) lines.push(`  ${plural(diff.unchanged, "tool")} unchanged`);
   if (
     diff.delta !==

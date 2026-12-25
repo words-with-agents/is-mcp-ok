@@ -196,6 +196,19 @@
   .mc-operation {
     gap: 20px;
   }
+  /* Hidden without `display: none`, which would lay a long result out again on every return. */
+  .mc-operation.mc-away {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: var(--mc-width, 100%);
+    max-width: 100%;
+    content-visibility: hidden;
+  }
+  @supports not (content-visibility: hidden) {
+    .mc-operation.mc-away {
+      display: none;
+    }
+  }
   .mc-hint {
     padding: 1px 6px;
     background: var(--muted);
@@ -346,6 +359,11 @@
     overflow: auto;
     padding: 10px 8px;
     border-inline-end: 1px solid var(--border);
+  }
+  .mc-index > p {
+    padding: 4px 24px;
+    color: var(--muted-foreground);
+    font-size: 12px;
   }
   .mc-dock {
     position: relative;

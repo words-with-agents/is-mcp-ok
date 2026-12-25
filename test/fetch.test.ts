@@ -276,6 +276,31 @@ test("gives up at the deadline even when every request is within its timeout", a
   expect(pages).toBeLessThan(10);
 });
 
+test("hands a stalled closing DELETE to waitUntil, keeping its full timeout", async () => {
+  let deletes = 0;
+  const url = await serve((message, request, response) => {
+    if (request.method === "DELETE") return void deletes++;
+    if (message.method === "notifications/initialized") return void response.writeHead(202).end();
+    json(
+      response,
+      message.id,
+      message.method === "initialize" ? initialize : { tools: [] },
+      message.method === "initialize" ? { "mcp-session-id": "session-1" } : {},
+    );
+  });
+  let closing: Promise<void> | undefined;
+  const list = await fetchMcpToolList(url, {
+    timeout: 1_000,
+    waitUntil: (promise) => (closing = promise),
+  });
+  expect(list.tools).toEqual([]);
+  let settled = false;
+  void closing?.then(() => (settled = true));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect({ deletes, settled }).toEqual({ deletes: 1, settled: false });
+  await expect(closing).resolves.toBeUndefined();
+});
+
 test("reports a request that outlives its timeout", async () => {
   const url = await toolsServer(() => {});
   await expect(fetchMcpToolList(url, { timeout: 100 })).rejects.toThrow(
