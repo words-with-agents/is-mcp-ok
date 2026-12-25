@@ -154,18 +154,17 @@ export function findingRecord(f: McpFinding, about: string | undefined): Diagnos
 export function adviceRecords(
   items: readonly { advice: McpAdvice; about?: string }[],
 ): DiagnosticRecord[] {
-  const groups = new Map<string, { advice: McpAdvice; subjects: string[] }>();
+  const groups = new Map<string, { advice: McpAdvice; subjects: Set<string> }>();
   for (const { advice, about } of items) {
     const key = JSON.stringify([advice.rule, advice.message, advice.fix]);
-    const group = groups.get(key) ?? { advice, subjects: [] };
-    const name = about ?? subject(advice.tool);
-    if (!group.subjects.includes(name)) group.subjects.push(name);
+    const group = groups.get(key) ?? { advice, subjects: new Set() };
+    group.subjects.add(about ?? subject(advice.tool));
     groups.set(key, group);
   }
   return [...groups.values()].map(({ advice, subjects }) => ({
     severity: "info",
     code: advice.rule,
-    message: `${subjects.join(", ")}: ${advice.message}`,
+    message: `${[...subjects].join(", ")}: ${advice.message}`,
     fix: advice.fix,
   }));
 }

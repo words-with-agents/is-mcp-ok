@@ -470,17 +470,20 @@ async function readEventStream(
 ) {
   const decoder = new TextDecoder();
   let line = "";
-  let skipLF = false;
+  let afterCR = false;
   let data: string[] = [];
   for await (const chunk of chunks(body, budget, signal)) {
-    for (const character of decoder.decode(chunk, { stream: true })) {
-      const ignore = skipLF && character === "\n";
-      skipLF = character === "\r";
-      if (ignore) continue;
-      if (character !== "\r" && character !== "\n") {
-        line += character;
-        continue;
-      }
+    let text = decoder.decode(chunk, { stream: true });
+    // An empty chunk must not make the next one forget the \r before it.
+    if (!text) continue;
+    const cutCRLF = afterCR && text.startsWith("\n");
+    afterCR = text.endsWith("\r");
+    if (cutCRLF) text = text.slice(1);
+    let start = 0;
+    // Searching for line ends is several times faster than walking a body of some MB by character.
+    for (const end of text.matchAll(/\r\n?|\n/g)) {
+      line += text.slice(start, end.index);
+      start = end.index + end[0].length;
       if (!line && data.length) {
         const message = matchingMessage(data.join("\n"), id);
         if (message) return message;
@@ -490,5 +493,6 @@ async function readEventStream(
       }
       line = "";
     }
+    line += text.slice(start);
   }
 }

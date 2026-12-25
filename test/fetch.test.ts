@@ -134,6 +134,82 @@ test("returns the matching SSE result without waiting for the connection to clos
   expect(canceled).toBe(true);
 }, 1_000);
 
+/** Answers `tools/list` with the chunks `events` makes for its request id, and everything else as JSON. */
+function eventStream(events: (id: number) => Uint8Array[]): typeof globalThis.fetch {
+  return async (_url, init) => {
+    const message = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
+    if (message.method === "notifications/initialized") return new Response(null, { status: 202 });
+    if (message.method === "initialize")
+      return Response.json({ jsonrpc: "2.0", id: message.id, result: initialize });
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          for (const chunk of events(message.id)) controller.enqueue(chunk);
+          controller.close();
+        },
+      }),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+  };
+}
+
+test.each([
+  ["LF", "\n"],
+  ["CR", "\r"],
+  ["CRLF", "\r\n"],
+])("reads an SSE answer with %s line ends cut at any byte", async (_name, end) => {
+  const events = (id: number) =>
+    new TextEncoder().encode(
+      [
+        "\uFEFFdata",
+        `data: {"id":${id},"method":"ping"}`,
+        "",
+        ": keep-alive",
+        "",
+        "event: message",
+        `data: {"jsonrpc":"2.0","id":${id},`,
+        'data:"result":{"tools":[{"name":"café 😀"}]}}',
+        "",
+        `data: {"id":${id},"result":{"tools":[{"name":"late"}]}}`,
+        "",
+        "",
+      ].join(end),
+    );
+  const read = (cut: (bytes: Uint8Array) => Uint8Array[]) =>
+    fetchMcpToolList("https://example.test/mcp", { fetch: eventStream((id) => cut(events(id))) });
+  const expected = { tools: [{ name: "café 😀" }] };
+  // The request id has one digit on every read, so each body has this length.
+  for (let at = 0; at <= events(2).length; at++)
+    await expect(
+      read((bytes) => [bytes.slice(0, at), new Uint8Array(), bytes.slice(at)]),
+      `cut at byte ${at}`,
+    ).resolves.toMatchObject(expected);
+  await expect(
+    read((bytes) => Array.from(bytes, (byte) => Uint8Array.of(byte))),
+  ).resolves.toMatchObject(expected);
+});
+
+test("does not walk a long SSE line one character at a time", async () => {
+  const description = "x".repeat(100_000);
+  const fetch = eventStream((id) => [
+    new TextEncoder().encode(
+      `data: ${JSON.stringify({ jsonrpc: "2.0", id, result: { tools: [{ name: "a", description }] } })}\n\n`,
+    ),
+  ]);
+  const iterate = String.prototype[Symbol.iterator];
+  let walked = 0;
+  String.prototype[Symbol.iterator] = function (this: string) {
+    walked += this.length;
+    return iterate.call(this);
+  };
+  try {
+    await fetchMcpToolList("https://example.test/mcp", { fetch });
+  } finally {
+    String.prototype[Symbol.iterator] = iterate;
+  }
+  expect(walked).toBeLessThan(10_000);
+});
+
 test("reports a redirect without enabling automatic forwarding", async () => {
   const fetch: typeof globalThis.fetch = async (_url, init) => {
     expect(init?.redirect).toBe("manual");
