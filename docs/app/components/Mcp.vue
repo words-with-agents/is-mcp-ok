@@ -52,6 +52,9 @@ import { copied, copy } from "../lib/ui";
   presses the button. A URL fragment such as `#MCP0001-get-blog-post` (`mcpAnchor()`) scrolls to that diagnostic once
   the result is on screen, selecting its tab and fix.
 
+  The blank form emits `approach` when the visitor focuses it, types in it or points at an example, before
+  there is a URL to check.
+
   The report opens the optional sample picker (`McpStep.vue`). The host reads the tools from this tab and calls
   only the selected tools. If that connection fails the report offers a prompt for the visitor's agent.
 
@@ -76,6 +79,7 @@ const props = defineProps<{
   session?: boolean;
 }>();
 const emit = defineEmits<{
+  approach: [];
   check: [url: string];
   restart: [];
   signIn: [];
@@ -305,6 +309,8 @@ const ask = computed(() =>
         <form
           v-if="home || (failed && (!oauth || oauth === 'blocked'))"
           class="mc-check"
+          @focusin="home && emit('approach')"
+          @input="home && emit('approach')"
           @submit.prevent="check()"
         >
           <label for="mcp-url" class="sr">MCP server URL</label>
@@ -342,6 +348,7 @@ const ask = computed(() =>
               data-slot="button"
               data-variant="soft"
               :title="example"
+              @pointerenter="emit('approach')"
               @click="check(example)"
             >
               <img :src="icon" alt="" width="16" height="16" />{{ name }}
