@@ -3,6 +3,7 @@ import { checkMcpToolList, mcpObservations, mcpSessionLink } from "is-mcp-ok";
 import { H3 } from "nitro/h3";
 import { describe, expect, test, vi } from "vite-plus/test";
 import mcpScan from "../server/api/mcp.post.ts";
+import mcpEvent from "../server/api/mcp/event.post.ts";
 import mcpSession from "../server/api/mcp/session.post.ts";
 import {
   MCP_SIGN_IN_EVENTS,
@@ -135,6 +136,35 @@ describe("a session with calls", () => {
       kind: "json",
       toolList: { tools: [] },
     });
+  });
+});
+
+describe("a sign-in event's body", () => {
+  const api = new H3().post("/api/mcp/event", mcpEvent);
+
+  test.each([
+    ["with a content-length, unread", { "content-length": String(1024 * 1024) }, 0],
+    ["without one, after the first chunk", undefined, 1],
+  ])("is refused past its limit %s", async (_how, headers, chunks) => {
+    let pulled = 0;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          controller.enqueue(new Uint8Array(1024));
+          if (++pulled === 1024) controller.close();
+        },
+      },
+      // No read-ahead, so `pulled` counts what the route asked for.
+      { highWaterMark: 0 },
+    );
+    const init = { method: "POST", body, duplex: "half", ...(headers ? { headers } : {}) };
+    const response = await api.fetch(new Request("https://ismcpok.dev/api/mcp/event", init));
+    expect(response.status).toBe(413);
+    expect(await response.json()).toMatchObject({
+      error: "too-large",
+      message: "Send only { event }.",
+    });
+    expect(pulled).toBe(chunks);
   });
 });
 

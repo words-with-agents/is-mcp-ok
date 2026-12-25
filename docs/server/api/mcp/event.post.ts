@@ -1,6 +1,12 @@
 import { HTTPError, defineHandler } from "nitro/h3";
 import { requireRateLimit } from "vite-hub/rate-limit";
-import { McpScanError, clientKey, countMcpEvent, parseMcpEvent } from "#server/utils/mcp";
+import { McpScanError, clientKey, countMcpEvent, parseMcpEvent, readJson } from "../../utils/mcp";
+
+const EVENT_BODY = {
+  maxBytes: 256,
+  tooLarge: "Send only { event }.",
+  missing: "The request body isn't JSON.",
+};
 
 /**
   `POST /api/mcp/event` with `{ event }`: the check page says how a sign-in in the visitor's browser went (`oauth-ready`,
@@ -15,15 +21,7 @@ export default defineHandler(async (event) => {
     window: "1m",
   });
   try {
-    const text = await event.req.text();
-    if (text.length > 256) throw new McpScanError("too-large", "Send only { event }.");
-    let body: unknown;
-    try {
-      body = JSON.parse(text);
-    } catch {
-      throw new McpScanError("invalid-input", "The request body isn't JSON.");
-    }
-    countMcpEvent(event, parseMcpEvent(body));
+    countMcpEvent(event, parseMcpEvent(await readJson(event, EVENT_BODY)));
     event.res.status = 204;
     return null;
   } catch (error) {

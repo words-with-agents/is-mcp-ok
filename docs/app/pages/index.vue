@@ -25,6 +25,7 @@ const queried = () => {
   return mcpUrl((Array.isArray(q) ? q[0] : q) ?? "");
 };
 
+const first = queried();
 const {
   url,
   pending,
@@ -59,7 +60,7 @@ const {
     replaceQuery: (query) => void navigateTo({ query }, { replace: true }),
     assign: (next) => void navigateTo(next, { external: true }),
   },
-  queried(),
+  first,
 );
 
 const description =
@@ -78,15 +79,17 @@ useSeoMeta({
   ogDescription: description,
 });
 
-// Only this tab knows the server until it takes the pending sign-in from storage.
-const params = requestUrl.searchParams;
-const returning = ref(params.has("state") && (params.has("code") || params.has("error")));
 useEventListener("pageshow", pageShown);
+// Hydrating the static HTML, `first` is empty and the watcher below starts a report link's check.
 onMounted(() => {
-  if (returning.value) {
-    returned(params);
-    returning.value = false;
-  } else if (url.value) void scan(url.value);
+  if (first) void scan(first);
+});
+// The HTML of `/` is built without a query, which the router restores only after hydration. An earlier
+// `replaceQuery` would be overwritten by that restore.
+onNuxtReady(() => {
+  // Read here: the router holds the bare `/` while it hydrates.
+  const params = new URLSearchParams(window.location.search);
+  if (params.has("state") && (params.has("code") || params.has("error"))) returned(params);
 });
 // Back and forward between checks, or a link to another server's report.
 watch(queried, (next) => {
@@ -124,7 +127,7 @@ function restart() {
 <template>
   <Mcp
     :url="url"
-    :pending="returning || pending"
+    :pending="pending"
     :finishing-sign-in="finishingSignIn"
     :result="result"
     :error="error"

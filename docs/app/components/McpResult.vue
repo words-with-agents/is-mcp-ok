@@ -12,6 +12,9 @@ const props = defineProps<{ outcome: McpOutcome; request: McpItem }>();
 const pretty = ref(false);
 const data = computed(() => props.outcome.error ?? props.outcome.result ?? {});
 const failed = computed(() => props.outcome.error || props.outcome.result?.isError);
+// The viewer re-renders on every keystroke in the arguments, and these strings can be megabytes.
+const json = computed(() => JSON.stringify(data.value, null, 2));
+const sent = computed(() => JSON.stringify(props.request, null, 2));
 const text = computed(() => {
   const { result, error } = props.outcome;
   if (error) return error.message;
@@ -38,22 +41,20 @@ const text = computed(() => {
     <Tabs :labels="['Formatted', 'JSON', 'Request']" :magic="false">
       <TabsItem :index="1" label="Formatted">
         <slot :outcome :code="Pre" :text :request>
-          <Pre :wrap="true"><code>{{ text || JSON.stringify(data, null, 2) }}</code></Pre>
+          <Pre :wrap="true"><code>{{ text || json }}</code></Pre>
         </slot>
       </TabsItem>
       <TabsItem :index="2" label="JSON">
         <button type="button" class="mc-retry" :aria-pressed="pretty" @click="pretty = !pretty">
           {{ pretty ? "Show tree" : "Pretty JSON" }}
         </button>
-        <Pre :wrap="true" :class="{ 'mc-tree-source': !pretty }"
-          ><code>{{ JSON.stringify(data, null, 2) }}</code></Pre
-        >
+        <Pre :wrap="true" :class="{ 'mc-tree-source': !pretty }"><code>{{ json }}</code></Pre>
         <template v-if="!pretty">
           <McpJson v-for="(value, key) in data" :key="key" :field="String(key)" :value />
         </template>
       </TabsItem>
       <TabsItem :index="3" label="Request">
-        <Pre :wrap="true"><code>{{ JSON.stringify(request, null, 2) }}</code></Pre>
+        <Pre :wrap="true"><code>{{ sent }}</code></Pre>
       </TabsItem>
     </Tabs>
   </div>

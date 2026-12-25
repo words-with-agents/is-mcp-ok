@@ -86,7 +86,8 @@ export default defineNuxtConfig({
   routeRules: {
     // The check's URL is in the query (`/?url=`), and a sign-in comes back with its code there (`/?code=…`): neither
     // leaves in a Referer.
-    "/": { headers: { "referrer-policy": "no-referrer" } },
+    // Prerendered, so a visit is served as a static file and never waits for the Worker to start.
+    "/": { prerender: true, headers: { "referrer-policy": "no-referrer" } },
     // A session's answers ride in the fragment, which no Referer carries; this keeps the page's own address out too.
     "/session": { headers: { "referrer-policy": "no-referrer" } },
     // The hosted instructions an agent reads: Markdown, served as text so any fetcher shows it.
