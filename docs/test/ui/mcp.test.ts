@@ -594,9 +594,9 @@ describe("the MCP check page on a server", () => {
     const html = await render({ url: URL, error, signIn: "checking" });
     expect(html).toContain("Sign in to check this server");
     expect(html).toContain("Checking sign-in options…");
-    // The header's theme toggle is a button too, so look only at the sign-in state.
-    const state = html.slice(html.indexOf('class="mc-state mc-signin"'));
-    expect(state).not.toContain("<button");
+    // The button is there, unseen and disabled, only to hold its space.
+    expect(html).toContain('class="mc-state mc-signin" data-checking="true"');
+    expect(html).toMatch(/data-variant="solid"[^>]* disabled/);
     expect(html).not.toContain("Copy prompt for your agent");
   });
 

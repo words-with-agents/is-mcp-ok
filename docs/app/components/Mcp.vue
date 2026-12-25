@@ -3,10 +3,12 @@ import { useEventListener } from "@vueuse/core";
 import {
   computed,
   defineAsyncComponent,
+  nextTick,
   onBeforeUnmount,
   onMounted,
   ref,
   shallowRef,
+  useTemplateRef,
   watch,
 } from "vue";
 import McpClient from "./McpClient.vue";
@@ -196,6 +198,14 @@ const serverName = computed(() => {
 // The sign-in states, once the host says where signing in stands; without OAuth or `signIn`, the token command.
 const oauth = computed(() => (failed.value?.oauth ? props.signIn : undefined));
 const signingIn = computed(() => oauth.value === "signing-in");
+const fold = useTemplateRef("fold");
+// The other sign-in states show the command outside the fold. A visitor who was in the fold keeps their place.
+watch(oauth, async () => {
+  if (!fold.value?.contains(document.activeElement)) return;
+  const state = fold.value.parentElement?.parentElement;
+  await nextTick();
+  if (!fold.value) state?.querySelector<HTMLElement>(".mc-state .cmd button")?.focus();
+});
 const answered = computed(() =>
   failed.value?.status
     ? `${host.value} answered HTTP ${failed.value.status}.`
@@ -458,6 +468,7 @@ const ask = computed(() =>
           <div
             v-else-if="failed?.code === 'auth-required' && failed.command && oauth"
             class="mc-state mc-signin"
+            :data-checking="oauth === 'checking' || undefined"
           >
             <h2>
               {{
@@ -467,7 +478,7 @@ const ask = computed(() =>
             <p v-if="oauth === 'checking'" class="mc-status">
               <span class="mc-sp" aria-hidden="true" />Checking sign-in options…
             </p>
-            <template v-else-if="oauth === 'blocked'">
+            <template v-if="oauth === 'blocked'">
               <p>{{ failed.message || "We couldn't complete sign-in from this page." }}</p>
               <p>Run this in your terminal, then follow the sign-in link in your browser.</p>
               <Cmd :fix="{ type: 'cmd', text: failed.command }" />
@@ -487,6 +498,7 @@ const ask = computed(() =>
                 <Cmd :fix="{ type: 'cmd', text: failed.tokenCommand }" />
               </details>
             </template>
+            <!-- Also laid out, unseen, during the check: its height keeps the fold below in place. -->
             <template v-else>
               <p v-if="failed.hosted">
                 ismcpok.dev will use your token to read the tools list once, then discard it.
@@ -498,7 +510,7 @@ const ask = computed(() =>
                   type="button"
                   data-slot="button"
                   data-variant="solid"
-                  :disabled="signingIn"
+                  :disabled="oauth !== 'ready'"
                   :aria-busy="signingIn"
                   :data-disabled="signingIn || undefined"
                   @click="emit('signIn')"
@@ -509,15 +521,14 @@ const ask = computed(() =>
               </div>
               <p v-if="failed.hosted" class="mc-priv">No tools will run.</p>
               <p v-else class="mc-priv">ismcpok.dev never sees the token or the report.</p>
-              <details class="mc-fold">
-                <summary>
-                  {{
-                    failed.hosted ? "Keep the token on your machine" : "Or run it on your machine"
-                  }}
-                </summary>
-                <Cmd :fix="{ type: 'cmd', text: failed.command }" />
-              </details>
             </template>
+            <!-- One element from the check to the answer, so an opened fold stays open and focused. -->
+            <details v-if="oauth !== 'blocked'" ref="fold" class="mc-fold">
+              <summary>
+                {{ failed.hosted ? "Keep the token on your machine" : "Or run it on your machine" }}
+              </summary>
+              <Cmd :fix="{ type: 'cmd', text: failed.command }" />
+            </details>
           </div>
 
           <div v-else-if="failed?.code === 'auth-required' && failed.command" class="mc-state">
