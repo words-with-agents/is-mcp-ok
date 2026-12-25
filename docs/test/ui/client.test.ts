@@ -564,7 +564,7 @@ function accounts(client: Partial<McpClientAdapter> = {}, capabilities: object =
   };
 }
 
-it("shows an account's last lists while they refresh and keeps the arguments and results", async () => {
+it("shows an account's last lists but runs nothing until they refresh, and resets on a manual refresh", async () => {
   const call = vi.fn<NonNullable<McpClientAdapter["call"]>>(async () => ({
     durationMs: 1,
     result: { content: [{ type: "text", text: "hello" }] },
@@ -578,21 +578,29 @@ it("shows an account's last lists while they refresh and keeps the arguments and
   expect(names()).toEqual(["echo", "old"]);
   // This host sets no callRestriction. A failed refresh confirms nothing either.
   const blocked = () => {
-    expect(root.querySelector(".mc-execute")?.textContent).toContain("until the whole list");
+    expect(root.querySelector(".mc-execute")?.textContent).toContain("once its list has refreshed");
     expect(root.querySelector(".mc-run")).toBeNull();
     root
       .querySelector(".mc-operation")!
       .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true }));
     expect(call).not.toHaveBeenCalled();
   };
+  const status = () => root.querySelector(".mc-index > [role=status]")?.textContent;
+  const operation = root.querySelector(".mc-operation");
   blocked();
+  expect(status()).toBe("Refreshing…");
   await fail();
   expect(names()).toEqual(["echo", "old"]);
+  expect(status()).toBeUndefined();
   blocked();
   await click("[role=alert] button");
+  expect(status()).toBe("Refreshing…");
   blocked();
   await answer({ name: "first" }, tool, { name: "old" });
+  expect(status()).toBeUndefined();
   expect(root.querySelector(".mc-title")?.textContent).toContain("echo");
+  expect(root.querySelector(".mc-operation")).toBe(operation);
+  await click('[title="echo"]');
   await click(".mc-tool-tabs button:last-child");
   const field = () => root.querySelector<HTMLInputElement>("input[type=number]")!;
   field().value = "2";
@@ -604,8 +612,9 @@ it("shows an account's last lists while they refresh and keeps the arguments and
   expect(list).toHaveBeenCalledTimes(5);
   expect(names()).toEqual(["new", "echo"]);
   expect(root.querySelector(".mc-title")?.textContent).toContain("echo");
-  expect(field().value).toBe("2");
-  expect(root.querySelector(".mc-result")?.textContent).toContain("hello");
+  expect(root.querySelector(".mc-result")).toBeNull();
+  await click(".mc-tool-tabs button:last-child");
+  expect(field().value).toBe("");
   await swap(2);
   expect(names()).toEqual(["bobs"]);
 });
@@ -627,6 +636,69 @@ it("forgets an account's lists when its connection changes, even back to the sam
   await answer({ name: "bobs" });
   await swap(1);
   expect(names()).toEqual([]);
+});
+
+it("forgets an account that an identical connection replaces as another is selected", async () => {
+  const { click, names, answer, swap, connections } = accounts();
+  await answer(tool);
+  await click(".mc-accounts > button");
+  connections[0] = JSON.parse(JSON.stringify(connections[0])) as McpConnection;
+  await click("aside button:nth-of-type(2)");
+  await answer({ name: "bobs" });
+  await swap(1);
+  expect(names()).toEqual([]);
+});
+
+it("still remembers the account on screen when another connection changes", async () => {
+  const { names, answer, swap, connections } = accounts();
+  await answer(tool);
+  connections[2]!.status = "signed-out";
+  await nextTick();
+  await swap(2);
+  await answer({ name: "bobs" });
+  await swap(1);
+  expect(names()).toEqual(["echo"]);
+});
+
+it("uses remembered prompts, resources and skills only once their own list has refreshed", async () => {
+  const outcome = async () => ({ durationMs: 1 });
+  const prompt = vi.fn<NonNullable<McpClientAdapter["prompt"]>>(outcome);
+  const read = vi.fn<NonNullable<McpClientAdapter["read"]>>(outcome);
+  const { root, click, view, answer, swap } = accounts(
+    { prompt, read },
+    { prompts: true, resources: true },
+  );
+  const prompts = [{ name: "ask" }];
+  const resources = [
+    { name: "note", uri: "docs://note" },
+    { name: "billing", uri: "skill://billing/SKILL.md" },
+  ];
+  const templates = [{ name: "doc", uriTemplate: "doc://{id}" }];
+  const run = () => root.querySelector(".mc-run");
+  for (const items of [prompts, resources, templates]) await answer(...items);
+  await swap(2);
+  await swap(1);
+  await view("Prompts");
+  expect(root.querySelector(".mc-title")?.textContent).toContain("ask");
+  expect(run()).toBeNull();
+  await answer(...prompts);
+  expect(run()).toBeTruthy();
+  await view("Resources");
+  expect(run()).toBeNull();
+  await click('[title="billing"]');
+  await nextTick();
+  expect(read).not.toHaveBeenCalled();
+  await answer(...resources);
+  expect(read).toHaveBeenCalledExactlyOnceWith(
+    { id: "ada", uri: "skill://billing/SKILL.md" },
+    expect.any(AbortSignal),
+  );
+  await view("Resources");
+  expect(run()).toBeTruthy();
+  await click('[title="doc://{id}"]');
+  expect(run()).toBeNull();
+  await answer(...templates);
+  expect(run()).toBeTruthy();
 });
 
 it("remembers neither unfinished nor failed lists, and still reports a failed refresh", async () => {

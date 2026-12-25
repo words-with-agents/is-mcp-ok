@@ -55,10 +55,8 @@ export function useCatalog(props: {
       ? page.value.items
       : undefined,
   );
-  // A refresh that lands replaces the array. One that fails leaves the remembered list unconfirmed.
-  const unconfirmed = computed(
-    () => !!partial.value || (!!lists.tools && lists.tools === remembered?.tools),
-  );
+  // A refresh that lands replaces the array. One that fails leaves the remembered list stale.
+  const stale = (kind: McpListKind) => !!lists[kind] && lists[kind] === remembered?.[kind];
   const kinds = computed(() =>
     (["tools", "prompts", "resources"] as const).filter((kind) => supports(props.connection, kind)),
   );
@@ -85,9 +83,13 @@ export function useCatalog(props: {
             : undefined,
         );
         if (signal.aborted) return;
-        // An unchanged item stays the same object: a new one resets its arguments and results.
-        const prior = new Map(lists[kind]?.map((item) => [JSON.stringify(item), item]));
-        lists[kind] = items.map((item) => prior.get(JSON.stringify(item)) ?? item);
+        // An unchanged item stays the same object, so the open one is not reset under the reader.
+        const prior = new Map(
+          stale(kind) ? lists[kind]!.map((item) => [JSON.stringify(item), item]) : [],
+        );
+        lists[kind] = prior.size
+          ? items.map((item) => prior.get(JSON.stringify(item)) ?? item)
+          : items;
       } catch (error) {
         if (!signal.aborted) errors[kind] = error;
       } finally {
@@ -135,5 +137,5 @@ export function useCatalog(props: {
       .filter((kind) => kinds.value.includes(kind === "skills" ? "resources" : kind))
       .map((kind) => ({ kind, items: catalog.value[kind] })),
   );
-  return { catalog, partial, unconfirmed, groups, errors, requests, load, sources };
+  return { catalog, partial, stale, groups, errors, requests, load, sources };
 }

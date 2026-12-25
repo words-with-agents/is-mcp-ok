@@ -9,6 +9,7 @@ import {
   supports,
   type McpClientAdapter,
   type McpConnection,
+  type McpListKind,
   type McpLiveSlots,
   type McpOutcome,
 } from "../lib/client";
@@ -39,8 +40,7 @@ const emit = defineEmits<{
   connect: [request?: McpConnect];
   catalog: [entries: CatalogEntry[]];
 }>();
-const { catalog, partial, unconfirmed, groups, errors, requests, load, sources } =
-  useCatalog(props);
+const { catalog, partial, stale, groups, errors, requests, load, sources } = useCatalog(props);
 const kind = computed<CatalogKind>(() => {
   const view = itemKind(props.active);
   return view === "server" ? "tools" : view;
@@ -149,7 +149,7 @@ const peers = computed(() =>
   ),
 );
 const targets = computed(() => peers.value.filter((peer) => runAs.value.includes(peer.id)));
-// A refresh can list another item first. The one on screen may already hold arguments.
+// After a switch the refresh can list another item first. The one on screen stays open.
 const initial = computed<McpItem | undefined>(
   (shown) => items.value.find((item) => item === shown) ?? items.value[0],
 );
@@ -169,11 +169,18 @@ watch([items, () => requests.size, selected], () => {
   )
     selected.value = undefined;
 });
+const refreshing = computed(() => {
+  const kinds: McpListKind[] =
+    kind.value === "resources" ? ["resources", "resource-templates"] : [listKind.value];
+  return kinds.some((kind) => stale(kind) && requests.has(kind));
+});
 const restriction = computed(() => {
+  // The refresh can drop the item or a tool's read-only mark.
+  if (execute.value && stale(isTemplate.value ? "resource-templates" : listKind.value))
+    return "You can use this once its list has refreshed.";
   if (kind.value === "tools" && current.value) {
-    // The rest of the list or its refresh can drop the tool or its read-only mark.
-    if (unconfirmed.value && execute.value)
-      return "No tool can run until the whole list has loaded.";
+    // A later page can list the same name again without the read-only mark.
+    if (partial.value && execute.value) return "No tool can run until the whole list has loaded.";
     for (const peer of targets.value) {
       const reason = props.client.callRestriction?.(peer.id, String(current.value.name));
       if (reason) return reason;
@@ -403,9 +410,9 @@ watch(draftKey, restoreDraft);
 
 // A router may commit the selected URI and view in separate updates.
 watch(
-  [requestedSkill, () => props.active, selected, current],
-  ([uri, view, key, item]) => {
-    if (!uri || view !== "skills" || key !== uri || item?.uri !== uri) return;
+  [requestedSkill, () => props.active, selected, current, restriction],
+  ([uri, view, key, item, blocked]) => {
+    if (blocked || !uri || view !== "skills" || key !== uri || item?.uri !== uri) return;
     requestedSkill.value = undefined;
     runAs.value = [props.connection.id];
     void run();
@@ -498,6 +505,7 @@ onBeforeUnmount(() => {
         @select="navigate(group.kind, $event)"
       />
       <p v-if="active === 'tools' && partial" role="status">Loading more tools…</p>
+      <p v-else-if="items.length && refreshing" role="status">Refreshing…</p>
     </div>
     <button
       type="button"

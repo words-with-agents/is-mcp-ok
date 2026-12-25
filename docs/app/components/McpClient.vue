@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- the same entry runs in Vue hosts and on the Nuxt site
-import { computed, defineAsyncComponent, nextTick, useTemplateRef, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, shallowRef, useTemplateRef, watch } from "vue";
 import {
   itemKind,
   supports,
@@ -53,11 +53,14 @@ const current = computed(() => {
   return connections?.find(({ id }) => id === connection.value) ?? connections?.[0];
 });
 // The last complete lists of each account, shown while they refresh. In memory only.
-const known = new Map<string, CatalogLists>();
-// A change can be a new sign-in on the same id, so nothing remembered outlives one.
+const known = shallowRef(new Map<string, CatalogLists>());
+// A change can be a new sign-in on the same id, so nothing remembered outlives one. An account
+// that leaves in the same update still saves into the old map, so it is replaced, not cleared.
 watch(
   () => props.client?.connections,
-  () => known.clear(),
+  () => {
+    known.value = new Map();
+  },
   { deep: true, flush: "sync" },
 );
 const views = ["tools", "prompts", "resources", "skills", "server", "doctor", "costs"] as const;

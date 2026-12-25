@@ -87,7 +87,7 @@ it("offers no Run from an account's remembered tools until their refresh confirm
   expect(root.querySelector(".mc-entry")?.textContent).toContain("look");
   await vi.waitFor(() => expect(calls).toHaveLength(7));
   expect(run()).toBeNull();
-  expect(root.textContent).toContain("until the whole list has loaded");
+  expect(root.textContent).toContain("once its list has refreshed");
   tools[0]!.annotations.readOnlyHint = false;
   refresh.resolve();
   await vi.waitFor(() => expect(root.querySelector(".mc-page[aria-busy=false]")).toBeTruthy());
