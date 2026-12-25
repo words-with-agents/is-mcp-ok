@@ -123,6 +123,13 @@ const browsing = computed(
       requests.has(listKind.value) ||
       (kind.value === "resources" && requests.has("resource-templates"))),
 );
+const away = computed(() => props.active === "doctor" || props.active === "costs");
+const section = useTemplateRef<HTMLElement>("section");
+const width = ref<string>();
+// The browser reuses the hidden layout only while the width is exactly the same.
+watch(away, (value) => {
+  if (value && section.value) width.value = `${section.value.getBoundingClientRect().width}px`;
+});
 const action = computed(
   () => ({ prompts: "Get prompt", resources: "Read", tools: "Run tool" })[listKind.value],
 );
@@ -544,10 +551,12 @@ onBeforeUnmount(() => {
         {{ requests.size ? "Loading…" : errors[listKind] ? "" : `This server lists no ${kind}.` }}
       </p>
       <section
-        v-show="active !== 'doctor' && active !== 'costs'"
         v-if="current"
         :key="formKey"
+        ref="section"
         class="mc-operation"
+        :class="{ 'mc-away': away }"
+        :style="{ '--mc-width': width }"
         @keydown.meta.enter.prevent="run"
         @keydown.ctrl.enter.prevent="run"
       >
