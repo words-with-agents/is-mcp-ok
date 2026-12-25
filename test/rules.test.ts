@@ -146,6 +146,14 @@ describe("rule details", () => {
     ]);
   });
 
+  // More findings than one call takes arguments.
+  test("Claude Code reports 200,000 invalid property names", () => {
+    const names = Array.from({ length: 200_000 }, (_, index) => [`a b${index}`, {}]);
+    expect(
+      hits("claude-code/property-name", schema(object(Object.fromEntries(names)))),
+    ).toHaveLength(200_000);
+  });
+
   test("missing instructions needs the initialize result", () => {
     expect(hits("claude-code/missing-instructions", tool())).toEqual([]);
   });

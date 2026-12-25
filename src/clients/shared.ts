@@ -331,6 +331,10 @@ function jsonEqual(left: unknown, right: unknown): boolean {
   if (left === right) return true;
   if (typeof left !== "object" || typeof right !== "object" || !left || !right) return false;
   if (Array.isArray(left) !== Array.isArray(right)) return false;
+  if (Array.isArray(left) && Array.isArray(right))
+    return (
+      left.length === right.length && left.every((item, index) => jsonEqual(item, right[index]))
+    );
   const leftEntries = Object.entries(left);
   const rightEntries = new Map(Object.entries(right));
   if (leftEntries.length !== rightEntries.size) return false;

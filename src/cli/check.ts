@@ -478,7 +478,7 @@ function renderBudget(budget: McpBudget): string[] {
       String(tool.outputSchema),
       String(tool.total),
     ]);
-  lines.push(...textTable(header, rows));
+  for (const line of textTable(header, rows)) lines.push(line);
   if (budget.outputSchemas)
     lines.push(
       `  output schemas: ${plural(budget.outputSchemas, "token")}, outside the total; whether clients send them to the model is unverified`,
@@ -488,8 +488,9 @@ function renderBudget(budget: McpBudget): string[] {
 
 /** Indented rows with the first column left-aligned and the counts after it right-aligned. */
 function textTable(header: string[], rows: string[][]): string[] {
+  // Not a spread, here and where the lines are added: a server can list more tools than a call takes arguments.
   const widths = header.map((cell, column) =>
-    Math.max(cell.length, ...rows.map((row) => row[column]!.length)),
+    rows.reduce((width, row) => Math.max(width, row[column]!.length), cell.length),
   );
   return [header, ...rows].map((row) =>
     `  ${row.map((cell, column) => (column ? cell.padStart(widths[column]!) : cell.padEnd(widths[column]!))).join("  ")}`.trimEnd(),
@@ -509,7 +510,8 @@ function renderBudgetDiff(diff: McpBudgetDiff, baseline: string): string[] {
   const lines = [`budget vs ${baseline}: ${diff.before} → ${diff.after}, ${change(diff)}`];
   const rows = diff.tools.map((tool) => budgetRow(tool.tool, tool));
   if (diff.instructions.delta) rows.push(budgetRow("instructions", diff.instructions));
-  if (rows.length) lines.push(...textTable(["", "before", "after", "change"], rows));
+  if (rows.length)
+    for (const line of textTable(["", "before", "after", "change"], rows)) lines.push(line);
   if (diff.unchanged) lines.push(`  ${plural(diff.unchanged, "tool")} unchanged`);
   if (
     diff.delta !==

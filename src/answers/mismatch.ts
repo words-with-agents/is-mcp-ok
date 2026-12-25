@@ -28,9 +28,9 @@ export function answerMismatchAdvice(call: McpCall, context: McpAnswerContext): 
   if (!text || !isRecord(structured)) return [];
 
   const parsed = textValues(call.result);
-  // When the text is JSON, its keys can't stand in for a dropped key; only its string values are prose.
-  const prose = parsed.length ? leafStrings(parsed, 10_000).join("\n") : text;
-  const subtrees = jsonSubtrees(parsed);
+  // Both read the whole text, and only a key the text lacks needs them.
+  let prose: string | undefined;
+  let subtrees: Set<string> | undefined;
   const dropped: { pointer: string[]; key: string }[] = [];
   const visitKeys = (value: Record<string, unknown>, shown: unknown[], path: string[]) => {
     const objects = shown.filter(isRecord);
@@ -48,7 +48,11 @@ export function answerMismatchAdvice(call: McpCall, context: McpAnswerContext): 
         visitKeys(item, nested, [...path, key]);
         continue;
       }
-      if (here.length || carried(key, item, prose, subtrees, parsed.length > 0)) continue;
+      if (here.length) continue;
+      // When the text is JSON, its keys can't stand in for a dropped key; only its string values are prose.
+      prose ??= parsed.length ? leafStrings(parsed, 10_000).join("\n") : text;
+      subtrees ??= jsonSubtrees(parsed);
+      if (carried(key, item, prose, subtrees, parsed.length > 0)) continue;
       dropped.push({ pointer: [...path, key], key });
     }
   };
@@ -110,7 +114,8 @@ function jsonSubtrees(values: unknown[]): Set<string> {
     const value = stack.pop();
     if (typeof value !== "object" || value === null) continue;
     out.add(JSON.stringify(value));
-    stack.push(...Object.values(value));
+    // A spread passes each item as an argument, and a long array overflows the stack.
+    for (const item of Object.values(value)) stack.push(item);
   }
   return out;
 }
