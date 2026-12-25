@@ -122,6 +122,41 @@ it("keeps the call and its input across Doctor without listing or calling again"
   expect(call).toHaveBeenCalledOnce();
 });
 
+it("keeps the layout of a result while Doctor or Token cost is open", async () => {
+  const call = async () => ({
+    durationMs: 3,
+    result: { content: [{ type: "text", text: "hello" }] },
+  });
+  const { root, click, view, ready } = mount({
+    client: { connections: [account], list: async () => [tool], call },
+  });
+  await ready();
+  await click(".mc-entry");
+  await click(".mc-tool-tabs button:last-child");
+  const field = root.querySelector<HTMLInputElement>("input[type=number]")!;
+  field.value = "2";
+  field.dispatchEvent(new Event("input"));
+  await click(".mc-run");
+  // The innermost element: a result rebuilt inside the same section would replace it.
+  const answer = () =>
+    [...root.querySelectorAll(".mc-results *")].findLast((el) => el.textContent.trim() === "hello");
+  await vi.waitFor(() => expect(answer()).toBeTruthy());
+  const shown = answer();
+  const section = root.querySelector<HTMLElement>(".mc-operation")!;
+  section.getBoundingClientRect = () => new DOMRect(0, 0, 848.34375, 400);
+  for (const page of ["Doctor", "Token cost"]) {
+    await view(page);
+    // `display: none` drops the layout, and so does a width that differs by a fraction of a pixel.
+    expect(section.style.display).not.toBe("none");
+    expect(section.classList.contains("mc-away")).toBe(true);
+    expect(section.style.getPropertyValue("--mc-width")).toBe("848.34375px");
+    await click(".mc-entry");
+    expect(root.querySelector(".mc-operation")).toBe(section);
+    expect(answer() === shown, `the result was rebuilt after ${page}`).toBe(true);
+    expect(section.classList.contains("mc-away")).toBe(false);
+  }
+});
+
 it("lets the host edit arguments defined through allOf", async () => {
   const inputSchema = { type: "object", allOf: [tool.inputSchema] };
   const list = async () => [{ name: tool.name, inputSchema }];
