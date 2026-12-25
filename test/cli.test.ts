@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server, type ServerResponse } from "node:http";
-import { createServer as createTcpServer, type AddressInfo } from "node:net";
+import { connect, createServer as createTcpServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1310,6 +1310,79 @@ describe("is-mcp-ok --login", () => {
     expect(as.token).toHaveLength(1);
     expect(as.authorize[0]?.get("redirect_uri")).toMatch(/\/callback$/u);
   });
+
+  /**
+   * Signs in with the CLI's one-second grace timer stretched to 30 s, so a process it still holds
+   * is far from one that exits on its own. `browse` gets the callback URL and the report's arrival.
+   */
+  async function loginWithLongGrace(
+    mode: string,
+    browse: (callback: string, printed: Promise<void>) => Promise<string>,
+  ) {
+    const stretch = `const set = globalThis.setTimeout;
+      globalThis.setTimeout = (run, ms, ...args) => set(run, ms === 1000 ? 30_000 : ms, ...args);`;
+    const child = spawn(
+      process.execPath,
+      [
+        "--import",
+        `data:text/javascript,${encodeURIComponent(stretch)}`,
+        cli,
+        `${origin}/oauth/${mode}/mcp`,
+        "--login",
+      ],
+      { env: { ...process.env, ...PIPE, BROWSER: "none", IS_MCP_OK_OAUTH_PORT: String(port) } },
+    );
+    const closed = new Promise<number | null>((resolve) => child.on("close", resolve));
+    const printed = new Promise<void>((resolve) => child.stdout.once("data", () => resolve()));
+    const authorizeUrl = await new Promise<string>((resolve) => {
+      let stderr = "";
+      child.stderr.on("data", (chunk) => {
+        stderr += chunk;
+        const signIn = /in your browser: (\S+)\n/u.exec(stderr);
+        if (signIn) resolve(signIn[1]!);
+      });
+    });
+    const preconnect = connect(port, "127.0.0.1");
+    preconnect.on("error", () => {
+      // The CLI exits with this socket open, which may reset it.
+    });
+    await new Promise<void>((resolve) => preconnect.once("connect", () => resolve()));
+    const authorize = await fetch(authorizeUrl, { redirect: "manual" });
+    const page = await browse(authorize.headers.get("location")!, printed);
+    const answered = performance.now();
+    const status = await closed;
+    preconnect.destroy();
+    return { status, page, exitMs: performance.now() - answered };
+  }
+  const open = async (callback: string, dest: string) =>
+    (await fetch(callback, { headers: { "sec-fetch-dest": dest } })).text();
+
+  it.each([
+    ["both", 0, "Signed in. You can close this tab"],
+    ["deny", 3, "Sign-in failed"],
+  ])(
+    "exits without the grace period once the tab has its page (%s)",
+    async (mode, status, text) => {
+      const result = await loginWithLongGrace(mode, (callback) => open(callback, "document"));
+      expect(result.status).toBe(status);
+      expect(result.page).toContain(text);
+      expect(result.exitMs).toBeLessThan(15_000);
+    },
+    40_000,
+  );
+
+  it("waits for the tab when a script fetched the callback first", async () => {
+    const result = await loginWithLongGrace("both", async (callback, printed) => {
+      await open(callback, "empty");
+      await printed;
+      // Long enough for a process nothing holds to be gone.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return open(callback, "document");
+    });
+    expect(result.status).toBe(0);
+    expect(result.page).toContain("Signed in. You can close this tab");
+    expect(result.exitMs).toBeLessThan(15_000);
+  }, 40_000);
 
   it("offers manual authentication without exchanging a code when the issuer is missing", async () => {
     reset();
