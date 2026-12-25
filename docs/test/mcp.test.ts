@@ -286,6 +286,36 @@ describe("a URL", () => {
     });
   });
 
+  test("asks for the page during the read and waits for neither it nor the close", async () => {
+    let pageAsked: () => void;
+    const asked = new Promise<void>((resolve) => (pageAsked = resolve));
+    const fetch: typeof globalThis.fetch = async (_url, init) => {
+      if (init?.method === "GET") {
+        pageAsked();
+        return new Promise((_resolve, reject) =>
+          init.signal?.addEventListener("abort", () => reject(init.signal?.reason)),
+        );
+      }
+      if (init?.method === "DELETE") return new Promise(() => {});
+      const message = JSON.parse(init?.body as string) as { id?: number; method: string };
+      if (message.id === undefined) return new Response(null, { status: 202 });
+      if (message.method === "tools/list") await asked;
+      const result =
+        message.method === "initialize" ? fixture("deepwiki").initialize : { tools: [] };
+      return Response.json(
+        { jsonrpc: "2.0", id: message.id, result },
+        { headers: { "mcp-session-id": "session" } },
+      );
+    };
+    const closing: Promise<void>[] = [];
+    const result = await scanMcp(parseMcpScanInput({ url: "https://mcp.example.dev/mcp" }), {
+      fetch,
+      waitUntil: (promise) => closing.push(promise),
+    });
+    expect(result.advice).not.toContainEqual(expect.objectContaining({ rule: "browser/no-page" }));
+    expect(closing).toHaveLength(1);
+  });
+
   test.each([401, 403])(
     "a %i answer without an OAuth challenge asks for a token",
     async (status) => {
@@ -324,7 +354,8 @@ describe("a URL", () => {
       oauth: true,
     });
     // The Worker reads the header only; the browser fetches the metadata.
-    expect(seen).toEqual([url]);
+    // The page GET and `initialize`, both to the endpoint: no discovery URL.
+    expect(seen).toEqual([url, url]);
   });
 
   test("a headerless 401 permits browser discovery without Worker discovery", async () => {
@@ -338,7 +369,8 @@ describe("a URL", () => {
     expect(error.auth).toMatchObject({ oauth: true, status: 401 });
     expect(error.auth!.command).toMatch(/--login/);
     expect(error.auth!.tokenCommand).toMatch(/--header/);
-    expect(seen).toEqual([url]);
+    // The page GET and `initialize`, both to the endpoint: no discovery URL.
+    expect(seen).toEqual([url, url]);
   });
 
   test("a body past the byte budget is too-large", async () => {
