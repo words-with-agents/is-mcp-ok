@@ -18,6 +18,7 @@ import CopyIcon from "./CopyIcon.vue";
 import McpClientMark from "./McpClientMark.vue";
 import McpConnections from "./McpConnections.vue";
 import McpHome from "./McpHome.vue";
+import { earlyScript } from "../lib/early";
 import McpSamples from "./McpSamples.vue";
 import McpStep from "./McpStep.vue";
 import SiteTop from "./SiteTop.vue";
@@ -227,6 +228,28 @@ const ask = computed(() =>
         {{ session ? "New session" : "New check" }}
       </button>
     </SiteTop>
+    <!-- The script of the static page fills and shows this for a report link (lib/early.ts). Its empty elements keep
+         that text through hydration, and the app replaces it with its own checking state. `hidden` also keeps it out
+         of /index.md. -->
+    <!-- doctor-disable-next-line vue/ssr/data-allow-mismatch-surgical -- the script of the static page removes `hidden` before the app hydrates it -->
+    <div v-if="home" class="mc-early" hidden data-allow-mismatch="attribute">
+      <div class="w mc">
+        <div class="mc-verdict">
+          <div class="mc-id">
+            <h1></h1>
+            <p class="mc-endpoint mono"></p>
+          </div>
+        </div>
+        <div class="mc-loading">
+          <p class="mc-status"><span class="mc-sp" aria-hidden="true" />Reading the tools list…</p>
+          <p class="mc-priv">ismcpok.dev reads the list once and logs no URL, host or tool name.</p>
+        </div>
+      </div>
+      <!-- Runs as the static page is parsed, before the form after it can be painted. As HTML, since a template
+           keeps no script; the app setting it again runs nothing. -->
+      <!-- doctor-disable-next-line vue/security/restrict-v-html -- earlyScript is the source of this site's own functions; the link reaches the page only as textContent -->
+      <div v-html="earlyScript" />
+    </div>
     <main :class="{ 'mc-home': home }">
       <div class="w mc" :class="{ 'mc-res': report }" aria-live="polite">
         <div v-if="!home" class="mc-verdict">

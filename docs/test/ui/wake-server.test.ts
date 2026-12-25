@@ -27,6 +27,7 @@ async function open(url?: string) {
     onNuxtReady: () => {},
     useRoute: () => route,
     useRequestURL: () => new URL("https://ismcpok.dev/"),
+    useHead: () => {},
     useSeoMeta: () => {},
     navigateTo: (to: { query: Record<string, string> }) => (route.query = to.query),
     $fetch: scan,

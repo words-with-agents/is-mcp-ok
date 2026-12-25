@@ -79,6 +79,8 @@ useSeoMeta({
   ogDescription: description,
 });
 
+useHead({ link: [{ rel: "alternate", type: "text/markdown", href: "/index.md" }] });
+
 useEventListener("pageshow", pageShown);
 // Hydrating the static HTML, `first` is empty and the watcher below starts a report link's check.
 onMounted(() => {

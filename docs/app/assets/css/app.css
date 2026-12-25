@@ -1189,22 +1189,30 @@
   font: 400 12.5px var(--font-mono);
 }
 
-:where(.ismcpok) .land.mc-report {
+/* A report link's checking state, in the static page before the app runs: the report's layout, in place of the form. */
+:where(.ismcpok) .mc-early:not([hidden]) ~ * {
+  display: none;
+}
+:where(.ismcpok) .land.mc-report,
+:where(.ismcpok) .land:has(> .mc-early:not([hidden])) {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
   padding-bottom: 0;
 }
-:where(.ismcpok) .mc-report main {
+:where(.ismcpok) .mc-report main,
+:where(.ismcpok) .mc-early:not([hidden]) {
   display: flex;
   flex: 1;
 }
-:where(.ismcpok) .mc-report .w {
+:where(.ismcpok) .mc-report .w,
+:where(.ismcpok) .land:has(> .mc-early:not([hidden])) .w {
   --report-gutter: clamp(16px, 2vw, 24px);
   max-width: none;
   padding-inline: var(--report-gutter);
 }
-:where(.ismcpok) .mc-report .mc {
+:where(.ismcpok) .mc-report .mc,
+:where(.ismcpok) .mc-early:not([hidden]) .mc {
   display: flex;
   flex-direction: column;
   padding-bottom: 0;
