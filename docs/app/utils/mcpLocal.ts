@@ -34,6 +34,9 @@ interface SampleMcpOptions {
   signal?: AbortSignal;
 }
 
+// The tab stays open, so the closing DELETE finishes after the report is on screen.
+const waitUntil = () => {};
+
 /**
   Reads the server's tools from this tab and drafts one call per read-only tool, without calling any: arguments filled
   from each input schema (`sampleArguments`), or, when a required value can't be made up, a draft with `null` where the
@@ -46,7 +49,7 @@ export async function previewMcp(
   { state: "ready"; calls: McpSamplePreview[]; refused: McpRefusedCall[] } | SampleFailure
 > {
   try {
-    const list = await fetchMcpToolList(url, { clientInfo: CLIENT_INFO, ...options });
+    const list = await fetchMcpToolList(url, { clientInfo: CLIENT_INFO, waitUntil, ...options });
     const calls: McpSamplePreview[] = [];
     const refused: McpRefusedCall[] = [];
     for (const [name, tools] of groupTools(list.tools)) {
@@ -92,6 +95,7 @@ export async function sampleMcp(
   try {
     const { session, refused } = await fetchMcpSession(url, {
       clientInfo: CLIENT_INFO,
+      waitUntil,
       ...options,
       calls: calls.map(({ name, arguments: args }) => ({ name, arguments: args })),
       timeout: 30_000,

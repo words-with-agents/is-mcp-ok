@@ -55,7 +55,8 @@ async function fromFile(file: File | undefined) {
   show(await openSessionFile(file));
 }
 
-onMounted(fromHash);
+// The page is prerendered, so Nuxt keeps the fragment out of the address bar until hydration ends.
+onNuxtReady(fromHash);
 useEventListener("hashchange", fromHash);
 
 function drop(event: DragEvent) {

@@ -128,6 +128,12 @@ test.each([
   expect(rules(described(description)).includes("list/description-example")).toBe(fires);
 });
 
+test("description-example does not rescan blank lines from each one", () => {
+  const start = performance.now();
+  expect(rules(described("\n".repeat(200_000)))).not.toContain("list/description-example");
+  expect(performance.now() - start).toBeLessThan(2000);
+});
+
 test.each([
   ["lookup", "Use this when other-lookup() returns no results.", false],
   ["lookup", "Use this when other.lookup() returns no results.", false],

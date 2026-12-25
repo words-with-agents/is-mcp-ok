@@ -149,6 +149,55 @@ test("only calls tools marked read-only across the complete current session list
   client.dispose();
 });
 
+test("reports each page before the last and permits no call until the list is complete", async () => {
+  let broken = false;
+  const calls = serve(undefined, ({ id, method, params }) => {
+    if (method !== "tools/list") return;
+    if (broken && params.cursor) return new Response(null, { status: 500 });
+    const page = Number(params.cursor ?? 0);
+    const tools = [[readOnly("safe"), readOnly("twice")], [readOnly("more")], [{ name: "twice" }]];
+    return Response.json({
+      id,
+      result: { tools: tools[page], ...(page < 2 && { nextCursor: String(page + 1) }) },
+    });
+  });
+  const client = createInspectorClient("/mcp", "/");
+  await vi.waitFor(() => expect(client.connections[0]?.status).toBe("connected"));
+  const input = { id: "app", kind: "tools" } as const;
+  const call = (tool: string) => client.call!({ id: "app", tool, arguments: {} }, signal);
+  const pages: unknown[][] = [];
+  const refused: Promise<void>[] = [];
+  const onPage = (items: unknown[]) => {
+    pages.push(items);
+    for (const name of ["safe", "twice"])
+      refused.push(expect(call(name)).rejects.toThrow("read-only"));
+  };
+  const list = await client.list(input, signal, onPage);
+  await Promise.all(refused);
+  expect(refused).toHaveLength(4);
+  expect(pages.map((items) => items.length)).toEqual([2, 3]);
+  // The open tool is kept by identity.
+  for (const [index, entry] of pages[1]!.entries()) expect(list[index]).toBe(entry);
+  await call("safe");
+  await expect(call("twice")).rejects.toThrow("read-only");
+
+  broken = true;
+  await expect(client.list(input, signal, () => {})).rejects.toThrow("HTTP 500");
+  await expect(call("safe")).rejects.toThrow("read-only");
+
+  broken = false;
+  const stop = new AbortController();
+  const before = calls.length;
+  await expect(client.list(input, stop.signal, () => stop.abort())).rejects.toThrow(
+    expect.objectContaining({ name: "AbortError" }),
+  );
+  expect(calls.slice(before).map(({ method }) => method)).not.toContain("tools/call");
+  await expect(call("safe")).rejects.toThrow("read-only");
+  await client.list(input, signal);
+  await call("safe");
+  client.dispose();
+});
+
 test("DevTools discovery is independent and never receives app credentials, even when the app needs a new session", async () => {
   const calls = serve({ path: "__mcp" }, ({ request, method, id }) => {
     if (request.url !== origin + "/mcp") return;

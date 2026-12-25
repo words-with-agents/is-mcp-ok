@@ -169,6 +169,8 @@ export async function finishSignIn(
     const list = await fetchMcpToolList(stored.url, {
       clientInfo: CLIENT_INFO,
       headers: { authorization: `Bearer ${token.accessToken}` },
+      // The tab stays open, so the closing DELETE finishes after the report is on screen.
+      waitUntil: () => {},
       ...fetch,
     });
     tokens.set(stored.url, token.accessToken);

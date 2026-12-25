@@ -33,9 +33,14 @@ export function checkMcpClientLimits(
     if (rule.scope === "server") findings.push(...toFindings(rule, rule.check(list, context)));
     else if (rule.scope === "tool")
       for (const tool of list.tools)
-        findings.push(
-          ...toFindings(rule, rule.check(tool, context), tool.name, options.copilotStudioStandard),
-        );
+        // Not a spread: a schema can give more findings than a call takes arguments.
+        for (const finding of toFindings(
+          rule,
+          rule.check(tool, context),
+          tool.name,
+          options.copilotStudioStandard,
+        ))
+          findings.push(finding);
   }
   return findings;
 }
