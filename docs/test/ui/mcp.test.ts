@@ -692,3 +692,55 @@ it("returns to the selected report view after browsing the live catalog", async 
     vi.doUnmock("../../app/lib/inspector");
   }
 });
+
+it("shows a live tool answer in the viewer and renders a live prompt as Markdown", async () => {
+  vi.doMock("../../app/lib/inspector", () => ({
+    openCatalog: () => ({
+      client: {
+        connections: [
+          {
+            id: "public",
+            label: "Example",
+            status: "connected",
+            server: { name: "Demo", capabilities: { tools: true, prompts: true } },
+          },
+        ],
+        list: async ({ kind }: { kind: string }) => [{ name: kind }],
+        call: async () => ({ result: { content: [{ type: "text", text: "# Tool" }] } }),
+        prompt: async () => ({
+          result: { messages: [{ content: { type: "text", text: "# Prompt" } }] },
+        }),
+      },
+      initialize: vi.fn(),
+      dispose: vi.fn(),
+    }),
+  }));
+  Object.defineProperty(document, "fonts", { value: new EventTarget(), configurable: true });
+  const root = document.createElement("div");
+  const app = createApp(() => h(Mcp, { url: URL, result: mcpReport(deepWiki) }));
+  const button = (label: string) =>
+    [...root.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(label));
+  const run = async () => {
+    await vi.waitFor(() => expect(root.querySelector(".mc-run")).toBeTruthy(), {
+      timeout: 5000,
+    });
+    root.querySelector<HTMLButtonElement>(".mc-run")!.click();
+  };
+  const panel = () => root.querySelector(".mc-result [role=tabpanel]");
+  try {
+    app.mount(root);
+    button("Open live catalog")!.click();
+    await run();
+    await vi.waitFor(() => expect(panel()?.querySelector("pre")?.textContent).toBe("# Tool"));
+    button("Prompts")!.click();
+    await nextTick();
+    await run();
+    await vi.waitFor(() => expect(panel()?.querySelector("h1")?.textContent).toContain("Prompt"), {
+      timeout: 5000,
+    });
+    expect(panel()?.querySelector("pre")).toBeNull();
+  } finally {
+    app.unmount();
+    vi.doUnmock("../../app/lib/inspector");
+  }
+});

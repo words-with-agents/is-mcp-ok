@@ -207,7 +207,10 @@ function hasNextStep(text: string, called: string, context: McpAnswerContext): b
   if (NEXT_STEP.test(text)) return true;
   return (context.tools ?? []).some(
     (tool) =>
-      tool.name !== called && new RegExp(`(?<![\\w-])${escape(tool.name)}(?![\\w-])`).test(text),
+      tool.name !== called &&
+      // Compiling a pattern for each listed tool costs far more than ruling out the absent names.
+      text.includes(tool.name) &&
+      new RegExp(`(?<![\\w-])${escape(tool.name)}(?![\\w-])`).test(text),
   );
 }
 

@@ -364,14 +364,25 @@ export function clientKey(event: H3Event): string {
   );
 }
 
-/** The request body as JSON, read up to `MCP_MAX_BYTES`. */
-export async function readJson(event: H3Event): Promise<unknown> {
-  const tooLarge = () =>
-    new McpScanError("too-large", `The request body passed ${MCP_MAX_BYTES / 1024 / 1024} MiB.`);
-  if (Number(event.req.headers.get("content-length")) > MCP_MAX_BYTES) throw tooLarge();
+/** A route's bound on its request body, and what it answers to a body past it or to none. */
+interface BodyLimit {
+  maxBytes: number;
+  tooLarge: string;
+  missing: string;
+}
+
+const SCAN_BODY: BodyLimit = {
+  maxBytes: MCP_MAX_BYTES,
+  tooLarge: `The request body passed ${MCP_MAX_BYTES / 1024 / 1024} MiB.`,
+  missing: "Send a JSON body: { url } or { toolList }.",
+};
+
+/** The request body as JSON, read no further than the route's limit. */
+export async function readJson(event: H3Event, limit = SCAN_BODY): Promise<unknown> {
+  const tooLarge = () => new McpScanError("too-large", limit.tooLarge);
+  if (Number(event.req.headers.get("content-length")) > limit.maxBytes) throw tooLarge();
   const reader = event.req.body?.getReader();
-  if (!reader)
-    throw new McpScanError("invalid-input", "Send a JSON body: { url } or { toolList }.");
+  if (!reader) throw new McpScanError("invalid-input", limit.missing);
   const decoder = new TextDecoder();
   let text = "";
   let size = 0;
@@ -379,7 +390,7 @@ export async function readJson(event: H3Event): Promise<unknown> {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MCP_MAX_BYTES) {
+    if (size > limit.maxBytes) {
       void reader.cancel().catch(() => {});
       throw tooLarge();
     }

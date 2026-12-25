@@ -446,3 +446,38 @@ it("shows prompt arguments before the action and returns from empty skills to re
   await click(".mc-empty-skills button");
   expect(root.querySelector(".mc-title")?.textContent).toContain("manual");
 });
+
+it("serialises a result once, not on every keystroke in the arguments", async () => {
+  const { root, ready, click } = mount({
+    client: {
+      connections: [account],
+      list: async () => [
+        {
+          name: "find",
+          inputSchema: { type: "object", properties: { query: { type: "string" } } },
+        },
+      ],
+      call: async () => ({
+        result: { content: [], structuredContent: { answer: "the-answer" } },
+        durationMs: 1,
+      }),
+    },
+  });
+  await ready();
+  const stringify = vi.spyOn(JSON, "stringify");
+  onTestFinished(() => stringify.mockRestore());
+  const serialised = () =>
+    stringify.mock.results.filter((r) => /the-answer|tools\/call/.test(String(r.value))).length;
+  await click(".mc-tool-tabs button:last-child");
+  await click(".mc-run");
+  await vi.waitFor(() => expect(root.querySelector(".mc-result")).toBeTruthy());
+  const once = serialised();
+  expect(once).toBeGreaterThan(0);
+  const input = root.querySelector<HTMLInputElement>(".mc-arguments input[type=text]")!;
+  for (const value of ["a", "ab", "abc"]) {
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await nextTick();
+  }
+  expect(serialised()).toBe(once);
+});
