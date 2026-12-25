@@ -387,18 +387,14 @@ const ask = computed(() =>
               again.
             </p>
             <McpClient v-if="connected && live" class="mc-public" :client="live.client">
-              <template #result="{ outcome, code, text, request }">
+              <!-- When this renders nothing, the client's own viewer shows the answer. -->
+              <template #result="{ outcome, text, request }">
                 <Markdown
                   v-if="request.method === 'prompts/get' && !outcome.error && text"
                   :value="text"
                   :components
                   data-slot="markdown"
                 />
-                <component v-else :is="code" :wrap="true"
-                  ><code>{{
-                    text || JSON.stringify(outcome.error ?? outcome.result ?? {}, null, 2)
-                  }}</code></component
-                >
               </template>
             </McpClient>
             <KeepAlive>
