@@ -3,7 +3,7 @@ import { createApp, nextTick } from "vue";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import Panel from "../../app/devtools/Panel.client.vue";
 
-function serve(locked = "/mcp", tools?: object[]) {
+function serve(locked = "/mcp", tools?: object[], held?: () => Promise<void>) {
   const calls: Request[] = [];
   vi.stubGlobal("location", new URL("http://localhost:5173"));
   vi.stubGlobal("fetch", async (input: URL | string, init: RequestInit) => {
@@ -16,6 +16,7 @@ function serve(locked = "/mcp", tools?: object[]) {
     if (path === locked && !request.headers.has("authorization"))
       return new Response(null, { status: 401 });
     const { method, id } = await request.json();
+    if (method === "tools/list") await held?.();
     if (method === "tools/list") return Response.json({ id, result: { tools } });
     if (method === "notifications/initialized") return new Response(null, { status: 202 });
     return Response.json(
@@ -58,11 +59,40 @@ function mount() {
 it("keeps an unmarked tool inspectable and explains why Run is unavailable", async () => {
   serve("", [{ name: "write", description: "Update a record." }]);
   const { root, click } = mount();
+  await vi.dynamicImportSettled();
   await vi.waitFor(() => expect(root.querySelector(".mc-entry")).toBeTruthy());
   await click(".mc-entry");
   expect(root.textContent).toContain("Update a record.");
   expect(root.textContent).toContain("Inspection only");
   expect(root.querySelector(".mc-run")).toBeNull();
+});
+
+it("offers no Run from an account's remembered tools until their refresh confirms them", async () => {
+  let refresh = Promise.withResolvers<void>();
+  refresh.resolve();
+  const tools = [{ name: "look", annotations: { readOnlyHint: true } }];
+  const calls = serve("", tools, () => refresh.promise);
+  const { root, click } = mount();
+  const run = () => root.querySelector(".mc-run");
+  async function swap() {
+    await click(".mc-accounts button");
+    await click("aside button:not([aria-current])");
+  }
+  await vi.waitFor(() => expect(run()).toBeTruthy());
+  await vi.waitFor(() => expect(calls).toHaveLength(5));
+  await new Promise((resolve) => setTimeout(resolve));
+  await swap();
+  await vi.waitFor(() => expect(run()).toBeTruthy());
+  refresh = Promise.withResolvers();
+  await swap();
+  expect(root.querySelector(".mc-entry")?.textContent).toContain("look");
+  await vi.waitFor(() => expect(calls).toHaveLength(7));
+  expect(run()).toBeNull();
+  expect(root.textContent).toContain("once its list has refreshed");
+  tools[0]!.annotations.readOnlyHint = false;
+  refresh.resolve();
+  await vi.waitFor(() => expect(root.querySelector(".mc-page[aria-busy=false]")).toBeTruthy());
+  expect(run()).toBeNull();
 });
 
 it("retries a signed-out app and replaces the token form with its server information", async () => {

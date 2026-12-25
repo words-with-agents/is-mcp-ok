@@ -528,6 +528,286 @@ it("serialises a result once, not on every keystroke in the arguments", async ()
   expect(serialised()).toBe(once);
 });
 
+/** Three accounts on one URL that share one server object. Each list call waits for its answer. */
+function accounts(client: Partial<McpClientAdapter> = {}, capabilities: object = { tools: true }) {
+  const server = { name: "Demo", capabilities };
+  const connections = reactive<McpConnection[]>([
+    { ...account, server },
+    { ...account, id: "bob", label: "Bob", server },
+    { ...account, id: "liz", label: "Liz", server },
+  ]);
+  const waiting: ReturnType<typeof Promise.withResolvers<McpItem[]>>[] = [];
+  const list = vi.fn<McpClientAdapter["list"]>(() => {
+    const answer = Promise.withResolvers<McpItem[]>();
+    waiting.push(answer);
+    return answer.promise;
+  });
+  const view = mount({ client: { connections, list, ...client } });
+  const { root, click } = view;
+  async function settle(finish: (answer: (typeof waiting)[number]) => void) {
+    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    finish(waiting.shift()!);
+    await new Promise((resolve) => setTimeout(resolve));
+  }
+  return {
+    ...view,
+    connections,
+    list,
+    names: () => [...root.querySelectorAll(".mc-entry")].map((entry) => entry.textContent.trim()),
+    answer: (...items: McpItem[]) => settle(({ resolve }) => resolve(structuredClone(items))),
+    fail: () => settle(({ reject }) => reject(new Error("offline"))),
+    swap: async (index: number) => {
+      waiting.length = 0;
+      await click(".mc-accounts > button");
+      await click(`aside button:nth-of-type(${index})`);
+    },
+  };
+}
+
+it("shows an account's last lists but runs nothing until they refresh, and resets on a manual refresh", async () => {
+  const call = vi.fn<NonNullable<McpClientAdapter["call"]>>(async () => ({
+    durationMs: 1,
+    result: { content: [{ type: "text", text: "hello" }] },
+  }));
+  const { root, click, names, answer, fail, swap, list } = accounts({ call });
+  await answer(tool, { name: "old" });
+  await swap(2);
+  expect(names()).toEqual([]);
+  await answer({ name: "bobs" });
+  await swap(1);
+  expect(names()).toEqual(["echo", "old"]);
+  // This host sets no callRestriction. A failed refresh confirms nothing either.
+  const blocked = () => {
+    expect(root.querySelector(".mc-execute")?.textContent).toContain("once its list has refreshed");
+    expect(root.querySelector(".mc-run")).toBeNull();
+    root
+      .querySelector(".mc-operation")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true }));
+    expect(call).not.toHaveBeenCalled();
+  };
+  const status = () => root.querySelector(".mc-index > [role=status]")?.textContent;
+  const operation = root.querySelector(".mc-operation");
+  blocked();
+  expect(status()).toBe("Refreshing…");
+  await fail();
+  expect(names()).toEqual(["echo", "old"]);
+  expect(status()).toBeUndefined();
+  blocked();
+  await click("[role=alert] button");
+  expect(status()).toBe("Refreshing…");
+  blocked();
+  await answer({ name: "first" }, tool, { name: "old" });
+  expect(status()).toBeUndefined();
+  expect(root.querySelector(".mc-title")?.textContent).toContain("echo");
+  expect(root.querySelector(".mc-operation")).toBe(operation);
+  await click('[title="echo"]');
+  await click(".mc-tool-tabs button:last-child");
+  const field = () => root.querySelector<HTMLInputElement>("input[type=number]")!;
+  field().value = "2";
+  field().dispatchEvent(new Event("input"));
+  await click(".mc-run");
+  await vi.waitFor(() => expect(root.querySelector(".mc-result")).toBeTruthy());
+  await click('[aria-label="Refresh catalog"]');
+  await answer({ name: "new" }, tool);
+  expect(list).toHaveBeenCalledTimes(5);
+  expect(names()).toEqual(["new", "echo"]);
+  expect(root.querySelector(".mc-title")?.textContent).toContain("echo");
+  expect(root.querySelector(".mc-result")).toBeNull();
+  await click(".mc-tool-tabs button:last-child");
+  expect(field().value).toBe("");
+  await swap(2);
+  expect(names()).toEqual(["bobs"]);
+});
+
+it("blocks a remembered tool with an extra template field until its tools list refreshes", async () => {
+  const call = vi.fn<NonNullable<McpClientAdapter["call"]>>();
+  const { root, answer, swap } = accounts({ call });
+  const item = { name: "echo", inputSchema: { type: "object" }, uriTemplate: "file:///{name}" };
+  await answer(item);
+  await swap(2);
+  await answer();
+  await swap(1);
+  root
+    .querySelector(".mc-operation")!
+    .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true }));
+  expect(call).not.toHaveBeenCalled();
+  expect(root.querySelector(".mc-run")).toBeNull();
+  await answer(item);
+  expect(root.querySelector(".mc-run")).toBeTruthy();
+});
+
+it("forgets an account's lists when its connection changes, even back to the same fields", async () => {
+  const { names, answer, swap, connections } = accounts();
+  await answer(tool);
+  await swap(2);
+  await answer({ name: "bobs" });
+  connections[0]!.status = "signed-out";
+  connections[0]!.status = "connected";
+  await swap(1);
+  expect(names()).toEqual([]);
+  await answer(tool);
+  // The account on screen changes too, without a render in between.
+  connections[0]!.status = "signed-out";
+  connections[0]!.status = "connected";
+  await swap(2);
+  await answer({ name: "bobs" });
+  await swap(1);
+  expect(names()).toEqual([]);
+});
+
+it("forgets an account that an identical connection replaces as another is selected", async () => {
+  const { click, names, answer, swap, connections } = accounts();
+  await answer(tool);
+  await click(".mc-accounts > button");
+  connections[0] = JSON.parse(JSON.stringify(connections[0])) as McpConnection;
+  await click("aside button:nth-of-type(2)");
+  await answer({ name: "bobs" });
+  await swap(1);
+  expect(names()).toEqual([]);
+});
+
+it("still remembers the account on screen when another connection changes", async () => {
+  const { names, answer, swap, connections } = accounts();
+  await answer(tool);
+  connections[2]!.status = "signed-out";
+  await nextTick();
+  await swap(2);
+  await answer({ name: "bobs" });
+  await swap(1);
+  expect(names()).toEqual(["echo"]);
+});
+
+it("uses remembered prompts, resources and skills only once their own list has refreshed", async () => {
+  const outcome = async () => ({ durationMs: 1 });
+  const prompt = vi.fn<NonNullable<McpClientAdapter["prompt"]>>(outcome);
+  const read = vi.fn<NonNullable<McpClientAdapter["read"]>>(outcome);
+  const { root, click, view, answer, swap } = accounts(
+    { prompt, read },
+    { prompts: true, resources: true },
+  );
+  const prompts = [{ name: "ask" }];
+  const resources = [
+    { name: "note", uri: "docs://note" },
+    { name: "billing", uri: "skill://billing/SKILL.md" },
+  ];
+  const templates = [{ name: "doc", uriTemplate: "doc://{id}" }];
+  const run = () => root.querySelector(".mc-run");
+  for (const items of [prompts, resources, templates]) await answer(...items);
+  await swap(2);
+  await swap(1);
+  await view("Prompts");
+  expect(root.querySelector(".mc-title")?.textContent).toContain("ask");
+  expect(run()).toBeNull();
+  await answer(...prompts);
+  expect(run()).toBeTruthy();
+  await view("Resources");
+  expect(run()).toBeNull();
+  await click('[title="billing"]');
+  await nextTick();
+  expect(read).not.toHaveBeenCalled();
+  await answer(...resources);
+  expect(read).toHaveBeenCalledExactlyOnceWith(
+    { id: "ada", uri: "skill://billing/SKILL.md" },
+    expect.any(AbortSignal),
+  );
+  await view("Resources");
+  expect(run()).toBeTruthy();
+  await click('[title="doc://{id}"]');
+  expect(run()).toBeNull();
+  await answer(...templates);
+  expect(run()).toBeTruthy();
+});
+
+it("remembers neither unfinished nor failed lists, and still reports a failed refresh", async () => {
+  const { root, names, answer, fail, swap } = accounts({}, { tools: true, prompts: true });
+  await answer(tool);
+  expect(names()).toEqual(["echo"]);
+  await swap(2);
+  await answer({ name: "bobs" });
+  await answer({ name: "ask" });
+  await swap(1);
+  expect(names()).toEqual([]);
+  await answer(tool);
+  await answer({ name: "ask" });
+  await swap(2);
+  await swap(1);
+  expect(names()).toContain("echo");
+  await fail();
+  expect(root.querySelector("[role=alert]")?.textContent).toContain("Couldn’t load the tools");
+  await answer({ name: "ask" });
+  await swap(2);
+  await swap(1);
+  expect(names()).toEqual([]);
+});
+
+it("never shows one account's lists under another that shares its URL and server", async () => {
+  const { names, answer, swap } = accounts();
+  await answer({ name: "adas" });
+  await swap(2);
+  expect(names()).toEqual([]);
+  await answer({ name: "bobs" });
+  await swap(3);
+  expect(names()).toEqual([]);
+  await answer({ name: "lizs" });
+  for (const [index, name] of [
+    [1, "adas"],
+    [3, "lizs"],
+    [2, "bobs"],
+  ] as const) {
+    await swap(index);
+    expect(names()).toEqual([name]);
+  }
+});
+
+it("restores a draft once the refreshed list allows calls again", async () => {
+  const drafts = window.localStorage;
+  drafts.clear();
+  const allowed = reactive({ call: true });
+  const { root, click, answer, swap } = accounts({
+    drafts,
+    call: async () => ({ durationMs: 1 }),
+    callRestriction: () => (allowed.call ? undefined : "Inspection only."),
+  });
+  const inputs = ".mc-tool-tabs button:last-child";
+  await answer(tool);
+  await click(inputs);
+  const field = () => root.querySelector<HTMLInputElement>("input[type=number]")!;
+  field().value = "42";
+  field().dispatchEvent(new Event("input"));
+  await swap(2);
+  await answer(tool);
+  allowed.call = false;
+  await swap(1);
+  expect(root.querySelector(".mc-title")?.textContent).toContain("echo");
+  expect(root.querySelector(".mc-run")).toBeNull();
+  allowed.call = true;
+  await answer(tool);
+  await click(inputs);
+  expect(field().value).toBe("42");
+});
+
+it("keeps a remembered list whole while its refresh arrives in pages, and never remembers a page", async () => {
+  const { names, answer, swap, list } = accounts();
+  const page = (...items: McpItem[]) => list.mock.lastCall![2]!(items);
+  await vi.waitFor(() => expect(list).toHaveBeenCalledOnce());
+  page({ name: "part" });
+  await nextTick();
+  expect(names()).toEqual(["part"]);
+  await swap(2);
+  await answer({ name: "bobs" });
+  await swap(1);
+  expect(names()).toEqual([]);
+  await answer(tool, { name: "old" });
+  await swap(2);
+  await swap(1);
+  await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(5));
+  page({ name: "part" });
+  await nextTick();
+  expect(names()).toEqual(["echo", "old"]);
+  await answer(tool);
+  expect(names()).toEqual(["echo"]);
+});
+
 /** A host whose tool list is delivered by the test, one page or outcome at a time. */
 function pagedHost() {
   const reads: {

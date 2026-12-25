@@ -9,6 +9,7 @@ import {
   supports,
   type McpClientAdapter,
   type McpConnection,
+  type McpListKind,
   type McpLiveSlots,
   type McpOutcome,
 } from "../lib/client";
@@ -20,7 +21,7 @@ import McpAccounts from "./McpAccounts.vue";
 import McpCatalog from "./McpCatalog.vue";
 import McpCosts from "./McpCosts.vue";
 import McpJson from "./McpJson.vue";
-import { useCatalog, type CatalogEntry, type CatalogKind } from "../lib/catalog";
+import { useCatalog, type CatalogEntry, type CatalogKind, type CatalogLists } from "../lib/catalog";
 import { plural } from "../lib/mcp";
 import McpResult from "./McpResult.vue";
 import McpViewIcon from "./McpViewIcon.vue";
@@ -28,6 +29,7 @@ import McpViewIcon from "./McpViewIcon.vue";
 const props = defineProps<{
   connection: McpConnection;
   client: McpClientAdapter;
+  known: Map<string, CatalogLists>;
   active: McpView;
   available: readonly McpView[];
 }>();
@@ -38,7 +40,8 @@ const emit = defineEmits<{
   connect: [request?: McpConnect];
   catalog: [entries: CatalogEntry[]];
 }>();
-const { catalog, partial, groups, errors, requests, load, sources } = useCatalog(props);
+const { catalog, partial, stale, groups, errors, requests, load, sources, isResourceTemplate } =
+  useCatalog(props);
 const kind = computed<CatalogKind>(() => {
   const view = itemKind(props.active);
   return view === "server" ? "tools" : view;
@@ -147,12 +150,16 @@ const peers = computed(() =>
   ),
 );
 const targets = computed(() => peers.value.filter((peer) => runAs.value.includes(peer.id)));
+// After a switch the refresh can list another item first. The one on screen stays open.
+const initial = computed<McpItem | undefined>(
+  (shown) => items.value.find((item) => item === shown) ?? items.value[0],
+);
 const current = computed(() =>
   props.active === "server"
     ? undefined
     : (items.value.find((item) => mcpItemKey(item) === selected.value) ??
       // A later page may hold the selected tool; opening the first one meanwhile would jump.
-      (kind.value === "tools" && partial.value && selected.value ? undefined : items.value[0])),
+      (kind.value === "tools" && partial.value && selected.value ? undefined : initial.value)),
 );
 watch([items, () => requests.size, selected], () => {
   if (
@@ -163,7 +170,15 @@ watch([items, () => requests.size, selected], () => {
   )
     selected.value = undefined;
 });
+const refreshing = computed(() => {
+  const kinds: McpListKind[] =
+    kind.value === "resources" ? ["resources", "resource-templates"] : [listKind.value];
+  return kinds.some((kind) => stale(kind) && requests.has(kind));
+});
 const restriction = computed(() => {
+  // The refresh can drop the item or a tool's read-only mark.
+  if (execute.value && stale(isTemplate.value ? "resource-templates" : listKind.value))
+    return "You can use this once its list has refreshed.";
   if (kind.value === "tools" && current.value) {
     // A later page can list the same name again without the read-only mark.
     if (partial.value && execute.value) return "No tool can run until the whole list has loaded.";
@@ -173,7 +188,9 @@ const restriction = computed(() => {
     }
   }
 });
-const isTemplate = computed(() => typeof current.value?.uriTemplate === "string");
+const isTemplate = computed(
+  () => kind.value === "resources" && !!current.value && isResourceTemplate(current.value),
+);
 const schema = computed<McpItem | undefined>(() => {
   const item = current.value;
   if (!item) return;
@@ -376,10 +393,6 @@ function restoreDraft() {
     draftStatus.value = "Saved inputs unavailable";
   }
 }
-// A tool opened from a partial list has no draft key until the list completes.
-watch(partial, (loading) => {
-  if (!loading) restoreDraft();
-});
 watch(
   current,
   (item) => {
@@ -395,11 +408,14 @@ watch(
   { immediate: true },
 );
 
+// A tool can be opened before its complete list allows calls, and has no draft key until then.
+watch(draftKey, restoreDraft);
+
 // A router may commit the selected URI and view in separate updates.
 watch(
-  [requestedSkill, () => props.active, selected, current],
-  ([uri, view, key, item]) => {
-    if (!uri || view !== "skills" || key !== uri || item?.uri !== uri) return;
+  [requestedSkill, () => props.active, selected, current, restriction],
+  ([uri, view, key, item, blocked]) => {
+    if (blocked || !uri || view !== "skills" || key !== uri || item?.uri !== uri) return;
     requestedSkill.value = undefined;
     runAs.value = [props.connection.id];
     void run();
@@ -492,6 +508,7 @@ onBeforeUnmount(() => {
         @select="navigate(group.kind, $event)"
       />
       <p v-if="active === 'tools' && partial" role="status">Loading more tools…</p>
+      <p v-else-if="items.length && refreshing" role="status">Refreshing…</p>
     </div>
     <button
       type="button"

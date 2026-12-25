@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- the same entry runs in Vue hosts and on the Nuxt site
-import { computed, defineAsyncComponent, nextTick, useTemplateRef, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, shallowRef, useTemplateRef, watch } from "vue";
 import {
   itemKind,
   supports,
@@ -11,7 +11,7 @@ import {
   type McpConnect,
 } from "../lib/client";
 import { plural, type McpCheck } from "../lib/mcp";
-import type { CatalogEntry } from "../lib/catalog";
+import type { CatalogEntry, CatalogLists } from "../lib/catalog";
 import McpConsole from "./McpConsole.vue";
 import McpPicker from "./McpPicker.vue";
 import McpReportTools from "./McpReportTools.vue";
@@ -52,6 +52,17 @@ const current = computed(() => {
   const connections = props.client?.connections;
   return connections?.find(({ id }) => id === connection.value) ?? connections?.[0];
 });
+// The last complete lists of each account, shown while they refresh. In memory only.
+const known = shallowRef(new Map<string, CatalogLists>());
+// A change can be a new sign-in on the same id, so nothing remembered outlives one. An account
+// that leaves in the same update still saves into the old map, so it is replaced, not cleared.
+watch(
+  () => props.client?.connections,
+  () => {
+    known.value = new Map();
+  },
+  { deep: true, flush: "sync" },
+);
 const views = ["tools", "prompts", "resources", "skills", "server", "doctor", "costs"] as const;
 const available = computed(() =>
   views.filter((tab) => {
@@ -173,6 +184,7 @@ watch([() => props.anchor, () => props.showCalls, () => props.sampling], () => {
             :key="JSON.stringify([current.id, current.status])"
             :client
             :connection="current"
+            :known
             :active
             :available
             v-model:selected="selected"
