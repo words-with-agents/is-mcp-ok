@@ -1,4 +1,4 @@
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { answerMismatchAdvice } from "../src/answers/mismatch.ts";
 import { answerMismatchCases, answerMismatchTools } from "./support/answers/mismatch.fixtures.ts";
 import { MCP_SESSION_SENTINEL } from "./support/session-fixtures.ts";
@@ -114,3 +114,37 @@ test.each(["constructor", "toString", "__proto__"])(
     expect(advice).toMatchObject([{ keys: ["total"], count: 1 }]);
   },
 );
+
+// More items than one call takes arguments.
+test("reads an array of 200,000 items when a key is missing from the text", () => {
+  const values = Array.from({ length: 200_000 }, (_, index) => index);
+  const advice = answerMismatchAdvice(
+    {
+      name: "list_products",
+      result: {
+        content: [{ type: "text", text: JSON.stringify({ values }) }],
+        structuredContent: { values, total: 9 },
+      },
+    },
+    context,
+  );
+  expect(advice).toMatchObject([{ keys: ["total"], count: 1 }]);
+});
+
+test("doesn't serialize the text's JSON again when the text has every key", () => {
+  const structuredContent = { items: [{ id: 1 }, { id: 2 }], total: 2 };
+  const call = {
+    name: "list_products",
+    result: {
+      content: [{ type: "text", text: JSON.stringify(structuredContent) }],
+      structuredContent,
+    },
+  };
+  const stringify = vi.spyOn(JSON, "stringify");
+  try {
+    expect(answerMismatchAdvice(call, context)).toEqual([]);
+    expect(stringify).not.toHaveBeenCalled();
+  } finally {
+    stringify.mockRestore();
+  }
+});
