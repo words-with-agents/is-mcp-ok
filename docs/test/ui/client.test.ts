@@ -348,6 +348,17 @@ it("shows seven entries by default and opens a deep link beyond the first seven"
   expect(root.querySelectorAll(".mc-entry")).toHaveLength(7);
 });
 
+it("reaches a deep link past the first page of a long list without mounting every entry", async () => {
+  const items = Array.from({ length: 1000 }, (_, i) => ({ name: "tool_" + i }));
+  const { root, ready } = mount({
+    client: { connections: [account], list: async () => items },
+    selected: "tool_107",
+  });
+  await ready();
+  expect(root.querySelector(".mc-entry[aria-current]")?.textContent).toBe("tool_107");
+  expect(root.querySelectorAll(".mc-entry")).toHaveLength(207);
+});
+
 it("waits for the host to select the requested skill before reading it", async () => {
   const uri = "skill://billing/SKILL.md";
   const call = vi.fn(async () => ({ durationMs: 1 }));

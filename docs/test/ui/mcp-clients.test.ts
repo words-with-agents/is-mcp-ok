@@ -189,6 +189,41 @@ describe("the MCP report's clients and fixes", () => {
     expect(document.activeElement).toBe(toggle);
   });
 
+  it("mounts at most 100 more rows per click on a long comparison", async () => {
+    const diagnostics = Array.from({ length: 250 }, (_, i) =>
+      diag("MCP0005", "tool_" + i, check.diagnostics[1]!.findings),
+    );
+    const root = mountReport(() =>
+      h(McpClients, { report: { ...check, toolCount: 250, diagnostics } }),
+    );
+    const more = root.querySelector<HTMLButtonElement>(".mc-more")!;
+    const rows = () => root.querySelectorAll("tbody");
+    const state = () => [
+      rows().length,
+      more.textContent.trim(),
+      more.getAttribute("aria-expanded"),
+    ];
+    const seen = [state()];
+    for (const first of [5, 105, 205]) {
+      more.click();
+      await nextTick();
+      seen.push(state());
+      expect(document.activeElement === rows()[first]?.querySelector("tr"), `row ${first}`).toBe(
+        true,
+      );
+    }
+    more.click();
+    await nextTick();
+    seen.push(state());
+    expect(seen).toEqual([
+      [5, "Show 100 of 245 more", "false"],
+      [105, "Show 100 of 145 more", "false"],
+      [205, "Show 45 more", "false"],
+      [250, "Show less", "true"],
+      [5, "Show 100 of 245 more", "false"],
+    ]);
+  });
+
   it("shows all client names immediately on a clean report", () => {
     const root = mountReport(() => h(McpClients, { report: { ...check, diagnostics: [] } }));
     expect(root.querySelector("table")).toBeNull();
