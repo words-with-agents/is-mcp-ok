@@ -124,6 +124,8 @@ async function check(out: Out<Report | McpAnswer>, argv: string[]): Promise<numb
   return out.end({ status, summary: verdict });
 }
 
+const PAGE_GRACE_MS = 2_000;
+
 async function checkReport(
   out: Out<Report | McpAnswer>,
   values: Values,
@@ -169,10 +171,22 @@ async function checkReport(
 
   // Messages and output name the origin only: a path or query can hold a token.
   const endpoint = url ? mcpEndpointLabel(target) : undefined;
+  // Alongside the read, so the page costs no extra round trip.
+  const pageCheck = new AbortController();
+  const page = url
+    ? import("../browser-check.ts").then(({ checkMcpBrowser }) =>
+        checkMcpBrowser(target, { signal: pageCheck.signal }),
+      )
+    : undefined;
   const { session: list, refused } =
     endpoint === undefined
       ? { session: await readSession(target), refused: undefined }
-      : await readServer(target, endpoint, headers, values);
+      : await readServer(target, endpoint, headers, values).catch((error: unknown) => {
+          pageCheck.abort();
+          throw error;
+        });
+  // A finished report waits this much longer for the page, then goes without its advice.
+  const pageGrace = setTimeout(() => pageCheck.abort(), PAGE_GRACE_MS);
   if (values.save !== undefined) {
     const saved = {
       ...(list.initialize ? { initialize: list.initialize } : {}),
@@ -195,10 +209,8 @@ async function checkReport(
     }),
     ...(refused ? { refused } : {}),
   };
-  if (url) {
-    const { checkMcpBrowser } = await import("../browser-check.ts");
-    report.advice.push(...(await checkMcpBrowser(target)));
-  }
+  if (page) report.advice.push(...(await page));
+  clearTimeout(pageGrace);
   if (baseline)
     report.budgetDiff = mcpBudgetDiff(
       mcpBudget(baseline.session, report.budget.ratio),
@@ -309,6 +321,8 @@ async function readServer(
     clientInfo: { name: "is-mcp-ok", version: pkg.version },
     // No Worker's subrequest budget here, so read more pages than ismcpok.dev does.
     maxPages: 100,
+    // Print without waiting; the pending DELETE keeps the process alive until it settles.
+    waitUntil: () => {},
   });
   const read = async (extra: Record<string, string> = {}) => {
     if (!samples) return { session: await fetchMcpToolList(target, options(extra)) };

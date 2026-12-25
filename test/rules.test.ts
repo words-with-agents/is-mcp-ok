@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vite-plus/test";
+import { describe, expect, test, vi } from "vite-plus/test";
 import {
   checkMcpClientLimits,
   mcpClientRules,
@@ -541,6 +541,99 @@ describe("rule details", () => {
       "/inputSchema/properties/status/enum",
       "/inputSchema/properties/pair/enum",
     ]);
+  });
+
+  test("dropped constraints don't copy a long description for every schema node", () => {
+    const properties = Object.fromEntries(
+      Array.from({ length: 100 }, (_, index) => [
+        `p${index}`,
+        { type: "string", format: "uri", description: "A link." },
+      ]),
+    );
+    const target = tool({ description: "word ".repeat(2000), inputSchema: object(properties) });
+    const join = vi.spyOn(Array.prototype, "join");
+    const found = hits("codex/dropped-constraints", target);
+    const joined = join.mock.results.reduce((sum, result) => sum + String(result.value).length, 0);
+    join.mockRestore();
+    expect(found[0]?.affectedPointers).toHaveLength(100);
+    expect(joined).toBeLessThan(100_000);
+  });
+
+  test("a long description without `default` is scanned once, not once per property", () => {
+    const properties = Object.fromEntries(
+      Array.from({ length: 100 }, (_, index) => [`p${index}`, { type: "string", default: "en" }]),
+    );
+    const target = tool({ description: "word ".repeat(2000), inputSchema: object(properties) });
+    const scan = vi.spyOn(RegExp.prototype, "test");
+    const found = hits("codex/dropped-constraints", target);
+    const scanned = scan.mock.calls.reduce((sum, [text]) => sum + String(text).length, 0);
+    scan.mockRestore();
+    expect(found[0]?.affectedPointers).toHaveLength(100);
+    expect(scanned).toBeLessThan(100_000);
+  });
+
+  // JSON writes `1e400`, which parses as Infinity, the same as `null`.
+  test.each([
+    [[null], [Infinity]],
+    [[Infinity], [null]],
+  ])("a default of %o doesn't answer for one of %o", (first, second) => {
+    const target = tool({
+      description: `${"word ".repeat(300)}default: [null]`,
+      inputSchema: object({ a: { default: first }, b: { default: second } }),
+    });
+    const [found] = hits("codex/dropped-constraints", target);
+    expect(found?.affectedPointers).toEqual([
+      `/inputSchema/properties/${Object.is(first[0], null) ? "b" : "a"}/default`,
+    ]);
+  });
+
+  test.each([
+    ["Use v1.0.", ["v1.0"], true],
+    ["Use v1.0.1 or xv1.0", ["v1.0"], true],
+    ["Use v1.01 or xv1.0", ["v1.0"], false],
+    ["a/b+ and (c)", ["a/b+", "(c)"], true],
+    ["𝒜1.5 or 1.5𝒜", ["1.5"], false],
+  ])("enum values in %j: %j are named %s", (description, values, named) => {
+    const target = schema(object({ a: { enum: values, description } }));
+    expect(hits("copilot-studio/enum-as-string", target)).toHaveLength(named ? 0 : 1);
+  });
+
+  test("dotted enum values don't compile a pattern each", () => {
+    const values = Array.from({ length: 5000 }, (_, index) => `v${index}.0`);
+    const target = schema(object({ a: { enum: values, description: values.join(", ") } }));
+    const start = performance.now();
+    expect(hits("copilot-studio/enum-as-string", target)).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
+  test.each([
+    ["Sorted. The default is", "desc.", { default: "desc" }],
+    ["Ends with a", "b marker.", { pattern: "a\nb" }],
+    ["", "", { format: "" }],
+  ])("a statement split between %j and %j counts", (description, property, constraint) => {
+    const target = tool({
+      description,
+      inputSchema: object({ a: { type: "string", description: property, ...constraint } }),
+    });
+    expect(hits("codex/dropped-constraints", target)).toEqual([]);
+  });
+
+  test("an unclosed `(default` is not rescanned from every later one", () => {
+    const target = tool({
+      description: "(default ".repeat(20_000),
+      inputSchema: object({ a: { type: "string", default: "zz" } }),
+    });
+    const start = performance.now();
+    expect(hits("codex/dropped-constraints", target)).toHaveLength(1);
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
+  test("a long enum is checked without searching its description once per value", () => {
+    const values = Array.from({ length: 10_000 }, (_, index) => `v${index}`);
+    const target = schema(object({ a: { enum: values, description: values.join(", ") } }));
+    const start = performance.now();
+    expect(hits("copilot-studio/enum-as-string", target)).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(2000);
   });
 
   test("Copilot Studio's integer exclusiveMinimum is a standard-harness warning", () => {
