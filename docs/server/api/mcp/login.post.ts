@@ -74,6 +74,7 @@ export default defineHandler(async (event): Promise<LoginResponse> => {
     };
     let subrequests = 0;
     const options = {
+      waitUntil: (closing: Promise<void>) => event.waitUntil(closing),
       signal: AbortSignal.any([event.req.signal, AbortSignal.timeout(15_000)]),
       fetch: ((input, init) => {
         sameOrigin(input instanceof Request ? input.url : String(input));

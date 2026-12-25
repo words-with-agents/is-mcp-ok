@@ -193,6 +193,7 @@ npx is-mcp-ok http://localhost:3000/mcp
 | Response byte budget     | `8 MiB` across all requests                        |
 | Request timeout          | `10 s` (`30 s` with `--call`)                      |
 | Read deadline            | `30 s` (`2 min` with `--call`)                     |
+| Browser page `GET`       | `10 s`, and `2 s` past the read at most            |
 | `agent` output cap       | `8,000` characters (`--max-chars`)                 |
 | `--web` link / drop      | `32,768` characters (`32 KiB`) / `16 MiB` inflated |
 | `--summary` table / cell | `50` rows / `512` characters                       |

@@ -28,7 +28,10 @@ export default defineHandler(async (event) => {
   let input: McpScanInput | undefined;
   try {
     input = parseMcpScanInput(await readJson(event));
-    const result = await scanMcp(input, { signal: event.req.signal });
+    const result = await scanMcp(input, {
+      signal: event.req.signal,
+      waitUntil: (closing) => event.waitUntil(closing),
+    });
     countMcpEvent(event, scanEvent(input));
     return result;
   } catch (error) {
