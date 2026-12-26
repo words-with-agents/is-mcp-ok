@@ -5,22 +5,23 @@ import { Tabs, TabsItem } from "comark-tabs/vue";
 import { mcpBudgetCost } from "is-mcp-ok";
 import { fmt } from "../lib/format";
 import type { McpCheckBudget } from "../lib/mcp";
+import McpList from "./McpList.vue";
 const props = defineProps<{ budget: McpCheckBudget; output: Map<string, number> }>();
 defineEmits<{ select: [name: string] }>();
-const views = computed(() => [
-  {
-    label: "Input",
-    total: mcpBudgetCost(props.budget),
-    rows: [...props.budget.tools].sort((a, b) => b.total - a.total),
-  },
-  {
-    label: "Output",
-    total: [...props.output.values()].reduce((a, b) => a + b, 0),
-    rows: [...props.output]
-      .map(([tool, total]) => ({ tool, total }))
-      .sort((a, b) => b.total - a.total),
-  },
-]);
+// Keep input and output sorts separate so recording a tool's output doesn't re-sort every input tool.
+const inputView = computed(() => ({
+  label: "Input",
+  total: mcpBudgetCost(props.budget),
+  rows: [...props.budget.tools].sort((a, b) => b.total - a.total),
+}));
+const outputView = computed(() => ({
+  label: "Output",
+  total: [...props.output.values()].reduce((a, b) => a + b, 0),
+  rows: [...props.output]
+    .map(([tool, total]) => ({ tool, total }))
+    .sort((a, b) => b.total - a.total),
+}));
+const views = computed(() => [inputView.value, outputView.value]);
 </script>
 <template>
   <section class="mc-costs">
@@ -43,21 +44,24 @@ const views = computed(() => [
         </p>
         <p v-else>Run a tool to estimate its output tokens.</p>
         <section v-if="rows.length" aria-label="Tool costs">
-          <button
-            type="button"
-            v-for="row in rows"
-            :key="row.tool"
-            @click="$emit('select', row.tool)"
-          >
-            <code>{{ row.tool }}</code>
-            <meter
-              min="0"
-              :max="rows[0]!.total || 1"
-              :value="row.total"
-              :aria-label="label + ' tokens'"
-            />
-            {{ fmt(row.total) }}
-          </button>
+          <McpList v-slot="{ shown, extraRef }" :items="rows" :limit="50">
+            <button
+              v-for="(row, rowIndex) in shown"
+              :key="row.tool"
+              :ref="extraRef(rowIndex)"
+              type="button"
+              @click="$emit('select', row.tool)"
+            >
+              <code>{{ row.tool }}</code>
+              <meter
+                min="0"
+                :max="rows[0]!.total || 1"
+                :value="row.total"
+                :aria-label="label + ' tokens'"
+              />
+              {{ fmt(row.total) }}
+            </button>
+          </McpList>
         </section>
       </TabsItem>
     </Tabs>
