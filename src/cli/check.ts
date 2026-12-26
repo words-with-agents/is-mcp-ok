@@ -187,20 +187,24 @@ async function checkReport(
 
   // Messages and output name the origin only: a path or query can hold a token.
   const endpoint = url ? mcpEndpointLabel(target) : undefined;
-  // Alongside the read, so the page costs no extra round trip.
+  // Alongside the read, so the page costs no extra round trip, but after its first request: Node 26
+  // holds a second request to a new host until the first one's connection is open.
   const pageCheck = new AbortController();
+  const reading = Promise.withResolvers<void>();
   const page = url
-    ? import("../browser-check.ts").then(({ checkMcpBrowser }) =>
-        checkMcpBrowser(target, { signal: pageCheck.signal }),
-      )
+    ? reading.promise
+        .then(() => import("../browser-check.ts"))
+        .then(({ checkMcpBrowser }) => checkMcpBrowser(target, { signal: pageCheck.signal }))
     : undefined;
   const { session: list, refused } =
     endpoint === undefined
       ? { session: await readSession(target), refused: undefined }
-      : await readServer(target, endpoint, headers, values, closeSignal).catch((error: unknown) => {
-          pageCheck.abort();
-          throw error;
-        });
+      : await readServer(target, endpoint, headers, values, closeSignal, reading.resolve).catch(
+          (error: unknown) => {
+            pageCheck.abort();
+            throw error;
+          },
+        );
   // A finished report waits this much longer for the page, then goes without its advice.
   const pageGrace = setTimeout(() => pageCheck.abort(), PAGE_GRACE_MS);
   if (values.save !== undefined) {
@@ -321,7 +325,8 @@ function parseHeaders(values: Values): Record<string, string> {
 
 /**
  * Reads the server at `target`, signing in first with `--login` and calling the `--call` samples.
- * A failure is exit 3, its message naming the server by `endpoint`, its origin.
+ * A failure is exit 3, its message naming the server by `endpoint`, its origin. `onSent` runs once
+ * the first request is on its way.
  */
 async function readServer(
   target: string,
@@ -329,6 +334,7 @@ async function readServer(
   headers: Record<string, string>,
   values: Values,
   closeSignal: AbortSignal,
+  onSent?: () => void,
 ): Promise<{ session: McpSession; refused?: McpRefusedCall[] }> {
   if (!parseMcpEndpoint(target)) fail(`${endpoint} is not an http or https URL`);
   const samples = values.call === undefined ? undefined : await readSamples(values.call);
@@ -343,14 +349,17 @@ async function readServer(
     signal: closeSignal,
   });
   const read = async (extra: Record<string, string> = {}) => {
-    if (!samples) return { session: await fetchMcpToolList(target, options(extra)) };
-    // Tools do real work, so give each call and the whole read more time than a list needs.
-    return fetchMcpSession(target, {
-      ...options(extra),
-      calls: samples,
-      timeout: 30_000,
-      deadline: 120_000,
-    });
+    const result = samples
+      ? // Tools do real work, so give each call and the whole read more time than a list needs.
+        fetchMcpSession(target, {
+          ...options(extra),
+          calls: samples,
+          timeout: 30_000,
+          deadline: 120_000,
+        })
+      : fetchMcpToolList(target, options(extra)).then((session) => ({ session }));
+    onSent?.();
+    return result;
   };
   try {
     if (!values.login) return await read();

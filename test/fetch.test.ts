@@ -683,6 +683,51 @@ test("reuses connections when a server ends each stream after its message", asyn
   expect(connections).toBe(2);
 });
 
+test.each([
+  ["JSON", json],
+  ["SSE", sse],
+])("sends every request of a read on one connection (%s)", async (_, answer) => {
+  const url = await serve((message, _request, response) => {
+    if (message.id === undefined) return void response.writeHead(202).end();
+    if (message.method === "initialize") return answer(response, message.id, initialize);
+    if (message.method === "tools/list")
+      return answer(response, message.id, {
+        tools: [{ name: "search", annotations: { readOnlyHint: true } }],
+      });
+    // A failed call must not cost the next one a connection either.
+    response.writeHead(500).end();
+  });
+  let connections = 0;
+  servers.at(-1)!.on("connection", () => connections++);
+
+  const { refused } = await fetchMcpSession(url, {
+    calls: Array.from({ length: 6 }, () => ({ name: "search" })),
+  });
+
+  expect(refused).toHaveLength(6);
+  expect(connections).toBe(1);
+});
+
+test("sends nothing more when the caller aborts as an answer ends", async () => {
+  const reason = new Error("cancelled");
+  const controller = new AbortController();
+  const methods: string[] = [];
+  const url = await serve((message, _request, response) => {
+    methods.push(message.method);
+    json(response, message.id, initialize);
+  });
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    init?.signal?.throwIfAborted();
+    const response = await globalThis.fetch(input, init);
+    const body = await response.text();
+    queueMicrotask(() => setImmediate(() => controller.abort(reason)));
+    return new Response(body, response);
+  };
+
+  await expect(fetchMcpToolList(url, { fetch, signal: controller.signal })).rejects.toBe(reason);
+  expect(methods).toEqual(["initialize"]);
+});
+
 /** A server whose streams go on after their message as `pull` says. `open` holds the ones not cancelled. */
 function openStreams(pull?: (controller: ReadableStreamDefaultController<Uint8Array>) => void) {
   const open = new Set<number>();
