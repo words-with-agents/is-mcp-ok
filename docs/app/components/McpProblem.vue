@@ -39,9 +39,10 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ link: [anchor: string] }>();
 
-// Past this many tools, all but the first FIRST fold away.
+// Past this many tools, all but the first FIRST fold away; each click reveals PAGE more.
 const FOLD = 40;
 const FIRST = 30;
+const PAGE = 100;
 
 const hits = computed(() => [...props.problem.clients.entries()]);
 const label = (id: string) => props.labels[id] ?? id;
@@ -124,23 +125,31 @@ const rowId = (d: McpCheckDiagnostic, n: number) =>
   d.tool === undefined || firstIn.value.get(d) !== n ? undefined : mcpAnchor(d);
 const on = (d: McpCheckDiagnostic, n: number) =>
   selected(d) && firstIn.value.get(d) === n ? "" : undefined;
-const unfolded = reactive(new Set<number>());
+const limits = reactive(new Map<number, number>());
 const exact = reactive(new Set<McpCheckDiagnostic>());
 const prefix = useId();
 const exactId = (row: McpCheckDiagnostic) => `${prefix}-fix-${rowIndexes.value.get(row)}`;
 function toggleFix(row: McpCheckDiagnostic) {
   if (!exact.delete(row)) exact.add(row);
 }
-/** A section's tools on screen: past FOLD, the first FIRST until unfolded or a shared link points past them. */
-const shown = (sec: Section, n: number) =>
-  sec.rows.length <= FOLD || unfolded.has(n) || sec.rows.slice(FIRST).some(selected)
-    ? sec.rows
-    : sec.rows.slice(0, FIRST);
-async function showAll(index: number, event: MouseEvent) {
+/** Each section's rows on screen: past FOLD, the first FIRST, growing by PAGE per click or to a deep-linked row. */
+const shownLists = computed(() =>
+  lists.value.map((sec, n) => {
+    if (sec.rows.length <= FOLD) return sec.rows;
+    let limit = limits.get(n) ?? FIRST;
+    const hit = props.target ? sec.rows.findIndex(selected) : -1;
+    if (hit >= limit) limit = Math.min(sec.rows.length, Math.max(limit, hit + 1));
+    return limit >= sec.rows.length ? sec.rows : sec.rows.slice(0, limit);
+  }),
+);
+const hiddenCount = (sec: Section, n: number) =>
+  Math.max(0, sec.rows.length - (shownLists.value[n]?.length ?? 0));
+async function showMore(index: number, event: MouseEvent) {
   const list = event.currentTarget instanceof Element ? event.currentTarget.closest("ul") : null;
-  unfolded.add(index);
+  const before = shownLists.value[index]?.length ?? FIRST;
+  limits.set(index, before + PAGE);
   await nextTick();
-  const first = list?.querySelector<HTMLElement>(`:scope > li:nth-child(${FIRST + 1})`);
+  const first = list?.querySelector<HTMLElement>(`:scope > li:nth-child(${before + 1})`);
   (first?.querySelector<HTMLElement>("a, button") ?? first)?.focus();
 }
 </script>
@@ -216,7 +225,7 @@ async function showAll(index: number, event: MouseEvent) {
         <p v-if="listed && sec.summary" class="mc-tools">All {{ tools }} tools</p>
         <ul v-if="listed && sec.rows.length" :class="sec.fix ? 'mc-tools' : 'mc-per'">
           <li
-            v-for="d in shown(sec, n)"
+            v-for="d in shownLists[n]"
             :id="rowId(d, n)"
             :key="rowIndexes.get(d)"
             :data-on="on(d, n)"
@@ -247,9 +256,13 @@ async function showAll(index: number, event: MouseEvent) {
             </template>
             <span v-if="!sec.fix" v-html="md(d.fix)" />
           </li>
-          <li v-if="shown(sec, n).length < sec.rows.length">
-            <button type="button" class="mc-link" @click="showAll(n, $event)">
-              {{ sec.rows.length - FIRST }} more
+          <li v-if="hiddenCount(sec, n)">
+            <button type="button" class="mc-link" @click="showMore(n, $event)">
+              {{
+                hiddenCount(sec, n) > PAGE
+                  ? `Show ${PAGE} of ${hiddenCount(sec, n)} more`
+                  : `${hiddenCount(sec, n)} more`
+              }}
             </button>
           </li>
         </ul>
