@@ -725,6 +725,10 @@ test("asks a slow server one URL at a time, in order", async () => {
 
 test.each([
   { name: "is slower still", root: { after: 600, json: rootResource } },
+  {
+    name: "names an insecure issuer",
+    root: { after: 0, json: { ...rootResource, authorization_servers: ["http://issuer.example"] } },
+  },
   { name: "is missing", root: { after: 0 } },
   { name: "drops the connection", root: { after: 0, error: new TypeError("fetch failed") } },
   {

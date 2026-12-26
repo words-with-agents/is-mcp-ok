@@ -220,7 +220,7 @@ export async function discoverMcpAuthorization(
         ]),
       ];
 
-  const resourceMetadata = await firstJson(resourceMetadataUrls, options, (_url, json) => {
+  const found = await firstJson(resourceMetadataUrls, options, (_url, json) => {
     if (!isProtectedResourceMetadata(json))
       throw new McpAuthError(
         "The server's protected resource metadata names no resource or authorization server.",
@@ -231,18 +231,19 @@ export async function discoverMcpAuthorization(
         `The protected resource metadata is for ${json.resource}, not ${endpoint.origin}${endpoint.pathname}.`,
         "invalid-metadata",
       );
-    return json;
+    const issuer = json.authorization_servers[0];
+    const issuerUrl = secureUrl(issuer, local);
+    if (!issuerUrl)
+      throw new McpAuthError(`The authorization server ${issuer} isn't https.`, "invalid-metadata");
+    return { resourceMetadata: json, issuer, issuerUrl };
   });
-  if (!resourceMetadata)
+  if (!found)
     throw new McpAuthError(
       "The server publishes no OAuth protected resource metadata.",
       "no-oauth",
     );
 
-  const issuer = resourceMetadata.authorization_servers[0];
-  const issuerUrl = secureUrl(issuer, local);
-  if (!issuerUrl)
-    throw new McpAuthError(`The authorization server ${issuer} isn't https.`, "invalid-metadata");
+  const { resourceMetadata, issuer, issuerUrl } = found;
   const authorizationServer = await firstJson(
     authorizationServerMetadataUrls(issuerUrl),
     options,
