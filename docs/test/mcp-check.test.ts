@@ -39,6 +39,13 @@ test("clears the report, and a check still under way stays cleared when it answe
   expect(check.result.value).toBeUndefined();
 });
 
+test("keeps the report as it was scanned, since a deep proxy slows every read of a long tool list", async () => {
+  const report = { toolCount: 0 } as McpCheck;
+  const check = useMcpCheck(page({ scan: async () => report }).deps, "");
+  await check.scan(MCP);
+  expect(check.result.value).toBe(report);
+});
+
 test("restores the manual token command when well-known OAuth metadata is absent", async () => {
   const env = page(
     {
