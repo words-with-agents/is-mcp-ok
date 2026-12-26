@@ -3,6 +3,8 @@ import { createApp, nextTick } from "vue";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import Panel from "../../app/devtools/Panel.client.vue";
 
+const live = { session: "session" };
+
 function serve(locked = "/mcp", tools?: object[], held?: () => Promise<void>) {
   const calls: Request[] = [];
   vi.stubGlobal("location", new URL("http://localhost:5173"));
@@ -16,6 +18,9 @@ function serve(locked = "/mcp", tools?: object[], held?: () => Promise<void>) {
     if (path === locked && !request.headers.has("authorization"))
       return new Response(null, { status: 401 });
     const { method, id } = await request.json();
+    if (method !== "initialize" && request.headers.get("mcp-session-id") !== live.session)
+      return new Response(null, { status: 404 });
+    if (method === "tools/call") return Response.json({ id, result: { content: [] } });
     if (method === "tools/list") await held?.();
     if (method === "tools/list") return Response.json({ id, result: { tools } });
     if (method === "notifications/initialized") return new Response(null, { status: 202 });
@@ -29,7 +34,7 @@ function serve(locked = "/mcp", tools?: object[], held?: () => Promise<void>) {
           instructions: "Local server details",
         },
       },
-      { headers: { "mcp-session-id": "session" } },
+      { headers: { "mcp-session-id": live.session } },
     );
   });
   onTestFinished(() => vi.unstubAllGlobals());
@@ -93,6 +98,36 @@ it("offers no Run from an account's remembered tools until their refresh confirm
   refresh.resolve();
   await vi.waitFor(() => expect(root.querySelector(".mc-page[aria-busy=false]")).toBeTruthy());
   expect(run()).toBeNull();
+});
+
+it("keeps the inputs when the server's session ends, and sends the call on the next press", async () => {
+  const calls = serve("", [
+    {
+      name: "look",
+      annotations: { readOnlyHint: true },
+      inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+    },
+  ]);
+  const { root, click } = mount();
+  await vi.waitFor(() => expect(root.querySelector(".mc-run")).toBeTruthy());
+  await click(".mc-tool-tabs button:last-child");
+  const field = root.querySelector<HTMLInputElement>(".mc-arguments input")!;
+  field.value = "abc-123";
+  field.dispatchEvent(new Event("input"));
+  await nextTick();
+  live.session = "restarted";
+  onTestFinished(() => void (live.session = "session"));
+  await click(".mc-run");
+  await vi.waitFor(() =>
+    expect(root.querySelector(".mc-results")?.textContent).toContain("probably did not run"),
+  );
+  expect(root.querySelector(".mc-arguments input")).toBe(field);
+  expect(field.value).toBe("abc-123");
+  const before = calls.length;
+  await click(".mc-run");
+  await vi.waitFor(() => expect(root.querySelector(".mc-results [role=alert]")).toBeNull());
+  await vi.waitFor(() => expect(calls).toHaveLength(before + 1));
+  expect(calls.at(-1)?.headers.get("mcp-session-id")).toBe("restarted");
 });
 
 it("retries a signed-out app and replaces the token form with its server information", async () => {

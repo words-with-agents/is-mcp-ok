@@ -44,14 +44,24 @@ async function discover(base: string, signal: AbortSignal) {
   return route;
 }
 
+type Requester = ReturnType<typeof createRequester>;
+type Session = NonNullable<Parameters<typeof createRequester>[2]>;
+
+const restricted = "Inspection only. The server must mark every entry for this tool as read-only.";
+
 function openSession(connection: McpConnection, bearer?: string) {
   const controller = new AbortController();
-  const hints = shallowRef<Map<string, boolean>>();
+  const listed = shallowRef<{
+    sessionId?: string;
+    tools: McpItem[];
+    hints: Map<string, boolean>;
+  }>();
   let revision = 0;
   let failed = false;
-  const state = { id: 0 };
+  const state: Session = { id: 0 };
+  let renewal: Promise<void> | undefined;
   const url = new URL(connection.url);
-  function requester(signal?: AbortSignal) {
+  function requester(signal?: AbortSignal, session = state) {
     return createRequester(
       url,
       {
@@ -64,22 +74,67 @@ function openSession(connection: McpConnection, bearer?: string) {
             keepalive: init?.method === "DELETE",
           }),
       },
-      state,
+      session,
     );
   }
 
-  async function run<T>(
-    task: (request: ReturnType<typeof createRequester>) => Promise<T>,
-    signal?: AbortSignal,
-  ) {
+  async function connect(client: Requester) {
+    const result = await client.initialize();
+    controller.signal.throwIfAborted();
+    const { protocolVersion, serverInfo, instructions } = result;
+    const capabilities = isRecord(result.capabilities) ? result.capabilities : {};
+    connection.server = {
+      name: serverInfo?.name ?? connection.label,
+      title: serverInfo?.title,
+      description: typeof serverInfo?.description === "string" ? serverInfo.description : undefined,
+      version: serverInfo?.version,
+      protocolVersion,
+      instructions,
+      capabilities: {
+        tools: isRecord(capabilities.tools),
+        prompts: isRecord(capabilities.prompts),
+        resources: isRecord(capabilities.resources),
+      },
+    };
+    connection.status = "connected";
+  }
+
+  async function renew() {
+    // The ended session stays in use until this one is ready, so a failure leaves it to be replaced later.
+    const next: Session = { id: state.id };
+    await connect(requester(controller.signal, next));
+    Object.assign(state, next);
+  }
+
+  /** MCP has the client start a new session when a request that names one gets a 404. */
+  async function attempt<T>(task: (client: Requester) => Promise<T>, signal: AbortSignal) {
+    const { sessionId } = state;
+    try {
+      return await task(requester(signal));
+    } catch (error) {
+      if (!sessionId || !(error instanceof McpFetchError) || error.status !== 404) throw error;
+      // Another request can have replaced the session already.
+      if (state.sessionId === sessionId)
+        await (renewal ??= renew().finally(() => {
+          renewal = undefined;
+        }));
+      signal.throwIfAborted();
+      return task(requester(signal));
+    }
+  }
+
+  /** Runs `task`, and runs it once more in a new session if the server had ended this one. */
+  async function run<T>(task: (client: Requester) => Promise<T>, signal?: AbortSignal) {
     const active = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     active.throwIfAborted();
     try {
-      return await task(requester(active));
+      return await attempt(task, active);
     } catch (error) {
       if (active.aborted) throw active.reason;
-      // Servers without resource templates answer that the method is unknown.
-      failed ||= !(error instanceof McpRpcError && error.code === -32601);
+      // Servers without resource templates answer that the method is unknown. A call that was held
+      // back is no failed request: its session is new.
+      failed ||=
+        error instanceof McpFetchError && !(error instanceof McpRpcError && error.code === -32601);
       const status = error instanceof McpFetchError && error.status;
       if (status === 401 || status === 403) {
         connection.status = "signed-out";
@@ -94,45 +149,57 @@ function openSession(connection: McpConnection, bearer?: string) {
     }
   }
 
+  async function readTools(client: Requester, onPage?: (items: McpItem[]) => void) {
+    const { sessionId } = state;
+    const tools = await client.list("tools/list", "tools", (items) => items.map(item), onPage);
+    return { sessionId, tools, hints: toolReadOnlyHints(tools) };
+  }
+
+  const canCall = (name: string) =>
+    connection.status === "connected" && listed.value?.hints.get(name) === true;
+
   return {
     run,
     /** Whether a request got no usable answer, which can mean that the server lost the session. */
     get failed() {
       return failed;
     },
-    canCall: (name: string) => connection.status === "connected" && hints.value?.get(name) === true,
+    canCall,
     async listTools(signal: AbortSignal, onPage?: (items: McpItem[]) => void) {
       const current = ++revision;
-      hints.value = undefined;
-      const tools = await run(
-        (client) => client.list("tools/list", "tools", (items) => items.map(item), onPage),
-        signal,
-      );
+      listed.value = undefined;
+      const list = await run((client) => readTools(client, onPage), signal);
       signal.throwIfAborted();
-      if (current === revision) hints.value = toolReadOnlyHints(tools);
-      return tools;
+      if (current === revision) listed.value = list;
+      return list.tools;
     },
-    async initialize() {
-      const result = await run((client) => client.initialize());
-      controller.signal.throwIfAborted();
-      const { protocolVersion, serverInfo, instructions } = result;
-      const capabilities = isRecord(result.capabilities) ? result.capabilities : {};
-      connection.server = {
-        name: serverInfo?.name ?? connection.label,
-        title: serverInfo?.title,
-        description:
-          typeof serverInfo?.description === "string" ? serverInfo.description : undefined,
-        version: serverInfo?.version,
-        protocolVersion,
-        instructions,
-        capabilities: {
-          tools: isRecord(capabilities.tools),
-          prompts: isRecord(capabilities.prompts),
-          resources: isRecord(capabilities.resources),
-        },
-      };
-      connection.status = "connected";
+    /** Sends a tool call at most once, and only when the current session's list allows it. */
+    call<T>(name: string, send: (client: Requester) => Promise<T>, signal: AbortSignal) {
+      const entries = () =>
+        JSON.stringify(listed.value?.tools.filter((tool) => tool.name === name));
+      const shown = entries();
+      let sent = false;
+      return run(async (client) => {
+        if (listed.value?.sessionId !== state.sessionId) {
+          const current = revision;
+          const list = await readTools(client);
+          if (current === revision) listed.value = list;
+        }
+        if (!canCall(name)) throw new Error(restricted);
+        if (sent) {
+          // A server or gateway can still answer 404 after running the tool, so only the user repeats it.
+          throw new Error(
+            "The server ended its session, so the tool probably did not run. A new session is ready. Press Run tool to try again." +
+              (entries() === shown
+                ? ""
+                : " The server changed this tool. Refresh the catalog to see it."),
+          );
+        }
+        sent = true;
+        return send(client);
+      }, signal);
     },
+    initialize: () => run(connect),
     close() {
       controller.abort();
       void requester().close();
@@ -201,22 +268,16 @@ function adapter(
   connections: McpConnection[],
   sessions: Map<string, ReturnType<typeof openSession>>,
 ) {
-  async function execute(
-    id: string,
-    method: string,
-    params: { name: string; arguments: Record<string, unknown> } | { uri: string },
-    signal: AbortSignal,
-  ): Promise<McpOutcome> {
-    const start = performance.now();
-    const result = await sessions
-      .get(id)!
-      .run((client) => client.request(method, params, item), signal);
-    return { result, durationMs: Math.round(performance.now() - start) };
-  }
+  const send =
+    (method: string, params: Record<string, unknown>) =>
+    async (client: Requester): Promise<McpOutcome> => {
+      const start = performance.now();
+      const result = await client.request(method, params, item);
+      return { result, durationMs: Math.round(performance.now() - start) };
+    };
 
   function callRestriction(id: string, tool: string) {
-    if (!sessions.get(id)?.canCall(tool))
-      return "Inspection only. The server must mark every entry for this tool as read-only.";
+    if (!sessions.get(id)?.canCall(tool)) return restricted;
   }
 
   const client: McpClientAdapter = {
@@ -240,11 +301,12 @@ function adapter(
     async call({ id, tool: name, arguments: args }, signal) {
       const restriction = callRestriction(id, name);
       if (restriction) throw new Error(restriction);
-      return execute(id, "tools/call", { name, arguments: args }, signal);
+      const task = send("tools/call", { name, arguments: args });
+      return sessions.get(id)!.call(name, task, signal);
     },
     prompt: ({ id, name, arguments: args }, signal) =>
-      execute(id, "prompts/get", { name, arguments: args }, signal),
-    read: ({ id, uri }, signal) => execute(id, "resources/read", { uri }, signal),
+      sessions.get(id)!.run(send("prompts/get", { name, arguments: args }), signal),
+    read: ({ id, uri }, signal) => sessions.get(id)!.run(send("resources/read", { uri }), signal),
   };
   return client;
 }

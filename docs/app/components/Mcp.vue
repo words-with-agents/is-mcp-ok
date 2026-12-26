@@ -112,12 +112,10 @@ const components = { img: () => null };
 const live = shallowRef<ReturnType<typeof import("../lib/inspector").openCatalog>>();
 const opening = ref(false);
 const unavailable = ref(false);
-const status = computed(() => live.value?.client.connections[0]?.status);
-const connected = computed(() => status.value === "connected");
+const connected = computed(() => live.value?.client.connections[0]?.status === "connected");
 // Back to report only hides the catalog: its session, lists and inputs stay, so opening it again asks the server nothing.
 const browsing = ref(false);
 const showCatalog = computed(() => browsing.value && connected.value);
-let reopened = false;
 // Servers drop idle sessions, and some answer as if the request itself were wrong.
 const { start: expire, stop: keep } = useTimeoutFn(closeCatalog, 5 * 60_000, { immediate: false });
 let attempt = 0;
@@ -125,7 +123,6 @@ function closeCatalog() {
   attempt++;
   keep();
   browsing.value = false;
-  reopened = false;
   live.value?.dispose();
   live.value = undefined;
   opening.value = false;
@@ -143,14 +140,9 @@ function toggleCatalog() {
     expire();
   } else if (connected.value && !live.value?.failed) {
     keep();
-    reopened = true;
     browsing.value = true;
   } else void browse();
 }
-// The session can end while the catalog is hidden, which only its next request finds out.
-watch(status, (now) => {
-  if (now === "failed" && reopened && browsing.value) void browse();
-});
 async function browse() {
   closeCatalog();
   const id = attempt;

@@ -858,17 +858,6 @@ describe("a live catalog the visitor left for the report", () => {
     expect(sessions[0]!.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it("starts a new session when the server had dropped the hidden one, and repeats no call", async () => {
-    const { root, sessions, click, opened } = await openLive();
-    await click("Back to report");
-    await click("Open live catalog");
-    await click("Run tool");
-    sessions[0]!.connection.status = "failed";
-    await opened(2);
-    expect(root.querySelector("[role=alert]")).toBeNull();
-    expect(sessions[1]!.call).not.toHaveBeenCalled();
-  });
-
   it("cancels a running tool and does not run it again", async () => {
     const { root, sessions, click } = await openLive();
     await click("Run tool");
