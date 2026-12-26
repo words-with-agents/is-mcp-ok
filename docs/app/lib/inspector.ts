@@ -52,12 +52,12 @@ const restricted = "Inspection only. The server must mark every entry for this t
 function openSession(connection: McpConnection, bearer?: string) {
   const controller = new AbortController();
   const listed = shallowRef<{
-    sessionId?: string;
+    session: Session;
     tools: McpItem[];
     hints: Map<string, boolean>;
   }>();
   let revision = 0;
-  const state: Session = { id: 0 };
+  let state: Session = { id: 0 };
   let renewal: Promise<void> | undefined;
   const url = new URL(connection.url);
   function requester(signal?: AbortSignal, session = state) {
@@ -102,18 +102,19 @@ function openSession(connection: McpConnection, bearer?: string) {
     // The ended session stays in use until this one is ready, so a failure leaves it to be replaced later.
     const next: Session = { id: state.id };
     await connect(requester(controller.signal, next));
-    Object.assign(state, next);
+    state = next;
   }
 
   /** MCP has the client start a new session when a request that names one gets a 404. */
   async function attempt<T>(task: (client: Requester) => Promise<T>, signal: AbortSignal) {
-    const { sessionId } = state;
+    const session = state;
+    const { sessionId } = session;
     try {
       return await task(requester(signal));
     } catch (error) {
       if (!sessionId || !(error instanceof McpFetchError) || error.status !== 404) throw error;
       // Another request can have replaced the session already.
-      if (state.sessionId === sessionId)
+      if (state === session)
         await (renewal ??= renew().finally(() => {
           renewal = undefined;
         }));
@@ -145,9 +146,9 @@ function openSession(connection: McpConnection, bearer?: string) {
   }
 
   async function readTools(client: Requester, onPage?: (items: McpItem[]) => void) {
-    const { sessionId } = state;
+    const session = state;
     const tools = await client.list("tools/list", "tools", (items) => items.map(item), onPage);
-    return { sessionId, tools, hints: toolReadOnlyHints(tools) };
+    return { session, tools, hints: toolReadOnlyHints(tools) };
   }
 
   const canCall = (name: string) =>
@@ -161,7 +162,7 @@ function openSession(connection: McpConnection, bearer?: string) {
       listed.value = undefined;
       const list = await run((client) => readTools(client, onPage), signal);
       signal.throwIfAborted();
-      if (current === revision) listed.value = list;
+      if (current === revision && list.session === state) listed.value = list;
       return list.tools;
     },
     /** Sends a tool call at most once, and only when the current session's list allows it. */
@@ -171,12 +172,14 @@ function openSession(connection: McpConnection, bearer?: string) {
       const shown = entries();
       let sent = false;
       return run(async (client) => {
-        if (listed.value?.sessionId !== state.sessionId) {
+        const session = state;
+        if (listed.value?.session !== session) {
           const current = revision;
           const list = await readTools(client);
-          if (current === revision) listed.value = list;
+          if (current === revision && list.session === state) listed.value = list;
         }
-        if (!canCall(name)) throw new Error(restricted);
+        if (session !== state || listed.value?.session !== session || !canCall(name))
+          throw new Error(restricted);
         if (sent) {
           // A server or gateway can still answer 404 after running the tool, so only the user repeats it.
           throw new Error(
