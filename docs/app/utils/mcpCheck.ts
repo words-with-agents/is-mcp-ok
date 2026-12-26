@@ -7,7 +7,7 @@ import type {
   McpSamplePreview,
   McpSignIn,
 } from "../lib/mcp";
-import { computed, ref, type ComputedRef, type Ref } from "vue";
+import { computed, ref, shallowRef, type ComputedRef, type Ref } from "vue";
 import type { SignInEvent, SignInOutcome, SignInProbe } from "./mcpSignIn";
 import { takeSignIn, type SignInStorage, type StoredSignIn } from "./mcpSignInStore";
 
@@ -76,7 +76,7 @@ interface CheckState {
 
 function createState(initialUrl: string): CheckState {
   const url = ref(initialUrl);
-  const result = ref<McpCheck>();
+  const result = shallowRef<McpCheck>();
   const sampleable = ref(false);
   return {
     url,

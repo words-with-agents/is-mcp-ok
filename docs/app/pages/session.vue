@@ -19,7 +19,7 @@ useSeoMeta({
 });
 
 const reading = ref(false);
-const report = ref<McpCheck>();
+const report = shallowRef<McpCheck>();
 const sessionLink = ref<string>();
 const name = ref("");
 const errors = ref<string[]>();
