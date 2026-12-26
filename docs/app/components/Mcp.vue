@@ -18,7 +18,7 @@ import CopyIcon from "./CopyIcon.vue";
 import McpClientMark from "./McpClientMark.vue";
 import McpConnections from "./McpConnections.vue";
 import McpHome from "./McpHome.vue";
-import { earlyScript } from "../lib/early";
+import { earlyScript, exampleNames, TRY } from "../lib/early";
 import McpSamples from "./McpSamples.vue";
 import McpStep from "./McpStep.vue";
 import SiteTop from "./SiteTop.vue";
@@ -88,12 +88,6 @@ const emit = defineEmits<{
   skipStep: [];
   reopenStep: [];
 }>();
-
-const TRY = [
-  ["DeepWiki", "https://mcp.deepwiki.com/mcp", "/deepwiki.png"],
-  ["Nuxt", "https://nuxt.com/mcp", "/nuxt.png"],
-  ["Linear", "https://mcp.linear.app/mcp", "/linear.svg"],
-] as const;
 
 const activeClient = ref(-1);
 const home = computed(() => !props.url && !props.pending && !props.result);
@@ -197,8 +191,8 @@ const failure = computed(() => (failed.value ? mcpFailure(failed.value) : undefi
 const host = computed(() => (props.url ? hostOf(props.url) : ""));
 const serverName = computed(() => {
   if (r.value?.server?.name) return r.value.server.name;
-  if (props.session) return props.url;
-  return TRY.find(([, url]) => url === props.url)?.[0] ?? host.value;
+  if (props.session || !props.url) return props.url;
+  return exampleNames[props.url] ?? host.value;
 });
 // The sign-in states, once the host says where signing in stands; without OAuth or `signIn`, the token command.
 const oauth = computed(() => (failed.value?.oauth ? props.signIn : undefined));

@@ -24,14 +24,16 @@ async function staticPage(search: string) {
 const shown = (root: HTMLElement) => root.querySelector(".mc-early:not([hidden])");
 
 describe("the static page of a report link", () => {
-  it("holds the server's checking state before the app runs, and hydrates into the app's", async () => {
-    const root = await staticPage("?url=https%3A%2F%2Fmcp.example.com%2Fteam%2Fmcp");
-    expect(shown(root)?.querySelector("h1")?.textContent).toBe("mcp.example.com");
-    expect(shown(root)?.querySelector(".mc-endpoint")?.textContent).toBe(
-      "mcp.example.com/team/mcp",
-    );
+  it.each([
+    ["mcp.example.com/team/mcp", "mcp.example.com"],
+    ["mcp.deepwiki.com/mcp", "DeepWiki"],
+  ])("keeps the checking state for %s through hydration", async (endpoint, name) => {
+    const url = `https://${endpoint}`;
+    const root = await staticPage(`?url=${encodeURIComponent(url)}`);
+    expect(shown(root)?.querySelector("h1")?.textContent).toBe(name);
+    expect(shown(root)?.querySelector(".mc-endpoint")?.textContent).toBe(endpoint);
     expect(shown(root)?.textContent).toContain("Reading the tools list…");
-    expect(document.title).toBe("mcp.example.com/team/mcp in every MCP client · is-mcp-ok");
+    expect(document.title).toBe(`${endpoint} in every MCP client · is-mcp-ok`);
 
     const warn = vi.spyOn(console, "warn");
     const error = vi.spyOn(console, "error");
@@ -40,12 +42,12 @@ describe("the static page of a report link", () => {
     app.mount(root);
     expect(warn).not.toHaveBeenCalled();
     expect(error).not.toHaveBeenCalled();
-    expect(shown(root)?.querySelector("h1")?.textContent).toBe("mcp.example.com");
+    expect(shown(root)?.querySelector("h1")?.textContent).toBe(name);
 
-    Object.assign(props, { url: "https://mcp.example.com/team/mcp", pending: true });
+    Object.assign(props, { url, pending: true });
     await nextTick();
     expect(root.querySelector(".mc-early")).toBeNull();
-    expect(root.querySelector("main h1")?.textContent?.trim()).toBe("mcp.example.com");
+    expect(root.querySelector("main h1")?.textContent?.trim()).toBe(name);
     app.unmount();
   });
 
