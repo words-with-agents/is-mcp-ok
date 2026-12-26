@@ -1,5 +1,6 @@
 import { mcpDocsUrl } from "./docs-url.ts";
-import { checkMcpAnswer } from "./answer.ts";
+import { idLookup } from "./answers/causes.ts";
+import { checkAnswer } from "./answers/check.ts";
 import { mcpBudget } from "./budget.ts";
 import { listAdvice } from "./list-rules.ts";
 import { worse } from "./severity.ts";
@@ -99,6 +100,7 @@ export function mcpReport(list: McpSession, options: McpReportOptions = {}): Mcp
     ...(typeof info?.serverInfo?.version === "string" ? { version: info.serverInfo.version } : {}),
     ...(typeof info?.protocolVersion === "string" ? { protocolVersion: info.protocolVersion } : {}),
   };
+  const takesIds = idLookup(list.tools);
   return {
     ...(Object.keys(serverInfo).length ? { server: serverInfo } : {}),
     toolCount: list.tools.length,
@@ -111,11 +113,8 @@ export function mcpReport(list: McpSession, options: McpReportOptions = {}): Mcp
     advice: listAdvice(list),
     answers: (list.calls ?? []).map((call, index) => {
       const tool = byName.get(call.name);
-      return checkMcpAnswer(
-        call,
-        { ...(tool ? { tool } : {}), tools: list.tools },
-        { index, ...(options.clients ? { clients: options.clients } : {}) },
-      );
+      const context = { ...(tool ? { tool } : {}), tools: list.tools };
+      return checkAnswer(call, context, index, options.clients, takesIds);
     }),
   };
 }

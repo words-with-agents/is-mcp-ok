@@ -46,13 +46,20 @@ type Report = McpReport & {
   budgetDiff?: McpBudgetDiff;
 };
 
+const CLOSE_GRACE_MS = 1_000;
+
 export async function run(argv: string[]): Promise<number> {
   const out = startOut<Report | McpAnswer>(argv);
+  const closing = new AbortController();
   try {
     checkReaderFlags(argv);
-    return await check(out, argv);
+    return await check(out, argv, closing.signal);
   } catch (error) {
     return out.fail(error);
+  } finally {
+    // A server that never answers the session's DELETE must not hold the exit for its whole timeout. Unref'd, so an
+    // answered one ends the process at once.
+    setTimeout(() => closing.abort(), CLOSE_GRACE_MS).unref();
   }
 }
 
@@ -95,7 +102,11 @@ async function writeText(path: string, text: string, append = false): Promise<vo
 
 const appendSummary = (path: string, markdown: string) => writeText(path, `\n\n${markdown}`, true);
 
-async function check(out: Out<Report | McpAnswer>, argv: string[]): Promise<number> {
+async function check(
+  out: Out<Report | McpAnswer>,
+  argv: string[],
+  closeSignal: AbortSignal,
+): Promise<number> {
   const { values, positionals } = parseCheckArgs(argv);
   if (values.help) {
     process.stdout.write(usage);
@@ -108,17 +119,21 @@ async function check(out: Out<Report | McpAnswer>, argv: string[]): Promise<numb
   if (values.tool !== undefined)
     return out.end(await checkResult(out, values, positionals, argv, values.tool));
   if (values.tools !== undefined) fail("--tools goes with --tool, to check one tools/call result");
-  if (values.web) return printLink(values, positionals);
-  const { status, verdict, markdown } = await checkReport(out, values, positionals, argv).catch(
-    async (error: unknown) => {
-      if (values.summary !== undefined) {
-        // The run already failed; a summary that can't be written must not hide that error.
-        const { failedSummaryMarkdown } = await import("./summary.ts");
-        await appendSummary(values.summary, failedSummaryMarkdown).catch(() => undefined);
-      }
-      throw error;
-    },
-  );
+  if (values.web) return printLink(values, positionals, closeSignal);
+  const { status, verdict, markdown } = await checkReport(
+    out,
+    values,
+    positionals,
+    argv,
+    closeSignal,
+  ).catch(async (error: unknown) => {
+    if (values.summary !== undefined) {
+      // The run already failed; a summary that can't be written must not hide that error.
+      const { failedSummaryMarkdown } = await import("./summary.ts");
+      await appendSummary(values.summary, failedSummaryMarkdown).catch(() => undefined);
+    }
+    throw error;
+  });
   if (values.summary !== undefined && markdown !== undefined)
     await appendSummary(values.summary, markdown);
   return out.end({ status, summary: verdict });
@@ -131,6 +146,7 @@ async function checkReport(
   values: Values,
   positionals: string[],
   argv: string[],
+  closeSignal: AbortSignal,
 ) {
   const [target] = positionals;
   if (positionals.length !== 1 || target === undefined)
@@ -183,7 +199,7 @@ async function checkReport(
   const { session: list, refused } =
     endpoint === undefined
       ? { session: await readSession(target), refused: undefined }
-      : await readServer(target, endpoint, headers, values, reading.resolve).catch(
+      : await readServer(target, endpoint, headers, values, closeSignal, reading.resolve).catch(
           (error: unknown) => {
             pageCheck.abort();
             throw error;
@@ -317,6 +333,7 @@ async function readServer(
   endpoint: string,
   headers: Record<string, string>,
   values: Values,
+  closeSignal: AbortSignal,
   onSent?: () => void,
 ): Promise<{ session: McpSession; refused?: McpRefusedCall[] }> {
   if (!parseMcpEndpoint(target)) fail(`${endpoint} is not an http or https URL`);
@@ -327,8 +344,9 @@ async function readServer(
     clientInfo: { name: "is-mcp-ok", version: pkg.version },
     // No Worker's subrequest budget here, so read more pages than ismcpok.dev does.
     maxPages: 100,
-    // Print without waiting; the pending DELETE keeps the process alive until it settles.
+    // Print without waiting; the pending DELETE keeps the process alive until it settles or `run` stops it.
     waitUntil: () => {},
+    signal: closeSignal,
   });
   const read = async (extra: Record<string, string> = {}) => {
     const result = samples
@@ -560,7 +578,11 @@ async function readSession(path: string, flag?: string): Promise<McpSession> {
   `--web`: the session as a link to ismcpok.dev, from a file or from a server read with `--call`. It prints the link
   alone on stdout, so an agent can hand it on, and never opens a browser.
 */
-async function printLink(values: Values, positionals: string[]): Promise<number> {
+async function printLink(
+  values: Values,
+  positionals: string[],
+  closeSignal: AbortSignal,
+): Promise<number> {
   const [target] = positionals;
   if (positionals.length !== 1 || target === undefined)
     fail(`Expected one session file, or a URL with --call, got ${positionals.length}`);
@@ -581,7 +603,15 @@ async function printLink(values: Values, positionals: string[]): Promise<number>
   if (!url && (values.header || values.login || values.call !== undefined))
     fail("--header, --login and --call read a server; a file has its session already");
   const session = url
-    ? (await readServer(target, mcpEndpointLabel(target), parseHeaders(values), values)).session
+    ? (
+        await readServer(
+          target,
+          mcpEndpointLabel(target),
+          parseHeaders(values),
+          values,
+          closeSignal,
+        )
+      ).session
     : await readSession(target);
   const { MCP_SESSION_PAGE, mcpSessionLink } = await import("../session-link.ts");
   const made = await mcpSessionLink(session);

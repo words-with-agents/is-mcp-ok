@@ -157,3 +157,26 @@ test("mcpReport passes its clients to each answer's client findings", () => {
   ]);
   expect(report.answers[0]!.removable).toEqual({ chars: 0, tokens: 0, share: 0 });
 });
+
+test("mcpReport reads the schemas for an id once for all its answers, and only for a JSON answer", () => {
+  const reads = (texts: string[]) => {
+    let count = 0;
+    const inputSchema = {
+      type: "object",
+      get properties() {
+        count++;
+        return { note: { type: "string" } };
+      },
+    };
+    const calls = texts.map((text) => ({
+      name: "called",
+      result: { content: [{ type: "text", text }] },
+    }));
+    mcpReport({ tools: [{ name: "called" }, { name: "other", inputSchema }], calls });
+    return count;
+  };
+  const json = '{"ref":"0b0e7a52-5d3c-4c8e-9a53-0f5f3c1c2b11"}';
+  expect(reads(["prose", "more prose"])).toBe(reads([]));
+  expect(reads([json])).toBeGreaterThan(reads([]));
+  expect(reads(Array.from({ length: 20 }, () => json))).toBe(reads([json]));
+});
