@@ -324,10 +324,18 @@ it("can retry one list without dropping another, and shows the submitted input w
   await click(".mc-run");
   await vi.waitFor(() => expect(root.querySelector(".mc-result")).toBeTruthy());
   expect(root.querySelector(".mc-result [role=status]")?.textContent).toContain("37 ms");
-  expect(root.querySelector(".mc-result .mc-json button")?.getAttribute("aria-expanded")).toBe(
-    "true",
+  // Hidden JSON and Request tabs stay unmounted until selected.
+  expect(root.querySelector(".mc-result .mc-json")).toBeNull();
+  const tabButtons = root.querySelectorAll<HTMLButtonElement>(".mc-result .ct-tab");
+  tabButtons[1]!.click();
+  await vi.waitFor(() =>
+    expect(root.querySelector(".mc-result .mc-json button")?.getAttribute("aria-expanded")).toBe(
+      "true",
+    ),
   );
+  tabButtons[2]!.click();
   const tabs = root.querySelectorAll(".mc-result [role=tabpanel]");
+  await vi.waitFor(() => expect(tabs[2]!.querySelector("code")).toBeTruthy());
   expect(JSON.parse(tabs[2]!.querySelector("code")!.textContent)).toEqual({
     method: "tools/call",
     params: { name: "hello", arguments: {} },
@@ -1133,4 +1141,54 @@ it("drops a partial list with its account", async () => {
   client.reads[0]!.page([{ name: "private" }]);
   await nextTick();
   expect(root.textContent).not.toContain("private");
+});
+
+it("defers JSON tab serialization and paginates large JSON trees", async () => {
+  const rows = Array.from({ length: 250 }, (_, i) => ({ id: i }));
+  const outcome = {
+    durationMs: 12,
+    result: { content: [{ type: "text", text: "summary" }], structuredContent: { rows } },
+  };
+  const call = vi.fn(async () => outcome);
+  const { root, ready, click } = mount({
+    client: {
+      connections: [account],
+      list: async () => [{ name: "list_rows", annotations: { readOnlyHint: true } }],
+      call,
+    },
+  });
+  await ready();
+  const stringify = vi.spyOn(JSON, "stringify");
+  try {
+    await click(".mc-run");
+    await vi.waitFor(() => expect(root.querySelector(".mc-result")).toBeTruthy());
+    // Formatted tab renders `text` without serializing the hidden JSON tab or mounting McpJson.
+    expect(root.querySelector(".mc-result .mc-json")).toBeNull();
+    expect(stringify.mock.calls.some(([value]) => value === outcome.result)).toBe(false);
+    // Simulate comark-tabs updating aria-selected on a real pointer click or ArrowRight press.
+    const tabButtons = root.querySelectorAll<HTMLButtonElement>(".mc-result .ct-tab");
+    tabButtons[0]!.setAttribute("aria-selected", "false");
+    tabButtons[1]!.setAttribute("aria-selected", "true");
+    await vi.waitFor(() => expect(root.querySelector(".mc-result .mc-json")).toBeTruthy());
+    expect(stringify.mock.calls.some(([value]) => value === outcome.result)).toBe(true);
+    tabButtons[1]!.setAttribute("aria-selected", "false");
+    tabButtons[2]!.setAttribute("aria-selected", "true");
+    const panels = root.querySelectorAll(".mc-result [role=tabpanel]");
+    await vi.waitFor(() => expect(panels[2]!.querySelector("code")).toBeTruthy());
+  } finally {
+    stringify.mockRestore();
+  }
+  const rowsBtn = [...root.querySelectorAll<HTMLButtonElement>(".mc-result .mc-json button")].find(
+    (b) => b.textContent?.includes("rows"),
+  )!;
+  expect(rowsBtn.getAttribute("aria-expanded")).toBe("false");
+  rowsBtn.click();
+  await nextTick();
+  // Expanding a 250-item array mounts the first 100 items and a button for the rest.
+  const nested = rowsBtn.nextElementSibling!;
+  expect(nested.querySelectorAll(":scope > .mc-json")).toHaveLength(100);
+  expect(nested.querySelector(".mc-more")?.textContent).toContain("Show 100 of 150 more");
+  nested.querySelector<HTMLButtonElement>(".mc-more")!.click();
+  await nextTick();
+  expect(nested.querySelectorAll(":scope > .mc-json")).toHaveLength(200);
 });
