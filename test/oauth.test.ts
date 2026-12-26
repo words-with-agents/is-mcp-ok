@@ -110,6 +110,7 @@ test("discovers from the header's resource_metadata and takes its scope", async 
     wwwAuthenticate: 'Bearer resource_metadata="https://mcp.example.com/prm", scope="files:read"',
   });
   expect(discovery).toEqual({
+    metadataCandidates: { resource: 0, server: 0 },
     resource: MCP,
     resourceMetadata,
     authorizationServer: serverMetadata,
@@ -119,6 +120,14 @@ test("discovers from the header's resource_metadata and takes its scope", async 
     "https://mcp.example.com/prm",
     `${ISSUER}/.well-known/oauth-authorization-server`,
   ]);
+});
+
+test("rejects a metadata position outside the current candidates before fetching", async () => {
+  const { fetch, seen } = world({});
+  await expect(
+    discoverMcpAuthorization(MCP, { fetch, metadataCandidates: { resource: 2, server: 0 } }),
+  ).rejects.toMatchObject({ code: "invalid-metadata" });
+  expect(seen).toEqual([]);
 });
 
 test("falls back to the path-suffixed well-known URL, then the root one", async () => {

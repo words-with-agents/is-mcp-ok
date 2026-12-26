@@ -77,7 +77,11 @@ export interface McpAuthorizationServerMetadata {
   [field: string]: unknown;
 }
 
+type MetadataCandidates = { resource: number; server: number };
+
 export interface McpAuthDiscovery {
+  /** Positions in discovery order for rechecking the same documents on return. */
+  metadataCandidates?: MetadataCandidates;
   /** The resource the token is for, sent as RFC 8707 `resource`. */
   resource: string;
   resourceMetadata: McpProtectedResourceMetadata;
@@ -88,6 +92,7 @@ export interface McpAuthDiscovery {
 
 /** What `finishMcpAuthorization` needs from `beginMcpAuthorization`. JSON-serialisable. */
 export interface McpPendingAuthorization {
+  metadataCandidates?: MetadataCandidates;
   verifier: string;
   state: string;
   clientId: string;
@@ -118,6 +123,8 @@ interface RequestOptions {
 const MAX_BODY_BYTES = 256 * 1024;
 
 export interface DiscoverMcpAuthorizationOptions extends RequestOptions {
+  /** Revalidate these candidates from a previous discovery without racing other documents. */
+  metadataCandidates?: MetadataCandidates;
   /** The `WWW-Authenticate` header of the server's 401, such as `McpFetchError.wwwAuthenticate`. */
   wwwAuthenticate?: string;
 }
@@ -220,23 +227,36 @@ export async function discoverMcpAuthorization(
         ]),
       ];
 
-  const found = await firstJson(resourceMetadataUrls, options, (_url, json) => {
-    if (!isProtectedResourceMetadata(json))
-      throw new McpAuthError(
-        "The server's protected resource metadata names no resource or authorization server.",
-        "invalid-metadata",
-      );
-    if (!resourceMatches(endpoint, json.resource))
-      throw new McpAuthError(
-        `The protected resource metadata is for ${json.resource}, not ${endpoint.origin}${endpoint.pathname}.`,
-        "invalid-metadata",
-      );
-    const issuer = json.authorization_servers[0];
-    const issuerUrl = secureUrl(issuer, local);
-    if (!issuerUrl)
-      throw new McpAuthError(`The authorization server ${issuer} isn't https.`, "invalid-metadata");
-    return { resourceMetadata: json, issuer, issuerUrl };
-  });
+  const candidates = options.metadataCandidates;
+  const found = await firstJson(
+    selectCandidates(resourceMetadataUrls, candidates?.resource),
+    options,
+    (url, json) => {
+      if (!isProtectedResourceMetadata(json))
+        throw new McpAuthError(
+          "The server's protected resource metadata names no resource or authorization server.",
+          "invalid-metadata",
+        );
+      if (!resourceMatches(endpoint, json.resource))
+        throw new McpAuthError(
+          `The protected resource metadata is for ${json.resource}, not ${endpoint.origin}${endpoint.pathname}.`,
+          "invalid-metadata",
+        );
+      const issuer = json.authorization_servers[0];
+      const issuerUrl = secureUrl(issuer, local);
+      if (!issuerUrl)
+        throw new McpAuthError(
+          `The authorization server ${issuer} isn't https.`,
+          "invalid-metadata",
+        );
+      return {
+        resourceMetadata: json,
+        issuer,
+        issuerUrl,
+        resourceIndex: resourceMetadataUrls.indexOf(url),
+      };
+    },
+  );
   if (!found)
     throw new McpAuthError(
       "The server publishes no OAuth protected resource metadata.",
@@ -244,8 +264,9 @@ export async function discoverMcpAuthorization(
     );
 
   const { resourceMetadata, issuer, issuerUrl } = found;
-  const authorizationServer = await firstJson(
-    authorizationServerMetadataUrls(issuerUrl),
+  const serverUrls = authorizationServerMetadataUrls(issuerUrl);
+  const server = await firstJson(
+    selectCandidates(serverUrls, candidates?.server),
     options,
     (url, json) => {
       const authorizationServer = json as McpAuthorizationServerMetadata; // Required fields are checked below.
@@ -275,10 +296,10 @@ export async function discoverMcpAuthorization(
           "The authorization server doesn't offer PKCE S256, which MCP sign-in requires.",
           "no-s256",
         );
-      return authorizationServer;
+      return { authorizationServer, serverIndex: serverUrls.indexOf(url) };
     },
   );
-  if (!authorizationServer)
+  if (!server)
     throw new McpAuthError(
       `The authorization server ${issuer} publishes no OAuth or OpenID metadata.`,
       "invalid-metadata",
@@ -290,9 +311,10 @@ export async function discoverMcpAuthorization(
       ? resourceMetadata.scopes_supported.filter((scope) => typeof scope === "string")
       : undefined;
   return {
+    metadataCandidates: { resource: found.resourceIndex, server: server.serverIndex },
     resource: resourceMetadata.resource,
     resourceMetadata,
-    authorizationServer,
+    authorizationServer: server.authorizationServer,
     ...(scopes?.length ? { scopes } : {}),
   };
 }
@@ -339,6 +361,7 @@ export async function beginMcpAuthorization(
   return {
     url: url.href,
     pending: {
+      ...(discovery.metadataCandidates ? { metadataCandidates: discovery.metadataCandidates } : {}),
       verifier,
       state,
       clientId,
@@ -464,6 +487,13 @@ function isProtectedResourceMetadata(
     Array.isArray(json.authorization_servers) &&
     typeof json.authorization_servers[0] === "string"
   );
+}
+
+function selectCandidates(urls: string[], index?: number): string[] {
+  if (index === undefined) return urls;
+  if (!Number.isInteger(index) || index < 0 || index >= urls.length)
+    throw new McpAuthError("Invalid metadata candidate.", "invalid-metadata");
+  return [urls[index]!];
 }
 
 /**
