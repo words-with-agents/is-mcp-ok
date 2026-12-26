@@ -1481,4 +1481,17 @@ describe("is-mcp-ok with a slow server", () => {
       expect.objectContaining({ rule: "browser/no-page" }),
     );
   }, 15_000);
+
+  it("exits soon after the report when the server never answers the close", async () => {
+    closing = undefined;
+    const child = spawn(process.execPath, [cli, url, "--json"], {
+      env: { ...process.env, ...PIPE },
+    });
+    let printed: number | undefined;
+    child.stdout.on("data", () => (printed ??= performance.now()));
+    const status = await new Promise((resolve) => child.on("close", resolve));
+    expect({ status, closeSent: closing !== undefined }).toEqual({ status: 0, closeSent: true });
+    // The CLI gives the close 1 s; the request's own timeout is 10 s.
+    expect(performance.now() - printed!).toBeLessThan(6_000);
+  }, 20_000);
 });
