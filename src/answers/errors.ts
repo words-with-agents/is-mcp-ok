@@ -76,7 +76,12 @@ const NEXT_STEP = new RegExp(
 );
 
 /** `answer/raw-http-error` and `answer/error-no-next-step` on an error answer. */
-export function answerErrorAdvice(
+export function answerErrorAdvice(call: McpCall, context: McpAnswerContext): McpAdvice[] {
+  return errorAdvice(call, context);
+}
+
+/** Internal entry that accepts an already-parsed JSON text value from `checkAnswer`. */
+export function errorAdvice(
   call: McpCall,
   context: McpAnswerContext,
   parsedJson?: unknown,

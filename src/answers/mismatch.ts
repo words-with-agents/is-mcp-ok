@@ -21,7 +21,12 @@ const MAX_DEPTH = 3;
  * client that puts only the text in the model's context loses them. Paging keys matter most: without
  * them the model never learns there is a next page.
  */
-export function answerMismatchAdvice(
+export function answerMismatchAdvice(call: McpCall, context: McpAnswerContext): McpAdvice[] {
+  return mismatchAdvice(call, context);
+}
+
+/** Internal entry that accepts pre-parsed JSON text values from `checkAnswer`. */
+export function mismatchAdvice(
   call: McpCall,
   context: McpAnswerContext,
   parsedValues?: unknown[],

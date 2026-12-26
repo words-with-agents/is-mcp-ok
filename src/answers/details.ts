@@ -23,7 +23,12 @@ interface LongFields {
  * such as a search that returns every match's full schema. A list with long fields in only its
  * first rows gets no advice, since that is the fix.
  */
-export function answerDetailsAdvice(call: McpCall, parts?: AnswerPart[]): McpAdvice[] {
+export function answerDetailsAdvice(call: McpCall): McpAdvice[] {
+  return detailsAdvice(call);
+}
+
+/** Internal entry that accepts pre-parsed `answerParts` from `checkAnswer`. */
+export function detailsAdvice(call: McpCall, parts?: AnswerPart[]): McpAdvice[] {
   const chars = answerChars(call.result);
   if (call.result.isError || claudeTokens(chars, MCP_CHARS_PER_TOKEN.answer) <= LARGE_TOKENS)
     return [];

@@ -3,9 +3,23 @@ import { claudeTokens, MCP_CHARS_PER_TOKEN } from "../tokens.ts";
 import type { McpAnswer, McpAnswerContext, McpCall, McpClient } from "../types.ts";
 import { answerChars, answerTexts } from "./answer.ts";
 import { answerParts, type IdLookup, measureCauses } from "./causes.ts";
-import { answerDetailsAdvice } from "./details.ts";
-import { answerErrorAdvice } from "./errors.ts";
-import { answerMismatchAdvice } from "./mismatch.ts";
+import { detailsAdvice } from "./details.ts";
+import { errorAdvice } from "./errors.ts";
+import { mismatchAdvice } from "./mismatch.ts";
+
+/** Whether any leading or trailing whitespace is exclusively JSON whitespace (`JSON.parse` rejects BOM/NBSP). */
+function hasStrictJsonMargins(text: string): boolean {
+  let start = 0;
+  while (start < text.length && isJsonWhitespace(text.charCodeAt(start))) start++;
+  let end = text.length;
+  while (end > start && isJsonWhitespace(text.charCodeAt(end - 1))) end--;
+  if (start === end) return true;
+  return text[start]!.trim().length > 0 && text[end - 1]!.trim().length > 0;
+}
+
+function isJsonWhitespace(code: number): boolean {
+  return code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d;
+}
 
 /** `checkMcpAnswer` with the id lookup that `mcpReport` shares between a session's answers. */
 export function checkAnswer(
@@ -24,7 +38,7 @@ export function checkAnswer(
     parts !== undefined &&
     answerTexts(call.result).length === 1 &&
     parts[0]?.text !== undefined &&
-    parts[0].text.charCodeAt(0) !== 0xfeff;
+    hasStrictJsonMargins(parts[0].text);
   const parsedSingle = singleText ? parts[0]!.data : undefined;
   const { causes, removable } = measureCauses(call, takesIds, parts);
   return {
@@ -36,9 +50,9 @@ export function checkAnswer(
     causes,
     removable: { ...removable, share: tokens ? removable.tokens / tokens : 0 },
     advice: [
-      ...answerErrorAdvice(call, context, parsedSingle),
-      ...answerMismatchAdvice(call, context, singleText ? [parsedSingle] : undefined),
-      ...answerDetailsAdvice(call, parts),
+      ...errorAdvice(call, context, parsedSingle),
+      ...mismatchAdvice(call, context, singleText ? [parsedSingle] : undefined),
+      ...detailsAdvice(call, parts),
     ],
     clientFindings: checkToolResult(
       call.result,

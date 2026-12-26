@@ -1,5 +1,5 @@
 import { mcpResultRules } from "./clients/result-rules.ts";
-import { seedResultParsed } from "./clients/shared.ts";
+import { initResultCache } from "./clients/shared.ts";
 import { filterRulesForClients, toFindings } from "./findings.ts";
 import { normalizeToolResult } from "./input.ts";
 import type { McpClient, McpFinding, McpResultContext, McpTool, McpToolResult } from "./types.ts";
@@ -29,7 +29,7 @@ export function checkToolResult(
   parsedTexts?: unknown[],
 ): McpFinding[] {
   const context: McpResultContext = { tool: options.tool };
-  if (parsedTexts) seedResultParsed(context, parsedTexts);
+  initResultCache(context, parsedTexts);
   const findings: McpFinding[] = [];
   for (const rule of filterRulesForClients(mcpResultRules, options.clients))
     if (rule.scope === "result")
