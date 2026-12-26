@@ -6,6 +6,11 @@ import type { McpCall, McpInitializeResult, McpSession, McpToolList } from "./ty
 
 const PROTOCOL_VERSION = "2025-11-25";
 
+// DeepWiki and Cloudflare's docs end a stream 4 to 5 ms after its message. What follows a message is
+// the end of the stream or a few keep-alive comments, so this little needs no share of `maxBytes`.
+const DRAIN_MS = 100;
+const DRAIN_BYTES = 16 * 1024;
+
 export interface FetchMcpToolListOptions {
   /** Extra request headers, such as `authorization`. */
   headers?: Record<string, string>;
@@ -247,7 +252,15 @@ export function createRequester(
       signal,
     });
   }
+  // One at a time, so a server that never ends its streams holds one connection, not one per answer.
+  let stopDrain = () => {};
+  function drain(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
+    stopDrain();
+    stopDrain = drainStream(body, signal);
+  }
   async function close() {
+    // Reading on past the caller's answer would hold the CLI open and outlive a Worker's response.
+    stopDrain();
     if (!session.sessionId) return;
     // The session ends with the read; a server that refuses the DELETE changes nothing for the caller.
     const closing = send("DELETE").then(cancelBody, () => {});
@@ -258,7 +271,7 @@ export function createRequester(
   async function postMessage(
     method: string,
     body: unknown,
-    signal?: AbortSignal,
+    signal: AbortSignal,
   ): Promise<Response> {
     const response = await send("POST", body, signal);
     if (!response.ok) {
@@ -320,6 +333,7 @@ export function createRequester(
         requestId,
         budget,
         signal,
+        drain,
       );
       if (message.error) {
         if (isRecord(message.error) && typeof message.error.code === "number")
@@ -336,7 +350,9 @@ export function createRequester(
   }
   function notify(method: string): Promise<void> {
     return exchange(method, async () => {
-      cancelBody(await postMessage(method, { jsonrpc: "2.0", method }));
+      const signal = requestSignal();
+      const { body } = await postMessage(method, { jsonrpc: "2.0", method }, signal);
+      if (body) drain(body, signal);
     });
   }
   async function initialize(): Promise<McpInitializeResult> {
@@ -382,6 +398,32 @@ function cancelBody(response: Response): void {
   void response.body?.cancel().catch(() => {});
 }
 
+type Drain = (body: ReadableStream<Uint8Array>, signal: AbortSignal) => void;
+
+/**
+ * Reads on, unawaited, for the end of a stream whose message has arrived, and returns what stops it.
+ * Cancelling a stream that hasn't ended closes its HTTP/1.1 connection, and the next request pays
+ * for TCP and TLS again.
+ */
+function drainStream(body: ReadableStream<Uint8Array>, signal: AbortSignal): () => void {
+  const reader = body.getReader();
+  // The stream is being dropped; a failed cancel changes nothing.
+  const cancel = () => void reader.cancel().catch(() => {});
+  const bounded = AbortSignal.any([signal, AbortSignal.timeout(DRAIN_MS)]);
+  async function read() {
+    for (let left = DRAIN_BYTES; left >= 0;) {
+      const { done, value } = await abortable(reader.read(), bounded);
+      if (done) return;
+      left -= value.byteLength;
+    }
+  }
+  // The caller has its message; a stream that fails after it changes nothing.
+  read()
+    .catch(() => {})
+    .finally(cancel);
+  return cancel;
+}
+
 interface JsonRpcResponse {
   id?: unknown;
   result?: unknown;
@@ -396,11 +438,12 @@ async function readMessage(
   response: Response,
   id: number,
   budget: ByteBudget,
-  signal?: AbortSignal,
+  signal: AbortSignal,
+  drain: Drain,
 ): Promise<JsonRpcResponse> {
   const type = response.headers.get("content-type") ?? "";
   const message = type.toLowerCase().includes("text/event-stream")
-    ? await readEventStream(response.body, id, budget, signal)
+    ? await readEventStream(response.body, id, budget, signal, drain)
     : matchingMessage(await readBody(response.body, budget, signal), id);
   if (message) return message;
   throw new McpFetchError(
@@ -419,10 +462,19 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-/** Yields the body's chunks, failing once they pass what is left of `maxBytes`. */
-async function* chunks(body: Response["body"], budget: ByteBudget, signal?: AbortSignal) {
+/**
+ * Yields the body's chunks, failing once they pass what is left of `maxBytes`. `onLeave` takes the
+ * body of a consumer that stops before its end.
+ */
+async function* chunks(
+  body: Response["body"],
+  budget: ByteBudget,
+  signal?: AbortSignal,
+  onLeave?: (body: ReadableStream<Uint8Array>) => void,
+) {
   if (!body) return;
   const reader = body.getReader();
+  let leave: typeof onLeave;
   try {
     for (;;) {
       signal?.throwIfAborted();
@@ -434,12 +486,15 @@ async function* chunks(body: Response["body"], budget: ByteBudget, signal?: Abor
           "The server's responses passed `maxBytes` before tools/list ended.",
           "too-large",
         );
+      leave = onLeave;
       yield value;
+      leave = undefined;
     }
   } finally {
     // The stream is being dropped; a failed cancel changes nothing.
-    void reader.cancel().catch(() => {});
+    if (!leave) void reader.cancel().catch(() => {});
     reader.releaseLock();
+    leave?.(body);
   }
 }
 
@@ -466,13 +521,14 @@ async function readEventStream(
   body: Response["body"],
   id: number,
   budget: ByteBudget,
-  signal?: AbortSignal,
+  signal: AbortSignal,
+  drain: Drain,
 ) {
   const decoder = new TextDecoder();
   let line = "";
   let afterCR = false;
   let data: string[] = [];
-  for await (const chunk of chunks(body, budget, signal)) {
+  for await (const chunk of chunks(body, budget, signal, (rest) => drain(rest, signal))) {
     let text = decoder.decode(chunk, { stream: true });
     // An empty chunk must not make the next one forget the \r before it.
     if (!text) continue;
