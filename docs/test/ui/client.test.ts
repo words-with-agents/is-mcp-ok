@@ -7,7 +7,7 @@ import {
   type McpConnection,
   type McpItem,
 } from "is-mcp-ok/console";
-import { createApp, h, nextTick, reactive, type Slots } from "vue";
+import { createApp, h, nextTick, reactive, shallowRef, type Slots } from "vue";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
 // happy-dom has no FontFaceSet. Comark listens for font loads to measure line wrapping.
@@ -859,6 +859,132 @@ it("builds the report once while the other lists land", async () => {
   gates["resource-templates"].resolve([{ name: "doc", uriTemplate: "doc://{id}" }]);
   await vi.waitFor(() => expect(root.querySelector('[title="doc://{id}"]')).toBeTruthy());
   expect(counted.reads).toHaveBeenCalledTimes(once);
+});
+
+/** A host that builds its adapter in the template and shows how many entries `catalog` sent. */
+function inlineHost(client: Partial<McpClientAdapter> = {}) {
+  const counted = countedTool("counted");
+  const state = reactive({
+    tick: 0,
+    connection: { ...account, server: { ...account.server!, version: "1" } } as McpConnection,
+    client: { list: async () => [tool, counted.tool], ...client } as Partial<McpClientAdapter>,
+  });
+  const entries = shallowRef<McpCatalogEntry[]>([]);
+  const onCatalog = vi.fn((sent: McpCatalogEntry[]) => {
+    // Ends the endless render of a client that sends an unchanged catalog again.
+    if (onCatalog.mock.calls.length < 50) entries.value = sent;
+  });
+  const root = document.createElement("div");
+  document.body.append(root);
+  const app = createApp(() => [
+    h("output", `${state.tick} ${entries.value.length}`),
+    h(McpClient, {
+      client: {
+        list: state.client.list!,
+        call: state.client.call,
+        callRestriction: state.client.callRestriction,
+        connections: [JSON.parse(JSON.stringify(state.connection))],
+      },
+      onCatalog,
+    }),
+  ]);
+  app.mount(root);
+  onTestFinished(() => {
+    app.unmount();
+    root.remove();
+  });
+  async function ready() {
+    await vi.waitFor(() => expect(root.querySelectorAll(".mc-entry")).toHaveLength(2));
+    await nextTick();
+  }
+  async function change(update: () => void) {
+    onCatalog.mockClear();
+    counted.reads.mockClear();
+    update();
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve));
+    return { emits: onCatalog.mock.calls.length, rebuilt: counted.reads.mock.calls.length > 0 };
+  }
+  return { root, state, onCatalog, entries, ready, change };
+}
+
+it("sends no catalog and builds no report when a host renders an equal connection again", async () => {
+  const { state, onCatalog, ready, change } = inlineHost();
+  await ready();
+  // One before the list and one with it.
+  expect(onCatalog).toHaveBeenCalledTimes(2);
+  for (let render = 0; render < 3; render++)
+    expect(await change(() => state.tick++)).toEqual({ emits: 0, rebuilt: false });
+});
+
+it("rebuilds the report for each server field it reads, also when changed in place", async () => {
+  const { state, ready, change } = inlineHost();
+  await ready();
+  for (const field of ["name", "version", "instructions", "protocolVersion"] as const)
+    expect(await change(() => (state.connection.server![field] = "2025-06-18")), field).toEqual({
+      emits: 0,
+      rebuilt: true,
+    });
+  expect(await change(() => delete state.connection.server)).toMatchObject({ rebuilt: true });
+
+  const counted = countedTool("counted");
+  const connection = reactive({ ...account, server: { ...account.server! } });
+  const inPlace = mount({
+    client: { connections: [connection], list: async () => [counted.tool] },
+  });
+  await inPlace.ready();
+  counted.reads.mockClear();
+  connection.server.name = "Renamed";
+  await nextTick();
+  expect(counted.reads).toHaveBeenCalled();
+});
+
+it("sends the catalog again when the capabilities, the status or the tools change", async () => {
+  const list = vi.fn<McpClientAdapter["list"]>(async ({ kind }) =>
+    kind === "tools" ? [tool, { ...tool, name: "second" }] : [{ name: "guide" }],
+  );
+  const { root, state, entries, ready, change } = inlineHost({ list });
+  await ready();
+  const keys = () => entries.value.map(({ kind, key }) => `${kind} ${key}`);
+  const tools = ["tools echo", "tools second"];
+  expect(keys()).toEqual(tools);
+  await change(() => (state.connection.server!.capabilities = { tools: true, prompts: true }));
+  expect(keys()).toEqual(["prompts guide", ...tools]);
+  await change(() => (state.connection.server!.capabilities = { prompts: true }));
+  expect(keys()).toEqual(["prompts guide"]);
+  await change(() => (state.connection.server!.capabilities = { tools: true }));
+  expect(keys()).toEqual(tools);
+  await change(() => (state.connection.status = "failed"));
+  expect(keys()).toEqual([]);
+  await change(() => (state.connection.status = "connected"));
+  expect(keys()).toEqual(tools);
+  // The refresh also shows that a list function the host swapped is the one in use.
+  await change(() => (state.client.list = async () => [{ ...tool, name: "third" }]));
+  expect(keys()).toEqual(tools);
+  await change(() => root.querySelector<HTMLElement>('[aria-label="Refresh catalog"]')!.click());
+  expect(keys()).toEqual(["tools third"]);
+});
+
+it("follows a new label, restriction and call function without sending the catalog", async () => {
+  const before = vi.fn<NonNullable<McpClientAdapter["call"]>>(async () => ({ durationMs: 1 }));
+  const after = vi.fn<NonNullable<McpClientAdapter["call"]>>(async () => ({ durationMs: 1 }));
+  const plain = { name: "plain", inputSchema: { type: "object" } };
+  const { root, state, ready, change } = inlineHost({
+    list: async () => [plain, tool],
+    call: before,
+    callRestriction: () => "Ask an admin first.",
+  });
+  await ready();
+  expect(root.textContent).toContain("Ask an admin first.");
+  const same = { emits: 0 };
+  expect(await change(() => (state.connection.label = "Grace"))).toMatchObject(same);
+  expect(root.querySelector(".mc-account-row")?.textContent).toContain("Grace");
+  expect(await change(() => (state.client.callRestriction = undefined))).toMatchObject(same);
+  expect(root.textContent).not.toContain("Ask an admin first.");
+  expect(await change(() => (state.client.call = after))).toMatchObject(same);
+  root.querySelector<HTMLElement>(".mc-run")!.click();
+  await vi.waitFor(() => expect(after).toHaveBeenCalledOnce());
+  expect(before).not.toHaveBeenCalled();
 });
 
 it("shows tools page by page but runs none and builds no report until the list is complete", async () => {
