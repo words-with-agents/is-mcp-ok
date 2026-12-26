@@ -56,6 +56,8 @@ function openSession(connection: McpConnection, bearer?: string) {
     tools: McpItem[];
     hints: Map<string, boolean>;
   }>();
+  // A background relist updates permissions but leaves the displayed input forms in place.
+  let displayed: McpItem[] = [];
   let revision = 0;
   let failed = false;
   const state: Session = { id: 0 };
@@ -170,7 +172,10 @@ function openSession(connection: McpConnection, bearer?: string) {
       listed.value = undefined;
       const list = await run((client) => readTools(client, onPage), signal);
       signal.throwIfAborted();
-      if (current === revision) listed.value = list;
+      if (current === revision) {
+        displayed = list.tools;
+        listed.value = list;
+      }
       return list.tools;
     },
     /** Sends a tool call at most once, and only when the current session's list allows it. */
@@ -186,6 +191,14 @@ function openSession(connection: McpConnection, bearer?: string) {
           if (current === revision) listed.value = list;
         }
         if (!canCall(name)) throw new Error(restricted);
+        if (listed.value && displayed !== listed.value.tools) {
+          const schemas = (tools: McpItem[]) =>
+            JSON.stringify(
+              tools.filter((tool) => tool.name === name).map((tool) => tool.inputSchema),
+            );
+          if (schemas(displayed) !== schemas(listed.value.tools))
+            throw new Error("The server changed this tool. Refresh the catalog to see it.");
+        }
         if (sent) {
           // A server or gateway can still answer 404 after running the tool, so only the user repeats it.
           throw new Error(

@@ -411,6 +411,24 @@ test("an ended session never repeats a tool call, and the next press sends it on
   expect(sent().slice(4)).toEqual(["tools/call"]);
 });
 
+test("a read that renews the session cannot send old inputs to a changed schema", async () => {
+  const { server, restart, sent, call, read, list } = await openSessions();
+  restart("b");
+  server.tools = [
+    {
+      ...readOnly("look"),
+      inputSchema: { type: "object", properties: { id: { type: "string" } } },
+    },
+  ];
+  await read();
+  await expect(call()).rejects.toThrow("Refresh the catalog");
+  await expect(call()).rejects.toThrow("Refresh the catalog");
+  expect(sent()).not.toContain("tools/call");
+  await list("tools");
+  await call();
+  expect(sent().at(-1)).toBe("tools/call");
+});
+
 test("a new session's tool list decides which calls it allows", async () => {
   const { server, restart, sent, call, read, restriction } = await openSessions();
   restart("b");

@@ -418,7 +418,9 @@ watch(
 );
 
 // A tool can be opened before its complete list allows calls, and has no draft key until then.
-watch(draftKey, restoreDraft);
+watch(draftKey, (key, previous) => {
+  if (key && !previous) restoreDraft();
+});
 
 // A router may commit the selected URI and view in separate updates.
 watch(
