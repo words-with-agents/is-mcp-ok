@@ -355,6 +355,7 @@ const ask = computed(() =>
           <input
             id="mcp-url"
             v-model="draft"
+            name="url"
             class="inp"
             required
             inputmode="url"
