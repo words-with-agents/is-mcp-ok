@@ -3,7 +3,7 @@ import { reportableKeys } from "../keys.ts";
 import { claudeTokens, MCP_CHARS_PER_TOKEN } from "../tokens.ts";
 import type { McpAdvice, McpCall } from "../types.ts";
 import { answerChars } from "./answer.ts";
-import { answerParts } from "./causes.ts";
+import { answerParts, type AnswerPart } from "./causes.ts";
 
 /** Below this, an answer is small enough for every row to stay whole. */
 const LARGE_TOKENS = 10_000;
@@ -24,13 +24,18 @@ interface LongFields {
  * first rows gets no advice, since that is the fix.
  */
 export function answerDetailsAdvice(call: McpCall): McpAdvice[] {
+  return detailsAdvice(call);
+}
+
+/** Internal entry that accepts pre-parsed `answerParts` from `checkAnswer`. */
+export function detailsAdvice(call: McpCall, parts?: AnswerPart[]): McpAdvice[] {
   const chars = answerChars(call.result);
   if (call.result.isError || claudeTokens(chars, MCP_CHARS_PER_TOKEN.answer) <= LARGE_TOKENS)
     return [];
   let largest: LongFields | undefined;
   // The fields are measured compact, so the answer is too, or indentation would hide them.
   let compact = chars;
-  for (const part of answerParts(call)) {
+  for (const part of parts ?? answerParts(call)) {
     if (part.text !== undefined) compact -= part.text.length - jsonSize(part.data);
     const found = largestList(part.data);
     if (found && found.chars > (largest?.chars ?? 0)) largest = found;
@@ -71,6 +76,14 @@ function longFields(rows: Record<string, unknown>[]): LongFields {
   const long = new Map<string, { rows: number; chars: number }>();
   for (const row of rows) {
     for (const [key, field] of Object.entries(row)) {
+      // Numbers, booleans, null and short strings (<= 33 chars, max 33*6+2 = 200 escaped) can never exceed LONG_FIELD.
+      if (
+        field === null ||
+        typeof field === "boolean" ||
+        typeof field === "number" ||
+        (typeof field === "string" && field.length <= 33)
+      )
+        continue;
       const size = jsonSize(field);
       if (size <= LONG_FIELD) continue;
       const seen = long.get(key) ?? { rows: 0, chars: 0 };
