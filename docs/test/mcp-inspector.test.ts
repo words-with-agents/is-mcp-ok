@@ -336,3 +336,21 @@ test("the public catalog omits credentials, skips discovery and refuses unmarked
   expect(calls.every((c) => c.request.credentials === "omit")).toBe(true);
   session.dispose();
 });
+
+test("the public catalog reports a request the server failed, not one the visitor canceled", async () => {
+  serve(undefined, ({ id, method }) => {
+    if (method === "tools/list") return new Response(null, { status: 500 });
+    if (method === "resources/templates/list")
+      return Response.json({ id, error: { code: -32601, message: "Method not found" } });
+  });
+  const session = openCatalog("https://example.org/mcp");
+  await session.initialize();
+  await session.client.list({ id: "public", kind: "resource-templates" }, signal);
+  const list = (signal: AbortSignal) =>
+    session.client.list({ id: "public", kind: "tools" }, signal);
+  await expect(list(AbortSignal.abort())).rejects.toThrow();
+  expect(session.failed).toBe(false);
+  await expect(list(signal)).rejects.toThrow();
+  expect(session.failed).toBe(true);
+  session.dispose();
+});

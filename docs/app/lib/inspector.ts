@@ -48,6 +48,7 @@ function openSession(connection: McpConnection, bearer?: string) {
   const controller = new AbortController();
   const hints = shallowRef<Map<string, boolean>>();
   let revision = 0;
+  let failed = false;
   const state = { id: 0 };
   const url = new URL(connection.url);
   function requester(signal?: AbortSignal) {
@@ -77,6 +78,8 @@ function openSession(connection: McpConnection, bearer?: string) {
       return await task(requester(active));
     } catch (error) {
       if (active.aborted) throw active.reason;
+      // Servers without resource templates answer that the method is unknown.
+      failed ||= !(error instanceof McpRpcError && error.code === -32601);
       const status = error instanceof McpFetchError && error.status;
       if (status === 401 || status === 403) {
         connection.status = "signed-out";
@@ -93,6 +96,10 @@ function openSession(connection: McpConnection, bearer?: string) {
 
   return {
     run,
+    /** Whether a request got no usable answer, which can mean that the server lost the session. */
+    get failed() {
+      return failed;
+    },
     canCall: (name: string) => connection.status === "connected" && hints.value?.get(name) === true,
     async listTools(signal: AbortSignal, onPage?: (items: McpItem[]) => void) {
       const current = ++revision;
@@ -262,5 +269,12 @@ export function openCatalog(endpoint: string) {
       // Storage can be disabled. Inputs still work for this visit.
     }
   }
-  return { client, initialize: () => session.initialize(), dispose: () => session.close() };
+  return {
+    client,
+    get failed() {
+      return session.failed;
+    },
+    initialize: () => session.initialize(),
+    dispose: () => session.close(),
+  };
 }
