@@ -56,7 +56,10 @@ function openSession(connection: McpConnection, bearer?: string) {
     tools: McpItem[];
     hints: Map<string, boolean>;
   }>();
+  // A background relist updates permissions but leaves the displayed input forms in place.
+  let displayed: McpItem[] = [];
   let revision = 0;
+  let failed = false;
   let state: Session = { id: 0 };
   let renewal: Promise<void> | undefined;
   const url = new URL(connection.url);
@@ -131,6 +134,10 @@ function openSession(connection: McpConnection, bearer?: string) {
       return await attempt(task, active);
     } catch (error) {
       if (active.aborted) throw active.reason;
+      // Servers without resource templates answer that the method is unknown. A call that was held
+      // back is no failed request: its session is new.
+      failed ||=
+        error instanceof McpFetchError && !(error instanceof McpRpcError && error.code === -32601);
       const status = error instanceof McpFetchError && error.status;
       if (status === 401 || status === 403) {
         connection.status = "signed-out";
@@ -156,13 +163,20 @@ function openSession(connection: McpConnection, bearer?: string) {
 
   return {
     run,
+    /** Whether a request got no usable answer, which can mean that the server lost the session. */
+    get failed() {
+      return failed;
+    },
     canCall,
     async listTools(signal: AbortSignal, onPage?: (items: McpItem[]) => void) {
       const current = ++revision;
       listed.value = undefined;
       const list = await run((client) => readTools(client, onPage), signal);
       signal.throwIfAborted();
-      if (current === revision && list.session === state) listed.value = list;
+      if (current === revision && list.session === state) {
+        displayed = list.tools;
+        listed.value = list;
+      }
       return list.tools;
     },
     /** Sends a tool call at most once, and only when the current session's list allows it. */
@@ -180,6 +194,14 @@ function openSession(connection: McpConnection, bearer?: string) {
         }
         if (session !== state || listed.value?.session !== session || !canCall(name))
           throw new Error(restricted);
+        if (displayed !== listed.value.tools) {
+          const schemas = (tools: McpItem[]) =>
+            JSON.stringify(
+              tools.filter((tool) => tool.name === name).map((tool) => tool.inputSchema),
+            );
+          if (schemas(displayed) !== schemas(listed.value.tools))
+            throw new Error("The server changed this tool. Refresh the catalog to see it.");
+        }
         if (sent) {
           // A server or gateway can still answer 404 after running the tool, so only the user repeats it.
           throw new Error(
@@ -325,5 +347,12 @@ export function openCatalog(endpoint: string) {
       // Storage can be disabled. Inputs still work for this visit.
     }
   }
-  return { client, initialize: () => session.initialize(), dispose: () => session.close() };
+  return {
+    client,
+    get failed() {
+      return session.failed;
+    },
+    initialize: () => session.initialize(),
+    dispose: () => session.close(),
+  };
 }

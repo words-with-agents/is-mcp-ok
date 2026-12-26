@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { createApp, createSSRApp, h, nextTick } from "vue";
+import { createApp, createSSRApp, h, nextTick, reactive, shallowReactive } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { MCP_CLIENT_LABELS, mcpReport } from "is-mcp-ok";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import deepWiki from "../../../test/fixtures/deepwiki.json";
 import Mcp from "../../app/components/Mcp.vue";
 import Overlays from "../../app/components/Overlays.vue";
@@ -743,4 +743,131 @@ it("shows a live tool answer in the viewer and renders a live prompt as Markdown
     app.unmount();
     vi.doUnmock("../../app/lib/inspector");
   }
+});
+
+describe("a live catalog the visitor left for the report", () => {
+  async function openLive() {
+    const sessions: {
+      connection: { status: string };
+      failed: boolean;
+      list: ReturnType<typeof vi.fn>;
+      call: ReturnType<typeof vi.fn>;
+      dispose: ReturnType<typeof vi.fn>;
+    }[] = [];
+    vi.doMock("../../app/lib/inspector", () => ({
+      openCatalog: () => {
+        const connection = reactive({
+          id: "public",
+          label: "Example",
+          url: URL,
+          status: "connected",
+          server: { name: "Demo", capabilities: { tools: true } },
+        });
+        const session = {
+          connection,
+          failed: false,
+          list: vi.fn(async () => [{ name: "first" }, { name: "second" }]),
+          call: vi.fn((_input: unknown, _signal: AbortSignal) => new Promise(() => {})),
+          dispose: vi.fn(),
+        };
+        sessions.push(session);
+        const client = { connections: [connection], list: session.list, call: session.call };
+        return Object.assign(session, { client, initialize: vi.fn() });
+      },
+    }));
+    const root = document.createElement("div");
+    const props = shallowReactive<{ url?: string; result?: McpCheck }>({
+      url: URL,
+      result: mcpReport(deepWiki),
+    });
+    const app = createApp(() => h(Mcp, props));
+    let mounted = true;
+    function unmount() {
+      if (mounted) app.unmount();
+      mounted = false;
+    }
+    onTestFinished(() => {
+      unmount();
+      vi.useRealTimers();
+      vi.doUnmock("../../app/lib/inspector");
+    });
+    app.mount(root);
+    async function click(label: string) {
+      [...root.querySelectorAll("button")]
+        .find((b) => b.textContent.trim().startsWith(label))!
+        .click();
+      await nextTick();
+    }
+    const title = () => root.querySelector(".mc-public .mc-title h2")?.textContent;
+    const opened = (count: number) =>
+      vi.waitFor(() => {
+        expect(sessions).toHaveLength(count);
+        expect(title()).toBeTruthy();
+      }, 4000);
+    await click("Open live catalog");
+    await opened(1);
+    return { root, props, sessions, click, title, opened, unmount };
+  }
+
+  it("shows it again as it was, without a request or a change to the URL", async () => {
+    const { root, sessions, click, title } = await openLive();
+    await click("second");
+    const { href } = location;
+    await click("Back to report");
+    expect(root.querySelector(".mc-public")).toBeNull();
+    await click("Open live catalog");
+    expect(title()).toBe("second");
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]!.list).toHaveBeenCalledTimes(1);
+    expect(sessions[0]!.dispose).not.toHaveBeenCalled();
+    expect(location.href).toBe(href);
+  });
+
+  it.each<[string, (live: Awaited<ReturnType<typeof openLive>>) => void]>([
+    ["another report", ({ props }) => (props.result = mcpReport(deepWiki))],
+    ["another URL", ({ props }) => (props.url = `${URL}/other`)],
+    ["New check", ({ props }) => Object.assign(props, { url: undefined, result: undefined })],
+    ["the page's own end", ({ unmount }) => unmount()],
+    ["a closing tab", () => window.dispatchEvent(new Event("pagehide"))],
+    ["five minutes", () => vi.advanceTimersByTime(5 * 60_000)],
+  ])("ends its session on %s", async (_, leave) => {
+    const live = await openLive();
+    vi.useFakeTimers();
+    await live.click("Back to report");
+    expect(live.sessions[0]!.dispose).not.toHaveBeenCalled();
+    leave(live);
+    await nextTick();
+    expect(live.sessions[0]!.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps it past five minutes once it is on screen again", async () => {
+    const { sessions, click } = await openLive();
+    vi.useFakeTimers();
+    await click("Back to report");
+    await click("Open live catalog");
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(sessions[0]!.dispose).not.toHaveBeenCalled();
+  });
+
+  it("starts a new session when a request had failed", async () => {
+    const { sessions, click, opened } = await openLive();
+    sessions[0]!.failed = true;
+    await click("Back to report");
+    await click("Open live catalog");
+    await opened(2);
+    expect(sessions[0]!.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels a running tool and does not run it again", async () => {
+    const { root, sessions, click } = await openLive();
+    await click("Run tool");
+    const { call } = sessions[0]!;
+    const signal = call.mock.calls[0]![1] as AbortSignal;
+    await click("Back to report");
+    expect(signal.aborted).toBe(true);
+    await click("Open live catalog");
+    expect(root.querySelector(".mc-results")).toBeNull();
+    expect(root.querySelector<HTMLButtonElement>(".mc-run")!.disabled).toBe(false);
+    expect(call).toHaveBeenCalledTimes(1);
+  });
 });

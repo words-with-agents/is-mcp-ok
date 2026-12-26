@@ -1,6 +1,15 @@
 <script setup lang="ts">
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- DevTools loads this view without Nuxt
-import { computed, onBeforeUnmount, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
+import {
+  computed,
+  onBeforeUnmount,
+  onDeactivated,
+  nextTick,
+  ref,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from "vue";
 import {
   accountName,
   itemKind,
@@ -411,7 +420,9 @@ watch(
 );
 
 // A tool can be opened before its complete list allows calls, and has no draft key until then.
-watch(draftKey, restoreDraft);
+watch(draftKey, (key, previous) => {
+  if (key && !previous) restoreDraft();
+});
 
 // A router may commit the selected URI and view in separate updates.
 watch(
@@ -427,6 +438,12 @@ watch(
 
 onBeforeUnmount(() => {
   batch?.abort();
+});
+// A host can keep this view alive while it shows another one. What runs there would go unseen.
+onDeactivated(() => {
+  if (!running.value) return;
+  batch?.abort();
+  results.value = {};
 });
 </script>
 

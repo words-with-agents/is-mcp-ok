@@ -375,7 +375,8 @@ function serveSessions() {
 
 async function openSessions() {
   const sessions = serveSessions();
-  const { client, initialize, dispose } = openCatalog("https://example.org/mcp");
+  const session = openCatalog("https://example.org/mcp");
+  const { client, initialize, dispose } = session;
   onTestFinished(dispose);
   await initialize();
   await client.list({ id: "public", kind: "tools" }, signal);
@@ -387,6 +388,7 @@ async function openSessions() {
     prompt: () => client.prompt!({ id: "public", name: "welcome", arguments: {} }, signal),
     list: (kind: "tools" | "prompts") => client.list({ id: "public", kind }, signal),
     restriction: () => client.callRestriction!("public", "look"),
+    failed: () => session.failed,
   };
 }
 
@@ -403,13 +405,32 @@ test("an ended session is replaced once for concurrent requests, which repeat li
 });
 
 test("an ended session never repeats a tool call, and the next press sends it once", async () => {
-  const { restart, sent, connection, call } = await openSessions();
+  const { restart, sent, connection, call, failed } = await openSessions();
   restart("b");
   await expect(call()).rejects.toThrow("probably did not run");
   expect(sent()).toEqual(["tools/call", "initialize", "notifications/initialized", "tools/list"]);
   expect(connection.status).toBe("connected");
+  expect(failed()).toBe(false);
   await call();
   expect(sent().slice(4)).toEqual(["tools/call"]);
+});
+
+test("a read that renews the session cannot send old inputs to a changed schema", async () => {
+  const { server, restart, sent, call, read, list } = await openSessions();
+  restart("b");
+  server.tools = [
+    {
+      ...readOnly("look"),
+      inputSchema: { type: "object", properties: { id: { type: "string" } } },
+    },
+  ];
+  await read();
+  await expect(call()).rejects.toThrow("Refresh the catalog");
+  await expect(call()).rejects.toThrow("Refresh the catalog");
+  expect(sent()).not.toContain("tools/call");
+  await list("tools");
+  await call();
+  expect(sent().at(-1)).toBe("tools/call");
 });
 
 test("a new session's tool list decides which calls it allows", async () => {
@@ -479,6 +500,24 @@ test("leaving while a session is replaced sends nothing more", async () => {
   held.reject(new DOMException("Aborted", "AbortError"));
   await refused;
   expect(sessions.sent()).toEqual(["resources/read", "initialize", "DELETE"]);
+});
+
+test("the public catalog reports a request the server failed, not one the visitor canceled", async () => {
+  serve(undefined, ({ id, method }) => {
+    if (method === "tools/list") return new Response(null, { status: 500 });
+    if (method === "resources/templates/list")
+      return Response.json({ id, error: { code: -32601, message: "Method not found" } });
+  });
+  const session = openCatalog("https://example.org/mcp");
+  await session.initialize();
+  await session.client.list({ id: "public", kind: "resource-templates" }, signal);
+  const list = (signal: AbortSignal) =>
+    session.client.list({ id: "public", kind: "tools" }, signal);
+  await expect(list(AbortSignal.abort())).rejects.toThrow();
+  expect(session.failed).toBe(false);
+  await expect(list(signal)).rejects.toThrow();
+  expect(session.failed).toBe(true);
+  session.dispose();
 });
 
 test("a late list cannot authorize a call in another session", async () => {

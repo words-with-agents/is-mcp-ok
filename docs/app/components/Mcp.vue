@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useEventListener } from "@vueuse/core";
+import { useEventListener, useTimeoutFn } from "@vueuse/core";
 import {
   computed,
   defineAsyncComponent,
@@ -113,9 +113,16 @@ const live = shallowRef<ReturnType<typeof import("../lib/inspector").openCatalog
 const opening = ref(false);
 const unavailable = ref(false);
 const connected = computed(() => live.value?.client.connections[0]?.status === "connected");
+// Back to report only hides the catalog: its session, lists and inputs stay, so opening it again asks the server nothing.
+const browsing = ref(false);
+const showCatalog = computed(() => browsing.value && connected.value);
+// Servers drop idle sessions, and some answer as if the request itself were wrong.
+const { start: expire, stop: keep } = useTimeoutFn(closeCatalog, 5 * 60_000, { immediate: false });
 let attempt = 0;
 function closeCatalog() {
   attempt++;
+  keep();
+  browsing.value = false;
   live.value?.dispose();
   live.value = undefined;
   opening.value = false;
@@ -123,10 +130,24 @@ function closeCatalog() {
 }
 watch([r, () => props.url], closeCatalog);
 onBeforeUnmount(closeCatalog);
+// A closing tab would otherwise leave the hidden session open on the server.
+useEventListener("pagehide", () => {
+  if (!browsing.value) closeCatalog();
+});
+function toggleCatalog() {
+  if (showCatalog.value) {
+    browsing.value = false;
+    expire();
+  } else if (connected.value && !live.value?.failed) {
+    keep();
+    browsing.value = true;
+  } else void browse();
+}
 async function browse() {
   closeCatalog();
   const id = attempt;
   opening.value = true;
+  browsing.value = true;
   try {
     const { openCatalog } = await import("../lib/inspector");
     if (id !== attempt || !props.url) return;
@@ -263,9 +284,9 @@ const ask = computed(() =>
                 data-variant="ghost"
                 type="button"
                 :disabled="opening"
-                @click="connected ? closeCatalog() : browse()"
+                @click="toggleCatalog"
               >
-                {{ opening ? "Connecting…" : connected ? "Back to report" : "Open live catalog" }}
+                {{ opening ? "Connecting…" : showCatalog ? "Back to report" : "Open live catalog" }}
               </button>
               <button
                 v-if="r.ci"
@@ -416,24 +437,26 @@ const ask = computed(() =>
               @skip="emit('skipStep')"
             />
 
-            <p v-if="unavailable || (live && !opening && !connected)" role="alert">
+            <p v-if="unavailable || (live && browsing && !opening && !connected)" role="alert">
               Couldn’t open the catalog from this browser. You can still inspect the report or try
               again.
             </p>
-            <McpClient v-if="connected && live" class="mc-public" :client="live.client">
-              <!-- When this renders nothing, the client's own viewer shows the answer. -->
-              <template #result="{ outcome, text, request }">
-                <Markdown
-                  v-if="request.method === 'prompts/get' && !outcome.error && text"
-                  :value="text"
-                  :components
-                  data-slot="markdown"
-                />
-              </template>
-            </McpClient>
+            <KeepAlive v-if="live">
+              <McpClient v-if="showCatalog" class="mc-public" :client="live.client">
+                <!-- When this renders nothing, the client's own viewer shows the answer. -->
+                <template #result="{ outcome, text, request }">
+                  <Markdown
+                    v-if="request.method === 'prompts/get' && !outcome.error && text"
+                    :value="text"
+                    :components
+                    data-slot="markdown"
+                  />
+                </template>
+              </McpClient>
+            </KeepAlive>
             <KeepAlive>
               <McpClient
-                v-if="!step && !connected"
+                v-if="!step && !showCatalog"
                 :report="r"
                 :server="session ? url : host"
                 :anchor="anchor"

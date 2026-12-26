@@ -427,6 +427,31 @@ it("clears host search when the last account disconnects", async () => {
   expect(onCatalog).toHaveBeenLastCalledWith([]);
 });
 
+it("keeps active inputs when a renewed server version has its own draft", async () => {
+  const connection = reactive({ ...account, server: { ...account.server!, version: "a" } });
+  const drafts = window.localStorage;
+  drafts.clear();
+  onTestFinished(() => drafts.clear());
+  const client = {
+    connections: [connection],
+    drafts,
+    list: async () => [tool],
+    call: vi.fn(async () => ({ durationMs: 1 })),
+  };
+  const { root, click, ready } = mount({ client });
+  await ready();
+  await click(".mc-tool-tabs button:last-child");
+  const field = root.querySelector<HTMLInputElement>("input[type=number]")!;
+  field.value = "42";
+  field.dispatchEvent(new Event("input"));
+  await nextTick();
+  const key = drafts.key(0)!.replace('"a"', '"b"');
+  drafts.setItem(key, JSON.stringify({ count: 99 }));
+  connection.server.version = "b";
+  await nextTick();
+  expect(field.value).toBe("42");
+});
+
 it("restores inputs only for the selected tool and lets the visitor clear them", async () => {
   const drafts = window.localStorage;
   drafts.clear();
