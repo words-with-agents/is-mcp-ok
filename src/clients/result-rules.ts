@@ -147,9 +147,9 @@ const codexStructuredContentOnly: McpClientRule = {
     "if let Some(structured_content) = &self.structured_content\n            && !structured_content.is_null()\n        {\n            match serde_json::to_string(structured_content) {\n                Ok(serialized_structured_content) => {\n                    return FunctionCallOutputPayload {\n                        body: FunctionCallOutputBody::Text(serialized_structured_content),",
     OBSERVED,
   ),
-  check(result) {
+  check(result, context) {
     if (result.structuredContent === null || result.structuredContent === undefined) return;
-    if (!structuredContentHidesText(result)) return;
+    if (!structuredContentHidesText(result, context)) return;
     return {
       message:
         "When Codex calls MCP tools directly (models without code mode, such as gpt-5.5), it sends the model only `structuredContent` as JSON, so the text in `content`, which says something else, never reaches it. In code mode, the default for gpt-5.6 and gpt-6 models, the script gets both.",
@@ -193,8 +193,8 @@ const vscodeStructuredContentOnly: McpClientRule = {
     `${VSCODE}/src/vs/workbench/contrib/mcp/common/mcpLanguageModelToolContribution.ts#L331-L337`,
     "// structured content 'represents the result of the tool call', so take\n\t\t\t\t// that in place of any textual description when present.",
   ),
-  check(result) {
-    if (!result.structuredContent || !structuredContentHidesText(result)) return;
+  check(result, context) {
+    if (!result.structuredContent || !structuredContentHidesText(result, context)) return;
     return {
       message:
         "VS Code gives the model `structuredContent` in place of the text in `content`, which says something else, so that text never reaches it.",

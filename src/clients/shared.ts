@@ -350,25 +350,52 @@ export function hasImage(result: McpToolResult): boolean {
   return contentItems(result).some((item) => item?.type === "image");
 }
 
+interface ResultCache {
+  parsedTexts?: unknown[];
+  hidesText?: boolean;
+}
+
+const resultCaches = new WeakMap<object, ResultCache>();
+
+/** Seeds already-parsed JSON text values for one `checkMcpToolResult` context so rules skip re-parsing. */
+export function seedResultParsed(context: object, parsedTexts: unknown[]): void {
+  resultCaches.set(context, { parsedTexts });
+}
+
 /** Whether a nonblank text item differs from `structuredContent`. */
-export function structuredContentHidesText(result: McpToolResult): boolean {
-  return answerTexts(result).some(
-    (text) => text.trim() !== "" && !jsonEqual(parseJson(text), result.structuredContent),
-  );
+export function structuredContentHidesText(result: McpToolResult, context?: object): boolean {
+  let cache = context ? resultCaches.get(context) : undefined;
+  if (cache?.hidesText !== undefined) return cache.hidesText;
+  const texts = answerTexts(result);
+  const parsedTexts = cache?.parsedTexts;
+  const hides = texts.some((text, index) => {
+    if (text.trim() === "") return false;
+    const parsed = parsedTexts && index < parsedTexts.length ? parsedTexts[index] : parseJson(text);
+    return !jsonEqual(parsed, result.structuredContent);
+  });
+  if (context) {
+    if (cache) cache.hidesText = hides;
+    else resultCaches.set(context, { hidesText: hides });
+  }
+  return hides;
 }
 
 function jsonEqual(left: unknown, right: unknown): boolean {
   if (left === right) return true;
   if (typeof left !== "object" || typeof right !== "object" || !left || !right) return false;
-  if (Array.isArray(left) !== Array.isArray(right)) return false;
-  if (Array.isArray(left) && Array.isArray(right))
-    return (
-      left.length === right.length && left.every((item, index) => jsonEqual(item, right[index]))
-    );
-  const leftEntries = Object.entries(left);
-  const rightEntries = new Map(Object.entries(right));
-  if (leftEntries.length !== rightEntries.size) return false;
-  return leftEntries.every(
-    ([key, value]) => rightEntries.has(key) && jsonEqual(value, rightEntries.get(key)),
-  );
+  if (Array.isArray(left)) {
+    if (!Array.isArray(right) || left.length !== right.length) return false;
+    for (let i = 0; i < left.length; i++) if (!jsonEqual(left[i], right[i])) return false;
+    return true;
+  }
+  if (Array.isArray(right)) return false;
+  const leftObj = left as Record<string, unknown>;
+  const rightObj = right as Record<string, unknown>;
+  const keys = Object.keys(leftObj);
+  if (keys.length !== Object.keys(rightObj).length) return false;
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]!;
+    if (!Object.hasOwn(rightObj, key) || !jsonEqual(leftObj[key], rightObj[key])) return false;
+  }
+  return true;
 }

@@ -76,9 +76,13 @@ const NEXT_STEP = new RegExp(
 );
 
 /** `answer/raw-http-error` and `answer/error-no-next-step` on an error answer. */
-export function answerErrorAdvice(call: McpCall, context: McpAnswerContext): McpAdvice[] {
+export function answerErrorAdvice(
+  call: McpCall,
+  context: McpAnswerContext,
+  parsedJson?: unknown,
+): McpAdvice[] {
   const text = errorText(call.result);
-  const http = httpFailure(text, call.result.isError === true);
+  const http = httpFailure(text, call.result.isError === true, parsedJson);
   if (!call.result.isError && !http) return [];
   if (hasNextStep(text, call.name, context)) return [];
   if (http) {
@@ -117,7 +121,11 @@ function errorText(result: McpToolResult): string {
  * reason phrase, a network error, an HTML error page or a JSON error body. An answer not marked as
  * an error counts only when the failure is all its text.
  */
-function httpFailure(text: string, isError: boolean): { status?: number } | undefined {
+function httpFailure(
+  text: string,
+  isError: boolean,
+  parsedJson?: unknown,
+): { status?: number } | undefined {
   const trimmed = text.trim();
   if (!trimmed) return undefined;
   if (HTML_PAGE.test(trimmed)) {
@@ -125,7 +133,7 @@ function httpFailure(text: string, isError: boolean): { status?: number } | unde
     const page = statusIn(htmlHeading(trimmed));
     return isError || page.status !== undefined ? page : undefined;
   }
-  const body = jsonErrorStatus(trimmed);
+  const body = jsonErrorStatus(trimmed, parsedJson);
   if (body !== undefined) return { status: body };
   // A page that only mentions an HTTP error, such as a docs page about error handling, isn't one.
   if (!isError && (trimmed.length > 200 || trimmed.includes("\n"))) return undefined;
@@ -179,9 +187,9 @@ const ERROR_BODY_KEYS = new Set([
  * The status of a backend's JSON error body, such as `{"statusCode":404,"message":"Not Found"}`:
  * an object made only of error-body keys, with a 4xx or 5xx status.
  */
-function jsonErrorStatus(text: string): number | undefined {
+function jsonErrorStatus(text: string, parsedJson?: unknown): number | undefined {
   if (!text.startsWith("{")) return undefined;
-  const body = parseJson(text);
+  const body = parsedJson !== undefined ? parsedJson : parseJson(text);
   if (!isRecord(body) || !Object.keys(body).every((key) => ERROR_BODY_KEYS.has(key)))
     return undefined;
   const error = isRecord(body.error) ? body.error : {};

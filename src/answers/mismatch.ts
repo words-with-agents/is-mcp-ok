@@ -21,16 +21,21 @@ const MAX_DEPTH = 3;
  * client that puts only the text in the model's context loses them. Paging keys matter most: without
  * them the model never learns there is a next page.
  */
-export function answerMismatchAdvice(call: McpCall, context: McpAnswerContext): McpAdvice[] {
+export function answerMismatchAdvice(
+  call: McpCall,
+  context: McpAnswerContext,
+  parsedValues?: unknown[],
+): McpAdvice[] {
   void context;
   const structured = call.result.structuredContent;
   const text = answerText(call.result);
   if (!text || !isRecord(structured)) return [];
 
-  const parsed = textValues(call.result);
+  const parsed = parsedValues ?? textValues(call.result);
   // Both read the whole text, and only a key the text lacks needs them.
   let prose: string | undefined;
   let subtrees: Set<string> | undefined;
+  const getSubtrees = () => (subtrees ??= jsonSubtrees(parsed));
   const dropped: { pointer: string[]; key: string }[] = [];
   const visitKeys = (value: Record<string, unknown>, shown: unknown[], path: string[]) => {
     const objects = shown.filter(isRecord);
@@ -51,8 +56,7 @@ export function answerMismatchAdvice(call: McpCall, context: McpAnswerContext): 
       if (here.length) continue;
       // When the text is JSON, its keys can't stand in for a dropped key; only its string values are prose.
       prose ??= parsed.length ? leafStrings(parsed, 10_000).join("\n") : text;
-      subtrees ??= jsonSubtrees(parsed);
-      if (carried(key, item, prose, subtrees, parsed.length > 0)) continue;
+      if (carried(key, item, prose, getSubtrees, parsed.length > 0)) continue;
       dropped.push({ pointer: [...path, key], key });
     }
   };
@@ -130,10 +134,11 @@ function carried(
   key: string,
   value: unknown,
   text: string,
-  subtrees: Set<string>,
+  getSubtrees: () => Set<string>,
   json: boolean,
 ): boolean {
-  if (typeof value === "object" && subtrees.has(JSON.stringify(value))) return true;
+  if (typeof value === "object" && value !== null && getSubtrees().has(JSON.stringify(value)))
+    return true;
   if (typeof value === "string" && value && text.includes(value)) return true;
   if (
     PAGING_SUMMARY.test(key) &&
@@ -142,7 +147,12 @@ function carried(
   )
     return true;
   // A list or object written out another way: some of its strings appear in the text.
-  if (leafStrings(value, 200).some((leaf) => leaf.length >= 4 && text.includes(leaf))) return true;
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    leafStrings(value, 200).some((leaf) => leaf.length >= 4 && text.includes(leaf))
+  )
+    return true;
   if (json) return false;
   if (
     typeof value === "number" &&
@@ -164,10 +174,19 @@ function namesKey(key: string, text: string): boolean {
 }
 
 /** The strings inside a value, up to `limit` of them. */
-function leafStrings(value: unknown, limit: number, out: string[] = []): string[] {
-  if (out.length >= limit) return out;
-  if (typeof value === "string") out.push(value);
-  else if (typeof value === "object" && value !== null)
-    for (const item of Object.values(value)) leafStrings(item, limit, out);
+function leafStrings(value: unknown, limit: number): string[] {
+  const out: string[] = [];
+  const stack: unknown[] = [value];
+  while (stack.length && out.length < limit) {
+    const node = stack.pop();
+    if (typeof node === "string") {
+      out.push(node);
+    } else if (Array.isArray(node)) {
+      for (let i = node.length - 1; i >= 0; i--) stack.push(node[i]);
+    } else if (typeof node === "object" && node !== null) {
+      const values = Object.values(node);
+      for (let i = values.length - 1; i >= 0; i--) stack.push(values[i]);
+    }
+  }
   return out;
 }

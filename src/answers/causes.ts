@@ -69,10 +69,14 @@ export function idLookup(tools: readonly McpTool[] | undefined): IdLookup {
   return () => (ids ??= tools && acceptsIds(tools));
 }
 
-export function measureCauses(call: McpCall, takesIds: IdLookup): McpAnswerCauses {
+export function measureCauses(
+  call: McpCall,
+  takesIds: IdLookup,
+  preparsed?: AnswerPart[],
+): McpAnswerCauses {
   const none: McpAnswerCauses = { causes: [], removable: { chars: 0, tokens: 0 } };
   if (call.result.isError === true) return none;
-  const parts = answerParts(call);
+  const parts = preparsed ?? answerParts(call);
   if (parts.length === 0) return none;
   const total = claudeTokens(answerChars(call.result), MCP_CHARS_PER_TOKEN.answer);
   const ids = takesIds();
@@ -171,7 +175,7 @@ export function measureCauses(call: McpCall, takesIds: IdLookup): McpAnswerCause
 }
 
 /** One piece of the answer as data, and its text when it came as text. */
-interface Part {
+export interface AnswerPart {
   data: unknown;
   text?: string;
 }
@@ -180,10 +184,10 @@ interface Part {
  * The answer as data, measured the way `answerChars` measures it: each text item that holds a JSON
  * object or array, or the structured content when the answer has no text.
  */
-export function answerParts(call: McpCall): Part[] {
+export function answerParts(call: McpCall): AnswerPart[] {
   const texts = answerTexts(call.result);
   if (texts.some((text) => text.length > 0)) {
-    const parts: Part[] = [];
+    const parts: AnswerPart[] = [];
     for (const text of texts) {
       // trim() also drops a BOM or a no-break space, which JSON.parse rejects; `text` stays as sent for measuring.
       const data = parseJson(text.trim());
@@ -681,7 +685,7 @@ function acceptsIds(tools: readonly McpTool[]): boolean {
 }
 
 /** Count JSON whitespace without changing number or string spellings. */
-function indentation(parts: Part[]) {
+function indentation(parts: AnswerPart[]) {
   let chars = 0;
   let lines = 0;
   for (const part of parts) {

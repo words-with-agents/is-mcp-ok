@@ -107,7 +107,7 @@ describe("structured content", () => {
     expect(checkMcpToolResult(result)).toEqual([]);
   });
 
-  test("arrays are compared item by item, without listing their entries", () => {
+  test("compares arrays and objects without allocating Object.entries", () => {
     const structuredContent = { values: [1, [2, { a: 3 }], 4] };
     const result = {
       content: [{ type: "text", text: JSON.stringify(structuredContent) }],
@@ -116,8 +116,7 @@ describe("structured content", () => {
     const entries = vi.spyOn(Object, "entries");
     try {
       expect(checkMcpToolResult(result)).toEqual([]);
-      expect(entries).toHaveBeenCalled();
-      expect(entries.mock.calls.filter(([value]) => Array.isArray(value))).toEqual([]);
+      expect(entries).not.toHaveBeenCalled();
     } finally {
       entries.mockRestore();
     }
