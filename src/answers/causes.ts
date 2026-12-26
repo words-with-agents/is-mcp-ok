@@ -57,13 +57,25 @@ interface FirstHit {
  * that aren't JSON have no causes. The UUID cause needs `context.tools`.
  */
 export function answerCauses(call: McpCall, context: McpAnswerContext): McpAnswerCauses {
+  return measureCauses(call, idLookup(context.tools));
+}
+
+/** Whether a listed tool takes an id, so UUIDs in answers can be sent back. Undefined: no list. */
+export type IdLookup = () => boolean | undefined;
+
+/** Reads the schemas on the first ask only: a report's answers share one lookup, not a scan each. */
+export function idLookup(tools: readonly McpTool[] | undefined): IdLookup {
+  let ids: boolean | undefined;
+  return () => (ids ??= tools && acceptsIds(tools));
+}
+
+export function measureCauses(call: McpCall, takesIds: IdLookup): McpAnswerCauses {
   const none: McpAnswerCauses = { causes: [], removable: { chars: 0, tokens: 0 } };
   if (call.result.isError === true) return none;
   const parts = answerParts(call);
   if (parts.length === 0) return none;
   const total = claudeTokens(answerChars(call.result), MCP_CHARS_PER_TOKEN.answer);
-  // Whether a listed tool takes an id, so UUIDs in answers can be sent back. Undefined: no list.
-  const ids = context.tools ? acceptsIds(context.tools) : undefined;
+  const ids = takesIds();
 
   const causes: McpAnswerCause[] = [];
   const indent = indentation(parts);
