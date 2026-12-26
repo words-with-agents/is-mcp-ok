@@ -127,7 +127,9 @@ const formKey = ref(0);
 const values = shallowRef<McpItem>({});
 const templateUri = ref("");
 const runAs = ref([props.connection.id]);
-const results = ref<Record<string, Result>>({});
+// Shallow so multi-megabyte tool responses are never wrapped in deep Vue proxies.
+const results = shallowRef<Record<string, Result>>({});
+const metadataOpen = ref(false);
 
 let batch: AbortController | undefined;
 
@@ -249,7 +251,8 @@ const clampable = computed(
 watch(peers, (available) => {
   const ids = new Set(available.map((peer) => peer.id));
   runAs.value = runAs.value.filter((id) => ids.has(id));
-  for (const id of Object.keys(results.value)) if (!ids.has(id)) delete results.value[id];
+  if (Object.keys(results.value).some((id) => !ids.has(id)))
+    results.value = Object.fromEntries(Object.entries(results.value).filter(([id]) => ids.has(id)));
 });
 function toggle(id: string) {
   if (!runAs.value.includes(id)) runAs.value.push(id);
@@ -320,10 +323,10 @@ async function run() {
             : undefined;
         if (checks && "tokens" in checks && id === props.connection.id)
           output.value.set(name, checks.tokens);
-        results.value[id] = { checks, outcome, request };
+        results.value = { ...results.value, [id]: { checks, outcome, request } };
       } catch (cause) {
         if (!signal.aborted && Object.hasOwn(results.value, id))
-          results.value[id] = { error: cause };
+          results.value = { ...results.value, [id]: { error: cause } };
       }
     }),
   );
@@ -661,9 +664,14 @@ onDeactivated(() => {
               <dd>{{ field.description }}</dd>
             </div>
           </dl>
-          <details v-if="metadata.length">
+          <details
+            v-if="metadata.length"
+            @toggle="metadataOpen = ($event.target as HTMLDetailsElement).open"
+          >
             <summary>Metadata</summary>
-            <McpJson v-for="[key, value] in metadata" :key="key" :field="key" :value />
+            <template v-if="metadataOpen">
+              <McpJson v-for="[key, value] in metadata" :key="key" :field="key" :value />
+            </template>
           </details>
         </div>
         <div v-show="!canEdit || editing" class="mc-execute">

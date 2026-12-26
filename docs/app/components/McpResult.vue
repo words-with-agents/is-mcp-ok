@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- the result viewer also renders in a standalone iframe
-import { computed, ref } from "vue";
+import { computed, reactive, ref, useTemplateRef } from "vue";
 import { Tabs, TabsItem } from "comark-tabs/vue";
 import { Pre } from "comark-code/vue";
 import type { McpOutcome } from "../lib/client";
@@ -9,7 +9,17 @@ import McpJson from "./McpJson.vue";
 import McpStatusIcon from "./McpStatusIcon.vue";
 
 const props = defineProps<{ outcome: McpOutcome; request: McpItem }>();
+const root = useTemplateRef<HTMLElement>("root");
 const pretty = ref(false);
+// Defer building hidden JSON/Request trees and megabyte strings until the visitor switches to those tabs.
+const opened = reactive({ json: false, request: false });
+function syncTabs() {
+  queueMicrotask(() => {
+    const tabs = root.value?.querySelectorAll(".ct-tab");
+    if (tabs?.[1]?.getAttribute("aria-selected") === "true") opened.json = true;
+    if (tabs?.[2]?.getAttribute("aria-selected") === "true") opened.request = true;
+  });
+}
 const data = computed(() => props.outcome.error ?? props.outcome.result ?? {});
 const failed = computed(() => props.outcome.error || props.outcome.result?.isError);
 // The viewer re-renders on every keystroke in the arguments, and these strings can be megabytes.
@@ -30,7 +40,7 @@ const text = computed(() => {
 </script>
 
 <template>
-  <div class="mc-result">
+  <div ref="root" class="mc-result" @click="syncTabs" @keydown="syncTabs">
     <span role="status" :class="failed ? 's-error' : 's-ok'">
       <McpStatusIcon :status="failed ? 'error' : 'ok'" />
       {{ outcome.error ? "Protocol error" : failed ? "Tool error" : "OK" }}
@@ -45,16 +55,18 @@ const text = computed(() => {
         </slot>
       </TabsItem>
       <TabsItem :index="2" label="JSON">
-        <button type="button" class="mc-retry" :aria-pressed="pretty" @click="pretty = !pretty">
-          {{ pretty ? "Show tree" : "Pretty JSON" }}
-        </button>
-        <Pre :wrap="true" :class="{ 'mc-tree-source': !pretty }"><code>{{ json }}</code></Pre>
-        <template v-if="!pretty">
-          <McpJson v-for="(value, key) in data" :key="key" :field="String(key)" :value />
+        <template v-if="opened.json">
+          <button type="button" class="mc-retry" :aria-pressed="pretty" @click="pretty = !pretty">
+            {{ pretty ? "Show tree" : "Pretty JSON" }}
+          </button>
+          <Pre :wrap="true" :class="{ 'mc-tree-source': !pretty }"><code>{{ json }}</code></Pre>
+          <template v-if="!pretty">
+            <McpJson v-for="(value, key) in data" :key="key" :field="String(key)" :value />
+          </template>
         </template>
       </TabsItem>
       <TabsItem :index="3" label="Request">
-        <Pre :wrap="true"><code>{{ sent }}</code></Pre>
+        <Pre v-if="opened.request" :wrap="true"><code>{{ sent }}</code></Pre>
       </TabsItem>
     </Tabs>
   </div>
