@@ -59,12 +59,14 @@ export function useCatalog(props: {
   const stale = (kind: McpListKind) => !!lists[kind] && lists[kind] === remembered?.[kind];
   // A host can build an equal connection on each render. A new array would emit the catalog again,
   // and a host that renders the catalog would then never stop rendering.
-  const kinds = computed<("tools" | "prompts" | "resources")[]>((prior) => {
-    const next = (["tools", "prompts", "resources"] as const).filter((kind) =>
-      supports(props.connection, kind),
-    );
-    return prior?.join() === next.join() ? prior : next;
-  });
+  // Vue 3.5.0 and 3.5.1 omit the previous computed value. Track each capability as a boolean.
+  const capabilities = (["tools", "prompts", "resources"] as const).map((kind) => ({
+    kind,
+    available: computed(() => supports(props.connection, kind)),
+  }));
+  const kinds = computed(() =>
+    capabilities.filter(({ available }) => available.value).map(({ kind }) => kind),
+  );
   // Authentication can rotate a shared grant on any list request.
   let pending = Promise.resolve();
   function load(kind: McpListKind) {
