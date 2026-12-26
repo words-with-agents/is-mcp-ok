@@ -1,7 +1,8 @@
 import { expect, test } from "vite-plus/test";
-import { walkSchema } from "../src/index.ts";
+import { checkMcpToolList, walkSchema } from "../src/index.ts";
 import { schemaNodesVia } from "../src/clients/shared.ts";
 import { indexSchema } from "../src/schema.ts";
+import { draft07Errors } from "../src/validate-draft07.ts";
 
 const nodes = (schema: unknown) =>
   [...walkSchema(schema)].map((node) => [node.pointer, node.label]);
@@ -94,4 +95,45 @@ test("indexSchema records pre-order nodes, parents, keywords, and subtree bounds
     "/not",
     "/not/properties/kept",
   ]);
+});
+
+test("draft07 checks enum uniqueness in linear time for primitives and still catches duplicates", () => {
+  expect(
+    draft07Errors({
+      type: "object",
+      properties: {
+        v: { type: "string", enum: Array.from({ length: 10_000 }, (_, i) => `val_${i}`) },
+      },
+    }),
+  ).toEqual([]);
+  expect(draft07Errors({ enum: ["a", "b", "a"] })).toEqual([
+    "/enum must NOT have duplicate items (items ## 0 and 2 are identical)",
+  ]);
+  expect(draft07Errors({ enum: [0, -0] })).toEqual([
+    "/enum must NOT have duplicate items (items ## 0 and 1 are identical)",
+  ]);
+  expect(
+    draft07Errors({
+      enum: [
+        { a: 1, b: 2 },
+        { b: 2, a: 1 },
+      ],
+    }),
+  ).toEqual(["/enum must NOT have duplicate items (items ## 0 and 1 are identical)"]);
+  expect(
+    checkMcpToolList(
+      {
+        tools: [
+          {
+            name: "pick",
+            description: "Pick one.",
+            inputSchema: { type: "object", properties: { v: { enum: [1, 1] } } },
+          },
+        ],
+      },
+      { clients: ["vscode"] },
+    )
+      .flatMap((d) => d.findings)
+      .map((f) => f.rule),
+  ).toContain("vscode/schema-draft-07");
 });
