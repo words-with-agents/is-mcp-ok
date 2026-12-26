@@ -72,7 +72,7 @@ export default defineConfig({
 
 Open **MCP client** in the Vite DevTools dock. You can inspect every tool and run those marked with `readOnlyHint: true`. Run a read-only tool, then open **Doctor** to check the list and the result without running the tool again. Switch connections to inspect Vite DevTools' own MCP server when it advertises one.
 
-Use a path on the app's origin, including any base path, without a query or fragment. The app connection uses your app session. The DevTools connection sends no cookies. For a server that requires a bearer token, open **Server** and check the URL. If you already have access to public tools, select **Reconnect with a token**. Each connection keeps its own token in memory. Token entry requires HTTPS or localhost. Reconnecting never repeats a tool call.
+Use a path on the app's origin, including any base path, without a query or fragment. The app connection uses your app session. The DevTools connection sends no cookies. For a server that requires a bearer token, open **Server** and check the URL. If you already have access to public tools, select **Reconnect with a token**. Each connection keeps its own token in memory. Token entry requires HTTPS or localhost. If your server restarts and ends its session, the client starts a new one and keeps your inputs. Reconnecting never repeats a tool call, so press **Run tool** again.
 
 The panel ships with Vue and loads only in development. Try the [vanilla Vite example](examples/vite-devtools) with a tool, a prompt, a resource and a skill.
 

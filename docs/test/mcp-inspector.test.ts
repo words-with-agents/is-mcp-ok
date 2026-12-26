@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vite-plus/test";
+import { afterEach, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { createInspectorClient, openCatalog } from "../app/lib/inspector.ts";
 
 const origin = "http://127.0.0.1:5173";
@@ -335,4 +335,172 @@ test("the public catalog omits credentials, skips discovery and refuses unmarked
   ]);
   expect(calls.every((c) => c.request.credentials === "omit")).toBe(true);
   session.dispose();
+});
+
+/** A stateful server: it answers 404 to every session but its current one, which `restart` replaces. */
+function serveSessions() {
+  const server = {
+    session: "a",
+    tools: [readOnly("look")] as object[],
+    connect: undefined as (() => Response | Promise<Response>) | undefined,
+    delayList: undefined as Promise<void> | undefined,
+    refuse: undefined as string | undefined,
+  };
+  const calls = serve(undefined, ({ request, method, id }) => {
+    if (method === "initialize")
+      return (
+        server.connect?.() ??
+        Response.json(
+          {
+            id,
+            result: { ...initialize, serverInfo: { name: "Greeter", version: server.session } },
+          },
+          { headers: { "mcp-session-id": server.session } },
+        )
+      );
+    if (request.headers.get("mcp-session-id") !== server.session || method === server.refuse)
+      return new Response(null, { status: 404 });
+    if (method === "tools/list") {
+      const response = Response.json({ id, result: { tools: server.tools } });
+      return server.delayList ? server.delayList.then(() => response) : response;
+    }
+    if (method === "prompts/list") return Response.json({ id, result: { prompts: [] } });
+  });
+  function restart(session: string) {
+    server.session = session;
+    calls.length = 0;
+  }
+  return { server, restart, sent: () => calls.map(({ method }) => method) };
+}
+
+async function openSessions() {
+  const sessions = serveSessions();
+  const { client, initialize, dispose } = openCatalog("https://example.org/mcp");
+  onTestFinished(dispose);
+  await initialize();
+  await client.list({ id: "public", kind: "tools" }, signal);
+  return {
+    ...sessions,
+    connection: client.connections[0]!,
+    call: () => client.call!({ id: "public", tool: "look", arguments: {} }, signal),
+    read: () => client.read!({ id: "public", uri: "file:///a" }, signal),
+    prompt: () => client.prompt!({ id: "public", name: "welcome", arguments: {} }, signal),
+    list: (kind: "tools" | "prompts") => client.list({ id: "public", kind }, signal),
+    restriction: () => client.callRestriction!("public", "look"),
+  };
+}
+
+test("an ended session is replaced once for concurrent requests, which repeat lists, prompts and reads", async () => {
+  const { restart, sent, connection, read, prompt, list } = await openSessions();
+  restart("b");
+  await Promise.all([read(), prompt(), list("prompts")]);
+  expect(sent().filter((method) => method === "initialize")).toHaveLength(1);
+  expect(sent()).toHaveLength(8);
+  expect(connection).toMatchObject({ status: "connected", server: { version: "b" } });
+  restart("c");
+  await list("tools");
+  expect(sent()).toEqual(["tools/list", "initialize", "notifications/initialized", "tools/list"]);
+});
+
+test("an ended session never repeats a tool call, and the next press sends it once", async () => {
+  const { restart, sent, connection, call } = await openSessions();
+  restart("b");
+  await expect(call()).rejects.toThrow("probably did not run");
+  expect(sent()).toEqual(["tools/call", "initialize", "notifications/initialized", "tools/list"]);
+  expect(connection.status).toBe("connected");
+  await call();
+  expect(sent().slice(4)).toEqual(["tools/call"]);
+});
+
+test("a new session's tool list decides which calls it allows", async () => {
+  const { server, restart, sent, call, read, restriction } = await openSessions();
+  restart("b");
+  server.tools = [{ ...readOnly("look"), description: "New" }];
+  await expect(call()).rejects.toThrow("Refresh the catalog");
+  await call();
+
+  // A read renews the session without listing tools, so the next call lists them before it is sent.
+  restart("c");
+  await read();
+  await call();
+  expect(sent().slice(-2)).toEqual(["tools/list", "tools/call"]);
+
+  restart("d");
+  server.tools = [{ name: "look" }];
+  await read();
+  await expect(call()).rejects.toThrow("read-only");
+  expect(sent()).not.toContain("tools/call");
+  expect(restriction()).toContain("read-only");
+});
+
+test("a server that keeps answering 404 gets one new session for each request", async () => {
+  const { server, restart, sent, connection, read, call } = await openSessions();
+  restart("b");
+  server.refuse = "tools/call";
+  for (let press = 0; press < 2; press++) await expect(call()).rejects.toThrow("probably");
+  expect(sent().filter((method) => method === "initialize")).toHaveLength(2);
+  expect(sent().filter((method) => method === "tools/call")).toHaveLength(2);
+  expect(connection.status).toBe("connected");
+  restart("c");
+  server.refuse = "resources/read";
+  await expect(read()).rejects.toMatchObject({ status: 404 });
+  expect(sent()).toHaveLength(4);
+  expect(connection.status).toBe("failed");
+});
+
+test.each([
+  [404, "failed"],
+  [401, "signed-out"],
+  [500, "connected"],
+])("a new session refused with %i leaves the connection %s", async (status, state) => {
+  const { server, restart, sent, connection, call } = await openSessions();
+  restart("b");
+  server.connect = () => new Response(null, { status });
+  await expect(call()).rejects.toMatchObject({ status });
+  expect(sent()).toEqual(["tools/call", "initialize"]);
+  expect(connection.status).toBe(state);
+  if (state !== "connected") return;
+  // The ended session is still the one in use, so the next request tries to replace it again.
+  server.connect = undefined;
+  await expect(call()).rejects.toThrow("probably did not run");
+});
+
+test("leaving while a session is replaced sends nothing more", async () => {
+  const sessions = serveSessions();
+  const { client, initialize, dispose } = openCatalog("https://example.org/mcp");
+  await initialize();
+  sessions.restart("b");
+  const held = Promise.withResolvers<Response>();
+  sessions.server.connect = () => held.promise;
+  const read = client.read!({ id: "public", uri: "file:///a" }, signal);
+  const refused = expect(read).rejects.toMatchObject({ name: "AbortError" });
+  await vi.waitFor(() => expect(sessions.sent()).toContain("initialize"));
+  dispose();
+  held.reject(new DOMException("Aborted", "AbortError"));
+  await refused;
+  expect(sessions.sent()).toEqual(["resources/read", "initialize", "DELETE"]);
+});
+
+test("a late list cannot authorize a call in another session", async () => {
+  const { server, restart, sent, read, call } = await openSessions();
+  restart("b");
+  await read();
+  const held = Promise.withResolvers<void>();
+  server.delayList = held.promise;
+  const pending = call();
+  await vi.waitFor(() => expect(sent()).toContain("tools/list"));
+  restart("c");
+  server.tools = [{ name: "look" }];
+  await read();
+  held.resolve();
+  await expect(pending).rejects.toThrow("read-only");
+  expect(sent()).not.toContain("tools/call");
+});
+
+test("renewal rechecks read-only hints when the server reuses its session ID", async () => {
+  const { server, call, restriction } = await openSessions();
+  server.refuse = "tools/call";
+  server.tools = [{ name: "look" }];
+  await expect(call()).rejects.toThrow("read-only");
+  expect(restriction()).toContain("read-only");
 });
