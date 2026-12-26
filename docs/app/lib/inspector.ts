@@ -260,7 +260,7 @@ function adapter(
   sessions: Map<string, ReturnType<typeof openSession>>,
 ) {
   const send =
-    (method: string, params: object) =>
+    (method: string, params: Record<string, unknown>) =>
     async (client: Requester): Promise<McpOutcome> => {
       const start = performance.now();
       const result = await client.request(method, params, item);
