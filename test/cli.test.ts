@@ -1437,12 +1437,14 @@ describe("is-mcp-ok with a slow server", () => {
   let pageAsked: () => void;
   const asked = new Promise<void>((resolve) => (pageAsked = resolve));
   let closing: ServerResponse | undefined;
+  let first: string | undefined;
 
   beforeAll(async () => {
     slow = createServer((req, res) => {
       let body = "";
       req.on("data", (chunk) => (body += chunk));
       req.on("end", async () => {
+        first ??= req.method;
         // Neither answers until the test says so: the page never, the close once the report is out.
         if (req.method === "GET") return pageAsked();
         if (req.method === "DELETE") return void (closing = res);
@@ -1480,5 +1482,7 @@ describe("is-mcp-ok with a slow server", () => {
     expect(JSON.parse(stdout).advice).not.toContainEqual(
       expect.objectContaining({ rule: "browser/no-page" }),
     );
+    // Node 26 holds the second request to a new host, so the read must not be that one.
+    expect(first).toBe("POST");
   }, 15_000);
 });
