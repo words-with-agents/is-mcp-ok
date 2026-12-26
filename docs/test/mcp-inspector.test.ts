@@ -343,6 +343,7 @@ function serveSessions() {
     session: "a",
     tools: [readOnly("look")] as object[],
     connect: undefined as (() => Response | Promise<Response>) | undefined,
+    delayList: undefined as Promise<void> | undefined,
     refuse: undefined as string | undefined,
   };
   const calls = serve(undefined, ({ request, method, id }) => {
@@ -359,7 +360,10 @@ function serveSessions() {
       );
     if (request.headers.get("mcp-session-id") !== server.session || method === server.refuse)
       return new Response(null, { status: 404 });
-    if (method === "tools/list") return Response.json({ id, result: { tools: server.tools } });
+    if (method === "tools/list") {
+      const response = Response.json({ id, result: { tools: server.tools } });
+      return server.delayList ? server.delayList.then(() => response) : response;
+    }
     if (method === "prompts/list") return Response.json({ id, result: { prompts: [] } });
   });
   function restart(session: string) {
@@ -514,4 +518,28 @@ test("the public catalog reports a request the server failed, not one the visito
   await expect(list(signal)).rejects.toThrow();
   expect(session.failed).toBe(true);
   session.dispose();
+});
+
+test("a late list cannot authorize a call in another session", async () => {
+  const { server, restart, sent, read, call } = await openSessions();
+  restart("b");
+  await read();
+  const held = Promise.withResolvers<void>();
+  server.delayList = held.promise;
+  const pending = call();
+  await vi.waitFor(() => expect(sent()).toContain("tools/list"));
+  restart("c");
+  server.tools = [{ name: "look" }];
+  await read();
+  held.resolve();
+  await expect(pending).rejects.toThrow("read-only");
+  expect(sent()).not.toContain("tools/call");
+});
+
+test("renewal rechecks read-only hints when the server reuses its session ID", async () => {
+  const { server, call, restriction } = await openSessions();
+  server.refuse = "tools/call";
+  server.tools = [{ name: "look" }];
+  await expect(call()).rejects.toThrow("read-only");
+  expect(restriction()).toContain("read-only");
 });

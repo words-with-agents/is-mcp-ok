@@ -58,9 +58,11 @@ const kind = computed<CatalogKind>(() => {
 const items = computed(() => catalog.value[kind.value]);
 // The catalog is a new object whenever any list lands; the report depends on this one alone.
 const tools = computed(() => catalog.value.tools);
+// As text, since a host can hand over an equal server on each render or change one in place.
+const server = computed(() => JSON.stringify(props.connection.server));
 const checks = computed(() =>
-  supports(props.connection, "tools") && !requests.has("tools") && !errors.tools
-    ? mcpChecks({ server: props.connection.server, tools: tools.value })
+  sources.value.includes("tools") && !requests.has("tools") && !errors.tools
+    ? mcpChecks({ server: server.value && JSON.parse(server.value), tools: tools.value })
     : undefined,
 );
 const report = computed(() =>

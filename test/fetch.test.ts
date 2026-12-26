@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import pkg from "../package.json" with { type: "json" };
 import type { AddressInfo } from "node:net";
 import { afterEach, expect, test } from "vite-plus/test";
+import { createRequester } from "../src/fetch.ts";
 import { fetchMcpSession, fetchMcpToolList, McpFetchError } from "../src/index.ts";
 
 type Handler = (
@@ -645,4 +646,116 @@ test("handles cancellation that errors the response before the first read", asyn
   await expect(
     fetchMcpToolList("https://example.test/mcp", { fetch, signal: controller.signal }),
   ).rejects.toBe(reason);
+});
+
+test("reuses connections when a server ends each stream after its message", async () => {
+  let previous: ServerResponse | undefined;
+  const url = await serve((message, _request, response) => {
+    const answer = () => {
+      if (message.id === undefined) {
+        response.writeHead(202, { "content-type": "application/json" });
+        response.write("null");
+      } else {
+        const result =
+          message.method === "initialize"
+            ? initialize
+            : message.method === "tools/list"
+              ? { tools: [{ name: "search", annotations: { readOnlyHint: true } }] }
+              : { content: [] };
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        response.write(`data: ${JSON.stringify({ jsonrpc: "2.0", id: message.id, result })}\n\n`);
+      }
+      previous = response;
+    };
+    // The end of one stream always reaches the client between its message and the next answer.
+    if (!previous) return answer();
+    previous.end();
+    setTimeout(answer, 40);
+  });
+  let connections = 0;
+  servers.at(-1)!.on("connection", () => connections++);
+
+  const { session } = await fetchMcpSession(url, {
+    calls: Array.from({ length: 6 }, () => ({ name: "search" })),
+  });
+
+  expect(session.calls).toHaveLength(6);
+  expect(connections).toBe(2);
+});
+
+/** A server whose streams go on after their message as `pull` says. `open` holds the ones not cancelled. */
+function openStreams(pull?: (controller: ReadableStreamDefaultController<Uint8Array>) => void) {
+  const open = new Set<number>();
+  let most = 0;
+  const fetch: typeof globalThis.fetch = async (_url, init) => {
+    const message = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
+    if (message.method === "notifications/initialized") return new Response(null, { status: 202 });
+    const result = message.method === "initialize" ? initialize : { tools: [], nextCursor: "next" };
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        open.add(message.id);
+        most = Math.max(most, open.size);
+        controller.enqueue(
+          new TextEncoder().encode(
+            `data: ${JSON.stringify({ jsonrpc: "2.0", id: message.id, result })}\n\n`,
+          ),
+        );
+      },
+      pull,
+      cancel: () => void open.delete(message.id),
+    });
+    return new Response(body, { headers: { "content-type": "text/event-stream" } });
+  };
+  return { fetch, open, most: () => most };
+}
+
+const endpoint = new URL("https://example.test/mcp");
+const macrotask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+test("holds one stream that never ends at a time, and none after the read", async () => {
+  const { fetch, open, most } = openStreams();
+  await expect(fetchMcpToolList(endpoint, { fetch, maxPages: 12 })).rejects.toMatchObject({
+    reason: "too-many-pages",
+  });
+  expect(open.size).toBe(0);
+  // The one read on, and the one whose message is being read.
+  expect(most()).toBe(2);
+});
+
+test("cancels a stream that never ends when no other answer follows it", async () => {
+  const { fetch, open } = openStreams();
+  await createRequester(endpoint, { fetch }).request("ping", undefined, () => {});
+  expect(open.size).toBe(1);
+  await expect.poll(() => open.size, { timeout: 2_000 }).toBe(0);
+});
+
+test("cancels the stream it reads on when the caller aborts", async () => {
+  const { fetch, open } = openStreams();
+  const controller = new AbortController();
+  const requester = createRequester(endpoint, { fetch, signal: controller.signal });
+  await requester.request("ping", undefined, () => {});
+  expect(open.size).toBe(1);
+  controller.abort(new Error("cancelled"));
+  await macrotask();
+  expect(open.size).toBe(0);
+});
+
+test("stops reading on after 16 KiB, outside the caller's byte budget", async () => {
+  let sent = 0;
+  const { fetch, open } = openStreams((controller) => {
+    sent++;
+    controller.enqueue(new Uint8Array(1024));
+  });
+  const requester = createRequester(endpoint, { fetch, maxBytes: 4096 });
+  await requester.request("ping", undefined, () => {});
+  await expect.poll(() => open.size, { timeout: 2_000 }).toBe(0);
+  expect(sent).toBeLessThan(20);
+  expect(requester.hasBudget()).toBe(true);
+});
+
+test("ignores a stream that fails after its message", async () => {
+  const { fetch } = openStreams((controller) => controller.error(new Error("reset")));
+  await createRequester(endpoint, { fetch }).request("ping", undefined, () => {});
+  // An unhandled rejection fails the run.
+  await macrotask();
 });
