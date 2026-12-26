@@ -135,6 +135,37 @@ describe("the optional sample picker", () => {
       .click();
     expect(skip).toHaveBeenCalledOnce();
   });
+
+  it("paginates large lists and parses only the edited draft on input", async () => {
+    const large = Array.from({ length: 500 }, (_, i) => ({
+      name: `tool_${i}`,
+      arguments: { query: `q_${i}` },
+      complete: true,
+    }));
+    const refused = Array.from({ length: 100 }, (_, i) => ({
+      name: `write_${i}`,
+      reason: "not-read-only" as const,
+    }));
+    const root = mount(McpStep, { url: "https://mcp.example.com/mcp", preview: large, refused });
+    expect(root.querySelectorAll(".mc-calls li")).toHaveLength(20);
+    expect(root.querySelector(".mc-fold .mc-tools")).toBeNull();
+    expect(root.querySelector("[type=submit]")?.textContent).toContain("Call 500 tools");
+
+    const parseSpy = vi.spyOn(JSON, "parse");
+    try {
+      const area = root.querySelector<HTMLTextAreaElement>("textarea")!;
+      area.value = '{"query":"updated"}';
+      area.dispatchEvent(new Event("input"));
+      await nextTick();
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      parseSpy.mockRestore();
+    }
+
+    root.querySelector<HTMLButtonElement>(".mc-more")!.click();
+    await nextTick();
+    expect(root.querySelectorAll(".mc-calls li")).toHaveLength(120);
+  });
 });
 
 describe("the MCP check's sample calls and budget in the browser", () => {
