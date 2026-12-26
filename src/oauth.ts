@@ -477,10 +477,10 @@ const SILENT_SHARE = 0.3;
  * network or CORS blocks moves on to the next. A silent URL keeps its turn while the next one is asked:
  * its own answer still wins, and a later URL overtakes it only with metadata that passes `check`.
  */
-async function firstJson<T extends object>(
+async function firstJson<T>(
   urls: string[],
   options: RequestOptions,
-  check: (url: string, json: object) => T,
+  check: (url: string, json: unknown) => T,
 ): Promise<T | undefined> {
   const stop = new AbortController();
   const signal = options.signal ? AbortSignal.any([options.signal, stop.signal]) : stop.signal;
