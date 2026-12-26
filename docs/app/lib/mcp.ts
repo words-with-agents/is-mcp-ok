@@ -233,6 +233,16 @@ export function mcpUrl(input: string): string {
   return !value || /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`;
 }
 
+/** The check page's titles, for the server a report link names or for none. */
+export function homeTitles(url: string) {
+  const server = url && shortUrl(url);
+  const home = "MCP inspector and doctor · is-mcp-ok";
+  return {
+    title: server ? `${server} in every MCP client · is-mcp-ok` : home,
+    ogTitle: server ? `Does ${server} work in every MCP client?` : home,
+  };
+}
+
 /** Each client's worst status, over the server as a whole and every tool. */
 function clientStatus(r: McpCheck) {
   const out = new Map<string, McpStatus>(r.clients.map((c) => [c.id, "ok"]));

@@ -32,6 +32,8 @@ export default defineNuxtConfig({
         // The older registry compiles every uploaded module before the first answer, imported or not. The new one is
         // the default from the compatibility date 2026-11-17, later than the one ViteHub writes.
         compatibility_flags: ["new_module_registry"],
+        assets: { run_worker_first: ["/"] },
+        observability: { enabled: true, redact_query_string: true },
       },
     },
   },

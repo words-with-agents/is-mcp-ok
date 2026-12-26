@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useEventListener } from "@vueuse/core";
 import Mcp from "~/components/Mcp.vue";
-import { type McpCheck, mcpUrl, shortUrl } from "~/lib/mcp";
+import { type McpCheck, homeTitles, mcpUrl } from "~/lib/mcp";
 import { useMcpCheck } from "~/utils/mcpCheck";
 
 /**
@@ -65,17 +65,11 @@ const {
 
 const description =
   "Paste an MCP server URL to list its tools and run selected read-only ones from your browser. Check every tool against rules from 9 clients, with fixes.";
-const server = computed(() => (url.value ? shortUrl(url.value) : ""));
+const titles = computed(() => homeTitles(url.value));
 useSeoMeta({
-  title: () =>
-    server.value
-      ? `${server.value} in every MCP client · is-mcp-ok`
-      : "MCP inspector and doctor · is-mcp-ok",
+  title: () => titles.value.title,
   description,
-  ogTitle: () =>
-    server.value
-      ? `Does ${server.value} work in every MCP client?`
-      : "MCP inspector and doctor · is-mcp-ok",
+  ogTitle: () => titles.value.ogTitle,
   ogDescription: description,
 });
 

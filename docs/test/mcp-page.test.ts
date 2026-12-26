@@ -17,6 +17,13 @@ test("the check page is built as a static file", () => {
   expect(config.routeRules?.["/"]?.prerender).toBe(true);
 });
 
+// Report links carry a server's URL and a sign-in's code, which the Worker's request logs would otherwise keep.
+test("the Worker runs first on `/`, and its logs drop query strings", () => {
+  const wrangler = config.nitro?.cloudflare?.wrangler;
+  expect(wrangler?.assets?.run_worker_first).toEqual(["/"]);
+  expect(wrangler?.observability?.redact_query_string).toBe(true);
+});
+
 test("the docs' routes load on their first request, not with the Worker", () => {
   const docs = "/node_modules/@vite-hub/docs/dist/runtime/server";
   const handlers: { route: string; handler: string; middleware?: boolean; lazy?: boolean }[] = [
