@@ -1,5 +1,7 @@
 import { describe, expect, test, vi } from "vite-plus/test";
 import {
+  answerDetailsAdvice,
+  checkMcpAnswer,
   checkMcpToolResult,
   mcpClientRules,
   type CheckMcpToolResultOptions,
@@ -107,7 +109,7 @@ describe("structured content", () => {
     expect(checkMcpToolResult(result)).toEqual([]);
   });
 
-  test("arrays are compared item by item, without listing their entries", () => {
+  test("compares arrays and objects without allocating Object.entries", () => {
     const structuredContent = { values: [1, [2, { a: 3 }], 4] };
     const result = {
       content: [{ type: "text", text: JSON.stringify(structuredContent) }],
@@ -116,8 +118,7 @@ describe("structured content", () => {
     const entries = vi.spyOn(Object, "entries");
     try {
       expect(checkMcpToolResult(result)).toEqual([]);
-      expect(entries).toHaveBeenCalled();
-      expect(entries.mock.calls.filter(([value]) => Array.isArray(value))).toEqual([]);
+      expect(entries).not.toHaveBeenCalled();
     } finally {
       entries.mockRestore();
     }
@@ -174,5 +175,58 @@ describe("structured content", () => {
       result: { content: [], structuredContent: { a: 1 } },
     };
     expect(hits("cursor/structured-content-without-content", response)).toHaveLength(1);
+  });
+
+  test("reusing a rule context across results does not leak cached findings", () => {
+    const rule = mcpClientRules.find(
+      (candidate) => candidate.rule === "codex/structured-content-replaces-text",
+    )!;
+    if (rule.scope !== "result") throw new Error("expected result rule");
+    const context = {};
+    expect(
+      rule.check(
+        { content: [{ type: "text", text: '{"a":1}' }], structuredContent: { a: 1 } },
+        context,
+      ),
+    ).toBeUndefined();
+    expect(
+      rule.check(
+        { content: [{ type: "text", text: "different" }], structuredContent: { a: 1 } },
+        context,
+      ),
+    ).toBeDefined();
+  });
+
+  test("non-JSON margin whitespace does not reuse trimmed JSON for strict client checks", () => {
+    for (const raw of ['\u00a0{"a":1}', '{"a":1}\ufeff']) {
+      const answer = checkMcpAnswer(
+        {
+          name: "get",
+          result: { content: [{ type: "text", text: raw }], structuredContent: { a: 1 } },
+        },
+        {},
+        { clients: ["codex"] },
+      );
+      expect(answer.clientFindings.map((finding) => finding.rule)).toEqual([
+        "codex/structured-content-replaces-text",
+      ]);
+    }
+  });
+
+  test("answerDetailsAdvice keeps its single-argument signature when mapped over calls", () => {
+    const calls = [
+      {
+        name: "search",
+        result: {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(Array.from({ length: 20 }, () => ({ d: "x".repeat(3000) }))),
+            },
+          ],
+        },
+      },
+    ];
+    expect(calls.map(answerDetailsAdvice)).toHaveLength(1);
   });
 });

@@ -48,6 +48,7 @@ type Requester = ReturnType<typeof createRequester>;
 type Session = NonNullable<Parameters<typeof createRequester>[2]>;
 
 const restricted = "Inspection only. The server must mark every entry for this tool as read-only.";
+const changed = "The server changed this tool. Refresh the catalog to see it.";
 
 function openSession(connection: McpConnection, bearer?: string) {
   const controller = new AbortController();
@@ -173,7 +174,8 @@ function openSession(connection: McpConnection, bearer?: string) {
       listed.value = undefined;
       const list = await run((client) => readTools(client, onPage), signal);
       signal.throwIfAborted();
-      if (current === revision && list.session === state) {
+      // A list from a session that has ended since is on screen too; the next call reads the new one.
+      if (current === revision) {
         displayed = list.tools;
         listed.value = list;
       }
@@ -192,23 +194,24 @@ function openSession(connection: McpConnection, bearer?: string) {
           const list = await readTools(client);
           if (current === revision && list.session === state) listed.value = list;
         }
+        // A server or gateway can still answer 404 after running the tool, so only the user repeats it.
+        const ended = sent
+          ? "The server ended its session, so the tool probably did not run. "
+          : "";
         if (session !== state || listed.value?.session !== session || !canCall(name))
-          throw new Error(restricted);
+          throw new Error(ended + restricted);
         if (displayed !== listed.value.tools) {
           const schemas = (tools: McpItem[]) =>
             JSON.stringify(
               tools.filter((tool) => tool.name === name).map((tool) => tool.inputSchema),
             );
-          if (schemas(displayed) !== schemas(listed.value.tools))
-            throw new Error("The server changed this tool. Refresh the catalog to see it.");
+          if (schemas(displayed) !== schemas(listed.value.tools)) throw new Error(ended + changed);
         }
         if (sent) {
-          // A server or gateway can still answer 404 after running the tool, so only the user repeats it.
           throw new Error(
-            "The server ended its session, so the tool probably did not run. A new session is ready. Press Run tool to try again." +
-              (entries() === shown
-                ? ""
-                : " The server changed this tool. Refresh the catalog to see it."),
+            ended +
+              "A new session is ready. Press Run tool to try again." +
+              (entries() === shown ? "" : ` ${changed}`),
           );
         }
         sent = true;

@@ -148,3 +148,23 @@ test("doesn't serialize the text's JSON again when the text has every key", () =
     stringify.mockRestore();
   }
 });
+
+test("doesn't serialize the text's JSON subtrees when only primitive keys are missing", () => {
+  const items = Array.from({ length: 50 }, (_, id) => ({ id, meta: { tag: `t${id}` } }));
+  const call = {
+    name: "list_products",
+    result: {
+      content: [{ type: "text", text: JSON.stringify({ items }) }],
+      structuredContent: { items, nextCursor: "abc123", total: 50 },
+    },
+  };
+  const stringify = vi.spyOn(JSON, "stringify");
+  try {
+    expect(answerMismatchAdvice(call, context)).toMatchObject([
+      { keys: ["nextCursor", "total"], count: 2 },
+    ]);
+    expect(stringify).not.toHaveBeenCalled();
+  } finally {
+    stringify.mockRestore();
+  }
+});

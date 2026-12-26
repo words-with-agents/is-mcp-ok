@@ -105,3 +105,10 @@ it("groups mixed fixes and shared suffixes in input order without Map.groupBy", 
     groupBy.mockRestore();
   }
 });
+
+it("chunks very long tool lists into pages of 100", async () => {
+  const fixes = Array.from({ length: 250 }, (_, index) => `Set \`title: "Record ${index}"\`.`);
+  const html = await render(fixes);
+  expect(html).toContain("Show 100 of 220 more");
+  expect(html).not.toContain('id="MCP0001-get_records_30"');
+});

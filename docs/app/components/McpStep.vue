@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import CopyIcon from "./CopyIcon.vue";
+import McpList from "./McpList.vue";
 import {
   type McpRefusedCall,
   type McpSampleCall,
@@ -31,41 +32,65 @@ interface Draft {
   on: boolean;
   complete: boolean;
   review?: boolean;
+  /** Cached parse result so typing in one draft never re-parses every other tool's textarea. */
+  parsed: Record<string, unknown> | undefined;
+  problem: string | undefined;
+  rows: number;
 }
+const isArguments = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+
+function parseText(text: string): { parsed?: Record<string, unknown>; problem?: string } {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return { problem: "Not JSON." };
+  }
+  return isArguments(value)
+    ? { parsed: value }
+    : { problem: "Arguments are a JSON object, such as {}." };
+}
+
+function countRows(text: string): number {
+  let lines = 1;
+  for (let i = 0; i < text.length && lines < 8; i++) if (text.charCodeAt(i) === 10) lines++;
+  return lines;
+}
+
 const drafts = ref<Draft[]>([]);
+const showNotReadOnly = ref(false);
 watch(
   () => props.preview,
   (preview) => {
-    drafts.value = (preview ?? []).map((call) => ({
-      name: call.name,
-      text: JSON.stringify(call.arguments, null, 2),
-      on: call.complete !== false && !call.review && !props.signedIn,
-      complete: call.complete !== false,
-      review: call.review,
-    }));
+    drafts.value = (preview ?? []).map((call) => {
+      const text = JSON.stringify(call.arguments, null, 2);
+      const valid = isArguments(call.arguments);
+      return {
+        name: call.name,
+        text,
+        on: call.complete !== false && !call.review && !props.signedIn,
+        complete: call.complete !== false,
+        review: call.review,
+        parsed: valid ? call.arguments : undefined,
+        problem: valid ? undefined : "Arguments are a JSON object, such as {}.",
+        rows: countRows(text),
+      };
+    });
   },
   { immediate: true },
 );
 
-/** A draft's arguments, or why they can't be sent. */
-function parse(draft: Draft): Record<string, unknown> | string {
-  let value: unknown;
-  try {
-    value = JSON.parse(draft.text);
-  } catch {
-    return "Not JSON.";
-  }
-  return isArguments(value) ? value : "Arguments are a JSON object, such as {}.";
+function edit(draft: Draft, text: string) {
+  draft.text = text;
+  draft.rows = countRows(text);
+  const { parsed, problem } = parseText(text);
+  draft.parsed = parsed;
+  draft.problem = problem;
 }
-const isArguments = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value);
-const problem = (draft: Draft) => {
-  const parsed = parse(draft);
-  return typeof parsed === "string" ? parsed : undefined;
-};
+
 const picked = computed(() => drafts.value.filter((draft) => draft.on));
-const ready = computed(() => picked.value.length > 0 && picked.value.every((d) => !problem(d)));
-const rows = (text: string) => Math.min(8, text.split("\n").length);
+const ready = computed(() => picked.value.length > 0 && picked.value.every((d) => !d.problem));
 
 function clearSelection() {
   for (const draft of picked.value) draft.on = false;
@@ -74,9 +99,8 @@ function clearSelection() {
 function call() {
   const calls: McpSampleCall[] = [];
   for (const draft of picked.value) {
-    const args = parse(draft);
-    if (typeof args === "string") return;
-    calls.push({ name: draft.name, arguments: args });
+    if (!draft.parsed) return;
+    calls.push({ name: draft.name, arguments: draft.parsed });
   }
   if (calls.length) emit("call", calls);
 }
@@ -111,31 +135,38 @@ const notReadOnly = computed(() => (props.refused ?? []).map((r) => r.name));
         Only run tools you trust. The server's read-only label can be wrong.
         <span v-if="signedIn">These calls use your sign-in.</span>
       </p>
-      <ul class="mc-calls">
-        <li v-for="draft in drafts" :key="draft.name">
-          <label>
-            <input v-model="draft.on" type="checkbox" />
-            <span class="mc-tn">{{ draft.name }}</span>
-            <span v-if="!draft.complete" class="chip">fill in the nulls</span>
-            <span v-else-if="draft.review" class="chip">check the suggested arguments</span>
-          </label>
-          <textarea
-            v-model="draft.text"
-            class="inp mc-args"
-            :rows="rows(draft.text)"
-            spellcheck="false"
-            autocomplete="off"
-            :aria-label="`Arguments for ${draft.name}`"
-            :aria-invalid="problem(draft) ? 'true' : undefined"
-          />
-          <p v-if="draft.on && problem(draft)" class="mc-small mc-bad">{{ problem(draft) }}</p>
-        </li>
-      </ul>
-      <details v-if="notReadOnly.length" class="mc-fold">
+      <McpList v-slot="{ shown, extraRef }" :items="drafts" :limit="20">
+        <ul class="mc-calls">
+          <li v-for="(draft, index) in shown" :key="draft.name">
+            <label>
+              <input :ref="extraRef(index)" v-model="draft.on" type="checkbox" />
+              <span class="mc-tn">{{ draft.name }}</span>
+              <span v-if="!draft.complete" class="chip">fill in the nulls</span>
+              <span v-else-if="draft.review" class="chip">check the suggested arguments</span>
+            </label>
+            <textarea
+              :value="draft.text"
+              class="inp mc-args"
+              :rows="draft.rows"
+              spellcheck="false"
+              autocomplete="off"
+              :aria-label="`Arguments for ${draft.name}`"
+              :aria-invalid="draft.problem ? 'true' : undefined"
+              @input="edit(draft, ($event.target as HTMLTextAreaElement).value)"
+            />
+            <p v-if="draft.on && draft.problem" class="mc-small mc-bad">{{ draft.problem }}</p>
+          </li>
+        </ul>
+      </McpList>
+      <details
+        v-if="notReadOnly.length"
+        class="mc-fold"
+        @toggle="showNotReadOnly = ($event.target as HTMLDetailsElement).open"
+      >
         <summary>
           {{ plural(notReadOnly.length, "tool") }} not marked read-only, never called
         </summary>
-        <ul class="mc-tools">
+        <ul v-if="showNotReadOnly" class="mc-tools">
           <li v-for="name in notReadOnly" :key="name">
             <span class="mc-tn">{{ name }}</span>
           </li>

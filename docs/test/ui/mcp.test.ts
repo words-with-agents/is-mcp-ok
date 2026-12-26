@@ -871,3 +871,12 @@ describe("a live catalog the visitor left for the report", () => {
     expect(call).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("the home form before hydration", () => {
+  it("names the URL field so a native submit reaches /?url= instead of dropping the input", async () => {
+    const html = await renderToString(createSSRApp(Mcp));
+    expect(html).toMatch(
+      /<input[^>]*id="mcp-url"[^>]*name="url"|<input[^>]*name="url"[^>]*id="mcp-url"/u,
+    );
+  });
+});

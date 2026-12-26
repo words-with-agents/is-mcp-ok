@@ -2,7 +2,14 @@ import { isRecord, parseJson } from "../json.ts";
 import { answerTexts, contentItems } from "../answers/answer.ts";
 import { reduceCodexInputSchema, type CodexSchemaReduction } from "../codex-schema.ts";
 import { indexSchema, type IndexedSchemaNode } from "../schema.ts";
-import type { McpJsonSchema, McpListContext, McpSource, McpTool, McpToolResult } from "../types.ts";
+import type {
+  McpJsonSchema,
+  McpListContext,
+  McpResultContext,
+  McpSource,
+  McpTool,
+  McpToolResult,
+} from "../types.ts";
 
 const CHECKED = "2026-11-25";
 
@@ -350,25 +357,52 @@ export function hasImage(result: McpToolResult): boolean {
   return contentItems(result).some((item) => item?.type === "image");
 }
 
+interface ResultCache {
+  parsedTexts?: unknown[];
+  hidesText?: boolean;
+}
+
+const resultCaches = new WeakMap<McpResultContext, ResultCache>();
+
+/** Initializes a per-call cache for one `checkToolResult` context so rules share parsed JSON and equality checks. */
+export function initResultCache(context: McpResultContext, parsedTexts?: unknown[]): void {
+  resultCaches.set(context, parsedTexts ? { parsedTexts } : {});
+}
+
 /** Whether a nonblank text item differs from `structuredContent`. */
-export function structuredContentHidesText(result: McpToolResult): boolean {
-  return answerTexts(result).some(
-    (text) => text.trim() !== "" && !jsonEqual(parseJson(text), result.structuredContent),
-  );
+export function structuredContentHidesText(
+  result: McpToolResult,
+  context?: McpResultContext,
+): boolean {
+  // Only cache contexts created by `checkToolResult`; direct `mcpClientRules` callers may reuse a context object.
+  const cache = context ? resultCaches.get(context) : undefined;
+  if (cache?.hidesText !== undefined) return cache.hidesText;
+  const texts = answerTexts(result);
+  const parsedTexts = cache?.parsedTexts;
+  const hides = texts.some((text, index) => {
+    if (text.trim() === "") return false;
+    const parsed = parsedTexts && index < parsedTexts.length ? parsedTexts[index] : parseJson(text);
+    return !jsonEqual(parsed, result.structuredContent);
+  });
+  if (cache) cache.hidesText = hides;
+  return hides;
 }
 
 function jsonEqual(left: unknown, right: unknown): boolean {
   if (left === right) return true;
   if (typeof left !== "object" || typeof right !== "object" || !left || !right) return false;
-  if (Array.isArray(left) !== Array.isArray(right)) return false;
-  if (Array.isArray(left) && Array.isArray(right))
-    return (
-      left.length === right.length && left.every((item, index) => jsonEqual(item, right[index]))
-    );
-  const leftEntries = Object.entries(left);
-  const rightEntries = new Map(Object.entries(right));
-  if (leftEntries.length !== rightEntries.size) return false;
-  return leftEntries.every(
-    ([key, value]) => rightEntries.has(key) && jsonEqual(value, rightEntries.get(key)),
-  );
+  if (Array.isArray(left)) {
+    if (!Array.isArray(right) || left.length !== right.length) return false;
+    for (let i = 0; i < left.length; i++) if (!jsonEqual(left[i], right[i])) return false;
+    return true;
+  }
+  if (!isRecord(left) || !isRecord(right)) return false;
+  const keys = Object.keys(left);
+  if (keys.length !== Object.keys(right).length) return false;
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]!;
+    if (!Object.hasOwn(left, key) || !Object.hasOwn(right, key)) return false;
+    if (!jsonEqual(left[key], right[key])) return false;
+  }
+  return true;
 }

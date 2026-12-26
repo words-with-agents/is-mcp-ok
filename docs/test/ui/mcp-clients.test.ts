@@ -402,6 +402,22 @@ describe("the MCP report's clients and fixes", () => {
     expect(root.querySelector(".mc-tabs [aria-pressed=true]")?.textContent).toContain("Token cost");
   });
 
+  it("paginates long tools-list advice groups 100 rows at a time", async () => {
+    const advice = Array.from({ length: 250 }, (_, i) => ({
+      rule: "list/description-no-when",
+      tool: `tool_${i}`,
+      message: "Say when to use this tool.",
+      fix: "Add when to call it.",
+    }));
+    const root = mountReport(() => h(McpConsole, { report: { ...check, advice } }));
+    expect(root.querySelectorAll(".mc-adv .mc-tools li")).toHaveLength(30);
+    const more = root.querySelector<HTMLButtonElement>(".mc-adv .mc-more")!;
+    expect(more.textContent).toContain("Show 100 of 220 more");
+    more.click();
+    await nextTick();
+    expect(root.querySelectorAll(".mc-adv .mc-tools li")).toHaveLength(130);
+  });
+
   it.each(["run_query", undefined])(
     "opens and focuses the linked fix on every jump for %s",
     async (tool) => {

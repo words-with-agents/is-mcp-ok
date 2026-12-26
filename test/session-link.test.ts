@@ -60,6 +60,18 @@ describe("a session link", () => {
     const made = await mcpSessionLink(mcpSessionFixtures.orders, { max: 100 });
     expect(made).toEqual({ tooLong: expect.any(Number) });
     expect((made as { tooLong: number }).tooLong).toBeGreaterThan(100);
+    // Exact length match with the encoded link across all three base64 padding remainders.
+    for (const pad of ["", "a", "ab", "abc", "abcd", "abcde"]) {
+      const session = { tools: [{ name: "t", description: `desc_${pad}` }] };
+      const full = await mcpSessionLink(session, { max: 100_000 });
+      if (!("link" in full)) throw new Error("expected link");
+      const over = await mcpSessionLink(session, { max: full.link.length - 1 });
+      expect(over).toEqual({ tooLong: full.link.length });
+      expect(await readMcpSessionLink(full.link)).toEqual({
+        ok: true,
+        session: normalizeSession(session),
+      });
+    }
   });
 
   it("names what is wrong with a broken link, quoting nothing from it", async () => {

@@ -315,6 +315,8 @@ export function createRequester(
         `${method} failed to send the request or read the response.`,
         "network",
       );
+    } finally {
+      await socketFreed?.();
     }
   }
   /** Sends a request and returns its result as `parse` reads it; a `TypeError` from `parse` is an invalid response. */
@@ -397,6 +399,16 @@ function cancelBody(response: Response): void {
   // The body is being dropped; a failed cancel changes nothing.
   void response.body?.cancel().catch(() => {});
 }
+
+/**
+ * Node's `fetch` frees a connection in a `setImmediate` after the answer's end. A request sent before
+ * that opens a second connection, for a TCP and a TLS round trip. Browsers have no `setImmediate`, and
+ * reuse the connection without a wait.
+ */
+const socketFreed =
+  typeof setImmediate === "function"
+    ? () => new Promise<void>((resolve) => void setImmediate(resolve))
+    : undefined;
 
 type Drain = (body: ReadableStream<Uint8Array>, signal: AbortSignal) => void;
 

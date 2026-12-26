@@ -22,28 +22,52 @@ const filters = [
   ["warn", "Warnings"],
   ["info", "Notes"],
 ] as const;
-const matches = computed(() =>
-  props.report.diagnostics.filter(
-    (d) =>
-      (!tool.value || d.tool === tool.value) &&
-      (!client.value || d.clients.includes(client.value)) &&
-      [
-        d.tool,
-        d.code,
-        problemTitle(d.code),
-        d.message,
-        d.fix,
-        ...d.findings.flatMap((f) => [f.pointer, f.message]),
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.value.trim().toLowerCase()),
-  ),
+// Pre-index each diagnostic's lowercased haystack once per report so typing never rebuilds thousands of strings.
+const indexed = computed(() =>
+  props.report.diagnostics.map((d) => ({
+    d,
+    text: [
+      d.tool,
+      d.code,
+      problemTitle(d.code),
+      d.message,
+      d.fix,
+      ...d.findings.flatMap((f) => [f.pointer, f.message]),
+    ]
+      .join(" ")
+      .toLowerCase(),
+  })),
 );
+const matches = computed(() => {
+  const wantedTool = tool.value;
+  const wantedClient = client.value;
+  const needle = query.value.trim().toLowerCase();
+  const out = [];
+  for (const entry of indexed.value) {
+    const { d, text } = entry;
+    if (wantedTool && d.tool !== wantedTool) continue;
+    if (wantedClient && !d.clients.includes(wantedClient)) continue;
+    if (needle && !text.includes(needle)) continue;
+    out.push(d);
+  }
+  return out;
+});
+const counts = computed(() => {
+  const by = new Map<string, number>([
+    ["", matches.value.length],
+    ["error", 0],
+    ["warn", 0],
+    ["info", 0],
+  ]);
+  for (const d of matches.value) by.set(d.severity, (by.get(d.severity) ?? 0) + 1);
+  return by;
+});
 const groups = computed(() =>
   mcpProblems({
     ...props.report,
-    diagnostics: matches.value.filter((d) => !severity.value || d.severity === severity.value),
+    diagnostics: severity.value
+      ? matches.value.filter((d) => d.severity === severity.value)
+      : matches.value,
   }),
 );
 const { copy, copied } = useClipboard({ legacy: true });
@@ -85,7 +109,7 @@ const { copy, copied } = useClipboard({ legacy: true });
         :aria-pressed="severity === key"
         @click="severity = key"
       >
-        {{ title }} {{ key ? matches.filter((d) => d.severity === key).length : matches.length }}
+        {{ title }} {{ counts.get(key) ?? 0 }}
       </button>
     </div>
     <p v-if="!groups.length" role="status">

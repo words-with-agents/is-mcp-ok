@@ -149,3 +149,19 @@ it("reserves the detail column only when the server lists an item", async () => 
     app.unmount();
   }
 });
+
+it("paginates long explorer lists and unfolds to reach a selected item", async () => {
+  const root = document.createElement("div");
+  const items = Array.from({ length: 250 }, (_, i) => ({ name: `tool_${i}` }));
+  const app = createApp({ render: () => h(McpExplorer, { items, selected: "tool_150" }) });
+  try {
+    app.mount(root);
+    expect(root.querySelectorAll(".mc-entry")).toHaveLength(200);
+    expect(root.querySelector(".mc-entry[aria-current]")?.textContent).toContain("tool_150");
+    root.querySelector<HTMLButtonElement>(".mc-more")!.click();
+    await nextTick();
+    expect(root.querySelectorAll(".mc-entry")).toHaveLength(250);
+  } finally {
+    app.unmount();
+  }
+});

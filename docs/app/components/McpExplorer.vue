@@ -2,6 +2,7 @@
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- hosts mount the explorer without Nuxt
 import { computed, nextTick, ref, useTemplateRef } from "vue";
 import { mcpItemKey, type McpItem } from "../lib/items";
+import McpList from "./McpList.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -36,32 +37,54 @@ async function close() {
 }
 
 const query = computed(() => filter.value.trim().toLowerCase());
+const resourceList = computed(() => props.kind === "resources" || props.kind === "skills");
 function text(value: unknown) {
   return typeof value === "string" ? value : "";
 }
-function matches(item: McpItem) {
-  return (
-    !query.value ||
-    [item.name, item.title, item.description, item.uri, item.uriTemplate].some((value) =>
-      text(value).toLowerCase().includes(query.value),
-    )
-  );
+interface Row {
+  item: McpItem;
+  key: string;
+  label: string;
+  caption: string;
+  search: string;
 }
-const groups = computed(() =>
-  [
-    { title: "", items: props.items.filter(matches) },
-    { title: "Templates", items: props.templates?.filter(matches) ?? [] },
-  ].filter((group) => group.items.length),
-);
-const current = computed(() => {
-  const match = (item: McpItem) => mcpItemKey(item) === selected.value;
-  return props.items.find(match) ?? props.templates?.find(match);
+function toRows(list: McpItem[] | undefined): Row[] {
+  const isRes = resourceList.value;
+  return (list ?? []).map((item) => {
+    const key = mcpItemKey(item);
+    const name = text(item.name);
+    const title = text(item.title);
+    const desc = text(item.description);
+    return {
+      item,
+      key,
+      label: isRes ? title || name : name,
+      caption: isRes ? key : desc.trim().split("\n")[0] || title,
+      search:
+        `${name}\n${title}\n${desc}\n${text(item.uri)}\n${text(item.uriTemplate)}`.toLowerCase(),
+    };
+  });
+}
+const itemRows = computed(() => toRows(props.items));
+const templateRows = computed(() => toRows(props.templates));
+const groups = computed(() => {
+  const q = query.value;
+  const keep = (rows: Row[]) => (q ? rows.filter((row) => row.search.includes(q)) : rows);
+  return [
+    { title: "", rows: keep(itemRows.value) },
+    { title: "Templates", rows: keep(templateRows.value) },
+  ].filter((group) => group.rows.length);
 });
-const resourceList = computed(() => props.kind === "resources" || props.kind === "skills");
-function caption(item: McpItem) {
-  if (resourceList.value) return mcpItemKey(item);
-  return text(item.description).trim().split("\n")[0] || text(item.title);
-}
+const current = computed(() => {
+  const key = selected.value;
+  if (key === undefined) return undefined;
+  return (
+    itemRows.value.find((row) => row.key === key)?.item ??
+    templateRows.value.find((row) => row.key === key)?.item
+  );
+});
+const activeIndex = (rows: Row[]) =>
+  selected.value === undefined ? -1 : rows.findIndex((row) => row.key === selected.value);
 </script>
 
 <template>
@@ -88,19 +111,25 @@ function caption(item: McpItem) {
           </p>
           <template v-for="group in groups" :key="group.title">
             <h4 v-if="group.title">{{ group.title }}</h4>
-            <button
-              v-for="item in group.items"
-              :key="mcpItemKey(item)"
-              type="button"
-              class="mc-entry"
-              :aria-current="selected === mcpItemKey(item) || undefined"
-              @click="open(mcpItemKey(item), $event)"
+            <McpList
+              v-slot="{ shown, extraRef }"
+              :items="group.rows"
+              :limit="100"
+              :active="activeIndex(group.rows)"
             >
-              <strong>{{
-                resourceList ? text(item.title) || text(item.name) : text(item.name)
-              }}</strong>
-              <span v-if="caption(item)">{{ caption(item) }}</span>
-            </button>
+              <button
+                v-for="(row, index) in shown"
+                :key="row.key"
+                :ref="extraRef(index)"
+                type="button"
+                class="mc-entry"
+                :aria-current="selected === row.key || undefined"
+                @click="open(row.key, $event)"
+              >
+                <strong>{{ row.label }}</strong>
+                <span v-if="row.caption">{{ row.caption }}</span>
+              </button>
+            </McpList>
           </template>
         </slot>
       </div>

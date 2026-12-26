@@ -25,8 +25,11 @@ export async function mcpSessionLink(
   const json = new TextEncoder().encode(JSON.stringify(session));
   if (json.byteLength > MAX_INFLATED_BYTES) return { tooLargeBytes: json.byteLength };
   const bytes = await pipe(json, new CompressionStream("deflate-raw"));
-  const link = `${page}#${PARAM}=${base64url(bytes)}`;
-  return link.length > max ? { tooLong: link.length } : { link };
+  const prefix = `${page}#${PARAM}=`;
+  // Unpadded base64url encodes 3 bytes into 4 characters, so check the length before encoding.
+  const encodedLength = prefix.length + Math.ceil((bytes.byteLength * 4) / 3);
+  if (encodedLength > max) return { tooLong: encodedLength };
+  return { link: `${prefix}${base64url(bytes)}` };
 }
 
 /**
@@ -105,13 +108,16 @@ async function pipe(
 }
 
 function base64url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    chunks.push(String.fromCharCode(...bytes.subarray(i, i + 0x8000)));
+  return btoa(chunks.join("")).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
 }
 
 function fromBase64url(code: string): Uint8Array<ArrayBuffer> {
   if (!/^[\w-]+$/u.test(code)) throw new TypeError("not base64url");
   const binary = atob(code.replaceAll("-", "+").replaceAll("_", "/"));
-  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
 }
