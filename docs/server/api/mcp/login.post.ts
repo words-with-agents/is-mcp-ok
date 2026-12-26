@@ -67,6 +67,17 @@ export default defineHandler(async (event): Promise<LoginResponse> => {
       (fields !== 3 || typeof body.callback !== "string" || !isRecord(body.pending))
     )
       return refuse(400);
+    let selected: McpPendingAuthorization["metadataCandidates"];
+    if (typeof body.callback === "string") {
+      const positions = isRecord(body.pending) ? body.pending.metadataCandidates : undefined;
+      if (
+        !isRecord(positions) ||
+        typeof positions.resource !== "number" ||
+        typeof positions.server !== "number"
+      )
+        return refuse(400);
+      selected = { resource: positions.resource, server: positions.server };
+    }
     const url = checkMcpUrl(body.url);
     const sameOrigin = (value: string) => {
       if (checkMcpUrl(value).origin !== url.origin)
@@ -92,10 +103,12 @@ export default defineHandler(async (event): Promise<LoginResponse> => {
         return error.wwwAuthenticate;
       },
     );
-    const { resource, authorizationServer, scopes } = await discoverMcpAuthorization(url, {
-      ...options,
-      ...(wwwAuthenticate ? { wwwAuthenticate } : {}),
-    });
+    const { resource, authorizationServer, scopes, metadataCandidates } =
+      await discoverMcpAuthorization(url, {
+        ...options,
+        ...(selected ? { metadataCandidates: selected } : {}),
+        ...(wwwAuthenticate ? { wwwAuthenticate } : {}),
+      });
     const {
       issuer,
       authorization_endpoint,
@@ -109,6 +122,7 @@ export default defineHandler(async (event): Promise<LoginResponse> => {
       return {
         discovery: {
           hosted: true,
+          ...(metadataCandidates ? { metadataCandidates } : {}),
           resource,
           resourceMetadata: { resource, authorization_servers: [issuer] },
           authorizationServer: {

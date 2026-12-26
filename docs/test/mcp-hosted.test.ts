@@ -275,3 +275,48 @@ test.each([
   expect(response.status).toBe(400);
   expect(requests).toEqual([]);
 });
+
+test("hosted sign-in rechecks the winning documents when earlier URLs warm up", async () => {
+  const { env, requests } = world();
+  const answer = vi.mocked(globalThis.fetch).getMockImplementation()!;
+  const silent = [
+    `${host}/.well-known/oauth-protected-resource/mcp`,
+    `${host}/.well-known/oauth-authorization-server/api/auth`,
+  ];
+  const aborted: string[] = [];
+  const retried: string[] = [];
+  let warm = false;
+  vi.mocked(globalThis.fetch).mockImplementation((input, init) => {
+    const target =
+      typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (warm && silent.includes(target)) retried.push(target);
+    if (!warm && silent.includes(target))
+      return new Promise((_, reject) => {
+        init!.signal!.addEventListener("abort", () => {
+          aborted.push(target);
+          reject(init!.signal!.reason);
+        });
+      });
+    if (target === `${host}/.well-known/oauth-protected-resource`)
+      return Promise.resolve(Response.json({ resource: host, authorization_servers: [issuer] }));
+    if (target === `${host}/.well-known/openid-configuration/api/auth`)
+      return answer(silent[1]!, init);
+    return answer(input, init);
+  });
+  const probe = await probeSignIn(url, env);
+  expect(probe).toMatchObject({
+    state: "ready",
+    discovery: { hosted: true, authorizationServer: { issuer } },
+  });
+  expect(aborted).toEqual(silent);
+  expect(requests).not.toContain(`${issuer}/token`);
+  if (probe.state !== "ready") throw new Error("expected hosted sign-in");
+  const started = await beginSignIn(url, "command", probe.discovery, env);
+  if (started.state !== "redirect") throw new Error("expected a redirect");
+  const state = new URL(started.url).searchParams.get("state")!;
+  const stored = takeSignIn(env.storage, state)!;
+  warm = true;
+  const params = new URLSearchParams({ state, iss: issuer, code: "one-use" });
+  expect(await finishSignIn(stored, params, env)).toMatchObject({ state: "done" });
+  expect(retried).toEqual([]);
+}, 15_000);
