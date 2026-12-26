@@ -1057,7 +1057,11 @@ describe("is-mcp-ok --login", () => {
       issuer,
       authorization_endpoint: `${issuer}/authorize`,
       token_endpoint: `${issuer}/token`,
-      ...(mode === "both" || mode === "dcr" || mode === "deny" || mode === "noiss"
+      ...(mode === "both" ||
+      mode === "dcr" ||
+      mode === "deny" ||
+      mode === "noiss" ||
+      mode === "silent"
         ? { registration_endpoint: `${issuer}/register` }
         : {}),
       code_challenge_methods_supported: ["S256"],
@@ -1084,8 +1088,13 @@ describe("is-mcp-ok --login", () => {
             resource: `${origin}/oauth/${match[1]}/mcp`,
             authorization_servers: [`${origin}/as/${match[1]}`],
           });
-        match = /^\/\.well-known\/oauth-authorization-server\/as\/(\w+)$/u.exec(url.pathname);
-        if (match) return json(200, metadata(match[1]!));
+        match =
+          /^\/\.well-known\/(oauth-authorization-server|openid-configuration)\/as\/(\w+)$/u.exec(
+            url.pathname,
+          );
+        // The `silent` server never answers its first metadata URL.
+        if (match?.[1] === "oauth-authorization-server" && match[2] === "silent") return;
+        if (match) return json(200, metadata(match[2]!));
         match = /^\/as\/(\w+)\/(authorize|token|register)$/u.exec(url.pathname);
         if (match) {
           const [, mode, step] = match;
@@ -1213,6 +1222,14 @@ describe("is-mcp-ok --login", () => {
     as.token.length = 0;
     as.registered.length = 0;
   };
+
+  it("signs in past a metadata URL that never answers", async () => {
+    reset();
+    const result = await login([`${origin}/oauth/silent/mcp`]);
+    expect(result.stderr).toContain("Sign in to 127.0.0.1:");
+    expect(result.page).toContain("Signed in. You can close this tab");
+    expect(result.status).toBe(0);
+  }, 20_000);
 
   it("signs in with the client metadata URL on the fixed port and prints the report", async () => {
     reset();

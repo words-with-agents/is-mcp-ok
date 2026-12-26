@@ -604,3 +604,209 @@ test("refuses a token that isn't Bearer and keeps every secret out of messages",
     for (const secret of [TOKEN, "auth-code", pending.verifier]) expect(text).not.toContain(secret);
   }
 });
+
+const AS_OAUTH = `${ISSUER}/.well-known/oauth-authorization-server`;
+const AS_OPENID = `${ISSUER}/.well-known/openid-configuration`;
+const TENANT = `${ISSUER}/tenant`;
+const TENANT_URLS = [
+  `${ISSUER}/.well-known/oauth-authorization-server/tenant`,
+  `${ISSUER}/.well-known/openid-configuration/tenant`,
+  `${ISSUER}/tenant/.well-known/openid-configuration`,
+];
+const tenantMetadata = { ...serverMetadata, issuer: TENANT };
+const tenantResource = { ...resourceMetadata, authorization_servers: [TENANT] };
+const rootResource = { ...resourceMetadata, resource: "https://mcp.example.com/" };
+
+/**
+ * Answers each URL after its own delay, or never. A silent URL loses its turn at 30% of `timeout`,
+ * so 1,000 ms here stands for the default 10 s and 300 ms for its 3 s.
+ */
+function slowFetch(
+  routes: Record<string, { after?: number; json?: unknown; error?: Error } | undefined>,
+) {
+  const seen: string[] = [];
+  const aborted: string[] = [];
+  let open = 0;
+  let mostOpen = 0;
+  const fetch: typeof globalThis.fetch = (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const { after, json, error } = routes[url] ?? { after: 0 };
+    seen.push(url);
+    mostOpen = Math.max(mostOpen, ++open);
+    return new Promise<Response>((resolve, reject) => {
+      const timer =
+        after === undefined
+          ? undefined
+          : setTimeout(() => {
+              open--;
+              if (error) reject(error);
+              else resolve(json ? Response.json(json) : new Response(null, { status: 404 }));
+              settled = true;
+            }, after);
+      let settled = false;
+      init!.signal!.addEventListener("abort", () => {
+        if (settled) return;
+        clearTimeout(timer);
+        aborted.push(url);
+        reject(init!.signal!.reason);
+      });
+    });
+  };
+  return { seen, aborted, mostOpen: () => mostOpen, options: { fetch, timeout: 1_000 } };
+}
+
+test.each([
+  {
+    name: "path resource metadata",
+    routes: { [PRM_PATH]: {}, [PRM_ROOT]: { after: 0, json: rootResource } },
+    silent: [PRM_PATH],
+    seen: [PRM_PATH, PRM_ROOT, AS_OAUTH],
+  },
+  {
+    name: "OAuth server metadata",
+    routes: { [AS_OAUTH]: {}, [AS_OPENID]: { after: 0, json: serverMetadata } },
+    silent: [AS_OAUTH],
+    seen: [PRM_PATH, AS_OAUTH, AS_OPENID],
+  },
+  {
+    name: "the first of three server metadata URLs",
+    routes: {
+      [PRM_PATH]: { after: 0, json: tenantResource },
+      [TENANT_URLS[0]!]: {},
+      [TENANT_URLS[1]!]: { after: 0, json: tenantMetadata },
+    },
+    silent: [TENANT_URLS[0]],
+    seen: [PRM_PATH, ...TENANT_URLS.slice(0, 2)],
+  },
+  {
+    name: "the second of three server metadata URLs",
+    routes: {
+      [PRM_PATH]: { after: 0, json: tenantResource },
+      [TENANT_URLS[1]!]: {},
+      [TENANT_URLS[2]!]: { after: 0, json: tenantMetadata },
+    },
+    silent: [TENANT_URLS[1]],
+    seen: [PRM_PATH, ...TENANT_URLS],
+  },
+  {
+    name: "the first two of three server metadata URLs",
+    routes: {
+      [PRM_PATH]: { after: 0, json: tenantResource },
+      [TENANT_URLS[0]!]: {},
+      [TENANT_URLS[1]!]: {},
+      [TENANT_URLS[2]!]: { after: 0, json: tenantMetadata },
+    },
+    silent: TENANT_URLS.slice(0, 2),
+    seen: [PRM_PATH, ...TENANT_URLS],
+  },
+])("signs in past a silent URL and aborts it: $name", async ({ routes, silent, seen }) => {
+  const net = slowFetch({
+    [PRM_PATH]: { after: 0, json: resourceMetadata },
+    [AS_OAUTH]: { after: 0, json: serverMetadata },
+    ...routes,
+  });
+  await discoverMcpAuthorization(MCP, net.options);
+  expect(net.seen).toEqual(seen);
+  expect(net.aborted).toEqual(silent);
+});
+
+test("asks a slow server one URL at a time, in order", async () => {
+  const net = slowFetch({
+    [PRM_PATH]: { after: 100 },
+    [PRM_ROOT]: { after: 100, json: { ...tenantResource, resource: rootResource.resource } },
+    [TENANT_URLS[0]!]: { after: 100 },
+    [TENANT_URLS[1]!]: { after: 100, json: tenantMetadata },
+  });
+  await discoverMcpAuthorization(MCP, net.options);
+  expect(net.seen).toEqual([PRM_PATH, PRM_ROOT, ...TENANT_URLS.slice(0, 2)]);
+  expect(net.mostOpen()).toBe(1);
+  expect(net.aborted).toEqual([]);
+});
+
+test.each([
+  { name: "is slower still", root: { after: 600, json: rootResource } },
+  { name: "is missing", root: { after: 0 } },
+  { name: "drops the connection", root: { after: 0, error: new TypeError("fetch failed") } },
+  {
+    name: "is for another resource",
+    root: { after: 0, json: { ...resourceMetadata, resource: "https://mcp.example.com/other" } },
+  },
+  { name: "never answers", root: {} },
+])("still takes a very slow first URL when the next one $name", async ({ root }) => {
+  const net = slowFetch({
+    [PRM_PATH]: { after: 500, json: resourceMetadata },
+    [PRM_ROOT]: root,
+    [AS_OAUTH]: { after: 0, json: serverMetadata },
+  });
+  const discovery = await discoverMcpAuthorization(MCP, net.options);
+  expect(discovery.resource).toBe(MCP);
+  expect(net.seen).toEqual([PRM_PATH, PRM_ROOT, AS_OAUTH]);
+});
+
+test("keeps a later URL's refusal when the silent one turns out missing", async () => {
+  const net = slowFetch({
+    [PRM_PATH]: { after: 0, json: resourceMetadata },
+    [AS_OAUTH]: { after: 500 },
+    [AS_OPENID]: { after: 0, json: { ...serverMetadata, issuer: "https://evil.example.com" } },
+  });
+  expect(await refusal(discoverMcpAuthorization(MCP, net.options))).toMatchObject({
+    code: "issuer-mismatch",
+  });
+});
+
+test("stops asking later URLs once an earlier hedged URL refuses", async () => {
+  const net = slowFetch({
+    [PRM_PATH]: { after: 0, json: tenantResource },
+    [TENANT_URLS[0]!]: { after: 750 },
+    [TENANT_URLS[1]!]: {
+      after: 0,
+      json: { ...tenantMetadata, issuer: "https://evil.example.com" },
+    },
+    [TENANT_URLS[2]!]: { after: 0, json: tenantMetadata },
+  });
+  expect(await refusal(discoverMcpAuthorization(MCP, net.options))).toMatchObject({
+    code: "issuer-mismatch",
+  });
+  expect(net.seen).toEqual([PRM_PATH, ...TENANT_URLS.slice(0, 2)]);
+});
+
+test("moves on at once from a dropped connection", async () => {
+  const net = slowFetch({
+    [PRM_PATH]: { after: 0, error: new TypeError("fetch failed") },
+    [PRM_ROOT]: { after: 0, json: rootResource },
+    [AS_OAUTH]: { after: 0, json: serverMetadata },
+  });
+  expect((await discoverMcpAuthorization(MCP, net.options)).resource).toBe(rootResource.resource);
+  expect(net.mostOpen()).toBe(1);
+});
+
+test("times out once when every URL is silent, and aborts them all", async () => {
+  const net = slowFetch({
+    [PRM_PATH]: { after: 0, json: tenantResource },
+    ...Object.fromEntries(TENANT_URLS.map((url) => [url, {}])),
+  });
+  const started = performance.now();
+  expect(await refusal(discoverMcpAuthorization(MCP, net.options))).toMatchObject({
+    code: "timeout",
+    message: expect.stringContaining("within 1000 ms"),
+  });
+  // One timeout, not one per URL.
+  expect(performance.now() - started).toBeLessThan(1_800);
+  expect(net.aborted.sort()).toEqual([...TENANT_URLS].sort());
+});
+
+test("the caller's abort stops every open metadata request and starts no other", async () => {
+  const net = slowFetch({
+    [PRM_PATH]: { after: 0, json: tenantResource },
+    [TENANT_URLS[0]!]: {},
+    [TENANT_URLS[1]!]: {},
+  });
+  const controller = new AbortController();
+  const reason = new Error("stopped");
+  const discovering = discoverMcpAuthorization(MCP, { ...net.options, signal: controller.signal });
+  setTimeout(() => controller.abort(reason), 450);
+  await expect(discovering).rejects.toBe(reason);
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  expect(net.seen).toEqual([PRM_PATH, ...TENANT_URLS.slice(0, 2)]);
+  expect(net.aborted).toEqual(TENANT_URLS.slice(0, 2));
+});

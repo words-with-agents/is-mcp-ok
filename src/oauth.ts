@@ -220,60 +220,67 @@ export async function discoverMcpAuthorization(
         ]),
       ];
 
-  const found = await firstJson(resourceMetadataUrls, options);
-  if (!found)
+  const resourceMetadata = await firstJson(resourceMetadataUrls, options, (_url, json) => {
+    if (!isProtectedResourceMetadata(json))
+      throw new McpAuthError(
+        "The server's protected resource metadata names no resource or authorization server.",
+        "invalid-metadata",
+      );
+    if (!resourceMatches(endpoint, json.resource))
+      throw new McpAuthError(
+        `The protected resource metadata is for ${json.resource}, not ${endpoint.origin}${endpoint.pathname}.`,
+        "invalid-metadata",
+      );
+    return json;
+  });
+  if (!resourceMetadata)
     throw new McpAuthError(
       "The server publishes no OAuth protected resource metadata.",
       "no-oauth",
-    );
-  const resourceMetadata = found.json;
-  if (!isProtectedResourceMetadata(resourceMetadata))
-    throw new McpAuthError(
-      "The server's protected resource metadata names no resource or authorization server.",
-      "invalid-metadata",
-    );
-  if (!resourceMatches(endpoint, resourceMetadata.resource))
-    throw new McpAuthError(
-      `The protected resource metadata is for ${resourceMetadata.resource}, not ${endpoint.origin}${endpoint.pathname}.`,
-      "invalid-metadata",
     );
 
   const issuer = resourceMetadata.authorization_servers[0];
   const issuerUrl = secureUrl(issuer, local);
   if (!issuerUrl)
     throw new McpAuthError(`The authorization server ${issuer} isn't https.`, "invalid-metadata");
-  const server = await firstJson(authorizationServerMetadataUrls(issuerUrl), options);
-  if (!server)
+  const authorizationServer = await firstJson(
+    authorizationServerMetadataUrls(issuerUrl),
+    options,
+    (url, json) => {
+      const authorizationServer = json as McpAuthorizationServerMetadata; // Required fields are checked below.
+      if (typeof authorizationServer.issuer !== "string")
+        throw new McpAuthError(`The metadata at ${url} names no issuer.`, "invalid-metadata");
+      if (trimSlash(authorizationServer.issuer) !== trimSlash(issuer))
+        throw new McpAuthError(
+          `The metadata at ${url} is for issuer ${authorizationServer.issuer}, not ${issuer}.`,
+          "issuer-mismatch",
+        );
+      for (const field of [
+        "authorization_endpoint",
+        "token_endpoint",
+        "registration_endpoint",
+      ] as const) {
+        const value = authorizationServer[field];
+        if (value === undefined && field === "registration_endpoint") continue;
+        if (typeof value !== "string" || !secureUrl(value, local))
+          throw new McpAuthError(
+            `The authorization server's ${field} is missing or isn't https.`,
+            "invalid-metadata",
+          );
+      }
+      const methods = authorizationServer.code_challenge_methods_supported;
+      if (!Array.isArray(methods) || !methods.includes("S256"))
+        throw new McpAuthError(
+          "The authorization server doesn't offer PKCE S256, which MCP sign-in requires.",
+          "no-s256",
+        );
+      return authorizationServer;
+    },
+  );
+  if (!authorizationServer)
     throw new McpAuthError(
       `The authorization server ${issuer} publishes no OAuth or OpenID metadata.`,
       "invalid-metadata",
-    );
-  const authorizationServer = server.json as McpAuthorizationServerMetadata; // Required fields are checked below.
-  if (typeof authorizationServer.issuer !== "string")
-    throw new McpAuthError(`The metadata at ${server.url} names no issuer.`, "invalid-metadata");
-  if (trimSlash(authorizationServer.issuer) !== trimSlash(issuer))
-    throw new McpAuthError(
-      `The metadata at ${server.url} is for issuer ${authorizationServer.issuer}, not ${issuer}.`,
-      "issuer-mismatch",
-    );
-  for (const field of [
-    "authorization_endpoint",
-    "token_endpoint",
-    "registration_endpoint",
-  ] as const) {
-    const value = authorizationServer[field];
-    if (value === undefined && field === "registration_endpoint") continue;
-    if (typeof value !== "string" || !secureUrl(value, local))
-      throw new McpAuthError(
-        `The authorization server's ${field} is missing or isn't https.`,
-        "invalid-metadata",
-      );
-  }
-  const methods = authorizationServer.code_challenge_methods_supported;
-  if (!Array.isArray(methods) || !methods.includes("S256"))
-    throw new McpAuthError(
-      "The authorization server doesn't offer PKCE S256, which MCP sign-in requires.",
-      "no-s256",
     );
 
   const scopes = challenge?.params.scope
@@ -459,37 +466,98 @@ function isProtectedResourceMetadata(
 }
 
 /**
- * The first URL that answers 2xx with a JSON object or array; the caller checks its shape. A request
- * the network or CORS blocks moves on to the next.
+ * The share of `timeout` a metadata URL may stay silent before the next one is asked too: 3 s of the
+ * default 10 s. A cold start of a few seconds still gets one request at a time, in the spec's order.
  */
-async function firstJson(
+const SILENT_SHARE = 0.3;
+
+/**
+ * What `check` returns for the first URL that answers 2xx with a JSON object or array. A request the
+ * network or CORS blocks moves on to the next. A silent URL keeps its turn while the next one is asked:
+ * its own answer still wins, and a later URL overtakes it only with metadata that passes `check`.
+ */
+async function firstJson<T extends object>(
   urls: string[],
   options: RequestOptions,
-): Promise<{ url: string; json: object } | undefined> {
-  let blocked = false;
-  for (const url of urls) {
+  check: (url: string, json: object) => T,
+): Promise<T | undefined> {
+  const stop = new AbortController();
+  const signal = options.signal ? AbortSignal.any([options.signal, stop.signal]) : stop.signal;
+  const ask = async (url: string): Promise<{ metadata: T } | "miss" | "blocked"> => {
     let sent: Awaited<ReturnType<typeof sendRequest>>;
     try {
-      sent = await sendRequest(url, options, { headers: { accept: "application/json" } });
+      sent = await sendRequest(
+        url,
+        { ...options, signal },
+        { headers: { accept: "application/json" } },
+      );
     } catch (error) {
       if (!(error instanceof McpAuthError) || error.code !== "network") throw error;
-      blocked = true;
-      continue;
+      return "blocked";
     }
-    const { response, signal } = sent;
+    const { response } = sent;
     if (!response.ok) {
       // The body is unread and being dropped; a failed cancel changes nothing.
       void response.body?.cancel().catch(() => {});
-      continue;
+      return "miss";
     }
-    const json = await readJson(url, response, signal, options);
-    if (json !== null && typeof json === "object") return { url, json };
+    const json = await readJson(url, response, sent.signal, { ...options, signal });
+    return json !== null && typeof json === "object" ? { metadata: check(url, json) } : "miss";
+  };
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let outcome: T | "blocked" | undefined;
+  try {
+    outcome = await new Promise<T | "blocked" | undefined>((resolve, reject) => {
+      const answers: ({ metadata: T } | { error: unknown } | "miss" | undefined)[] = urls.map(
+        () => undefined,
+      );
+      let asked = 0;
+      let blocked = false;
+      const askNext = () => {
+        clearTimeout(timer);
+        const index = asked++;
+        if (asked < urls.length)
+          timer = setTimeout(askNext, (options.timeout ?? 10_000) * SILENT_SHARE);
+        void ask(urls[index]!)
+          .catch((error: unknown) => ({ error }))
+          .then((answer) => {
+            if (answer === "blocked") {
+              blocked = true;
+              answers[index] = "miss";
+            } else {
+              answers[index] = answer;
+            }
+            let pending = false;
+            for (const entry of answers) {
+              if (entry === "miss") continue;
+              if (entry === undefined) {
+                pending = true;
+                continue;
+              }
+              if ("error" in entry) {
+                if (!pending) return reject(entry.error);
+                break;
+              }
+              return resolve(entry.metadata);
+            }
+            if (!pending) return resolve(blocked ? "blocked" : undefined);
+            if (typeof answer === "object" && "error" in answer) clearTimeout(timer);
+            else if (index === asked - 1 && asked < urls.length) askNext();
+          });
+      };
+      askNext();
+    });
+  } finally {
+    clearTimeout(timer);
+    stop.abort();
   }
-  if (blocked)
+  if (outcome === "blocked")
     throw new McpAuthError(
       "The OAuth metadata couldn't be read; the network or the browser's CORS rules blocked it.",
       "network",
     );
+  return outcome;
 }
 
 /** Sends one request under its own `timeout`, returning the signal its body must be read under. */

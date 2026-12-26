@@ -275,3 +275,35 @@ test.each([
   expect(response.status).toBe(400);
   expect(requests).toEqual([]);
 });
+
+test("a metadata URL that never answers doesn't stop the hosted sign-in", async () => {
+  const { env, requests } = world();
+  const answer = vi.mocked(globalThis.fetch).getMockImplementation()!;
+  const silent = [
+    `${host}/.well-known/oauth-protected-resource/mcp`,
+    `${host}/.well-known/oauth-authorization-server/api/auth`,
+  ];
+  const aborted: string[] = [];
+  vi.mocked(globalThis.fetch).mockImplementation((input, init) => {
+    const target =
+      typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (silent.includes(target))
+      return new Promise((_, reject) => {
+        init!.signal!.addEventListener("abort", () => {
+          aborted.push(target);
+          reject(init!.signal!.reason);
+        });
+      });
+    if (target === `${host}/.well-known/oauth-protected-resource`)
+      return Promise.resolve(Response.json({ resource: url, authorization_servers: [issuer] }));
+    if (target === `${host}/.well-known/openid-configuration/api/auth`)
+      return answer(silent[1]!, init);
+    return answer(input, init);
+  });
+  expect(await probeSignIn(url, env)).toMatchObject({
+    state: "ready",
+    discovery: { hosted: true, authorizationServer: { issuer } },
+  });
+  expect(aborted).toEqual(silent);
+  expect(requests).not.toContain(`${issuer}/token`);
+}, 15_000);
