@@ -543,3 +543,39 @@ test("renewal rechecks read-only hints when the server reuses its session ID", a
   await expect(call()).rejects.toThrow("read-only");
   expect(restriction()).toContain("read-only");
 });
+
+test.each([
+  [
+    "changed its schema",
+    { ...readOnly("look"), inputSchema: { type: "object", properties: { id: {} } } },
+    "Refresh the catalog",
+  ],
+  ["lost its read-only mark", { name: "look" }, "Inspection only"],
+])("a sent call says it probably did not run when the tool also %s", async (_, tool, next) => {
+  const { server, restart, sent, call } = await openSessions();
+  restart("b");
+  server.tools = [tool];
+  const error = await call().catch(String);
+  expect(error).toContain("probably did not run");
+  expect(error).toContain(next);
+  // Run cannot send the call until the visitor sees the new tool.
+  expect(error).not.toContain("Press Run tool");
+  await expect(call()).rejects.toThrow(next);
+  await expect(call()).rejects.not.toThrow("probably did not run");
+  expect(sent().filter((method) => method === "tools/call")).toHaveLength(1);
+});
+
+test("a list that lands after another request renewed the session is checked again by the next call", async () => {
+  const { server, restart, sent, read, list, call, restriction } = await openSessions();
+  const held = Promise.withResolvers<void>();
+  server.delayList = held.promise;
+  const pending = list("tools");
+  await vi.waitFor(() => expect(sent().filter((m) => m === "tools/list")).toHaveLength(2));
+  restart("b");
+  await read();
+  held.resolve();
+  await pending;
+  expect(restriction()).toBeUndefined();
+  await call();
+  expect(sent().slice(-2)).toEqual(["tools/list", "tools/call"]);
+});
