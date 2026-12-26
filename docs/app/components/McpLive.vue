@@ -130,6 +130,9 @@ const runAs = ref([props.connection.id]);
 // Shallow so multi-megabyte tool responses are never wrapped in deep Vue proxies.
 const results = shallowRef<Record<string, Result>>({});
 const metadataOpen = ref(false);
+watch(formKey, () => {
+  metadataOpen.value = false;
+});
 
 let batch: AbortController | undefined;
 

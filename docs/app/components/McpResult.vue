@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- the result viewer also renders in a standalone iframe
-import { computed, reactive, ref, useTemplateRef } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef } from "vue";
 import { Tabs, TabsItem } from "comark-tabs/vue";
 import { Pre } from "comark-code/vue";
 import type { McpOutcome } from "../lib/client";
@@ -13,13 +13,25 @@ const root = useTemplateRef<HTMLElement>("root");
 const pretty = ref(false);
 // Defer building hidden JSON/Request trees and megabyte strings until the visitor switches to those tabs.
 const opened = reactive({ json: false, request: false });
+let tabObserver: MutationObserver | undefined;
 function syncTabs() {
-  queueMicrotask(() => {
-    const tabs = root.value?.querySelectorAll(".ct-tab");
-    if (tabs?.[1]?.getAttribute("aria-selected") === "true") opened.json = true;
-    if (tabs?.[2]?.getAttribute("aria-selected") === "true") opened.request = true;
-  });
+  const tabs = root.value?.querySelectorAll(".ct-tab");
+  if (tabs?.[1]?.getAttribute("aria-selected") === "true") opened.json = true;
+  if (tabs?.[2]?.getAttribute("aria-selected") === "true") opened.request = true;
+  if (opened.json && opened.request) tabObserver?.disconnect();
 }
+onMounted(() => {
+  syncTabs();
+  if (!root.value || typeof MutationObserver === "undefined") return;
+  // comark-tabs flips aria-selected in a bubbling document listener, so observe the attribute directly.
+  tabObserver = new MutationObserver(syncTabs);
+  tabObserver.observe(root.value, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["aria-selected"],
+  });
+});
+onBeforeUnmount(() => tabObserver?.disconnect());
 const data = computed(() => props.outcome.error ?? props.outcome.result ?? {});
 const failed = computed(() => props.outcome.error || props.outcome.result?.isError);
 // The viewer re-renders on every keystroke in the arguments, and these strings can be megabytes.
@@ -40,7 +52,7 @@ const text = computed(() => {
 </script>
 
 <template>
-  <div ref="root" class="mc-result" @click="syncTabs" @keydown="syncTabs">
+  <div ref="root" class="mc-result">
     <span role="status" :class="failed ? 's-error' : 's-ok'">
       <McpStatusIcon :status="failed ? 'error' : 'ok'" />
       {{ outcome.error ? "Protocol error" : failed ? "Tool error" : "OK" }}

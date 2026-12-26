@@ -1145,10 +1145,11 @@ it("drops a partial list with its account", async () => {
 
 it("defers JSON tab serialization and paginates large JSON trees", async () => {
   const rows = Array.from({ length: 250 }, (_, i) => ({ id: i }));
-  const call = vi.fn(async () => ({
+  const outcome = {
     durationMs: 12,
     result: { content: [{ type: "text", text: "summary" }], structuredContent: { rows } },
-  }));
+  };
+  const call = vi.fn(async () => outcome);
   const { root, ready, click } = mount({
     client: {
       connections: [account],
@@ -1163,15 +1164,20 @@ it("defers JSON tab serialization and paginates large JSON trees", async () => {
     await vi.waitFor(() => expect(root.querySelector(".mc-result")).toBeTruthy());
     // Formatted tab renders `text` without serializing the hidden JSON tab or mounting McpJson.
     expect(root.querySelector(".mc-result .mc-json")).toBeNull();
-    expect(stringify.mock.calls.some(([value]) => value === call.mock.results[0]?.value)).toBe(
-      false,
-    );
+    expect(stringify.mock.calls.some(([value]) => value === outcome.result)).toBe(false);
+    // Simulate comark-tabs updating aria-selected on a real pointer click or ArrowRight press.
+    const tabButtons = root.querySelectorAll<HTMLButtonElement>(".mc-result .ct-tab");
+    tabButtons[0]!.setAttribute("aria-selected", "false");
+    tabButtons[1]!.setAttribute("aria-selected", "true");
+    await vi.waitFor(() => expect(root.querySelector(".mc-result .mc-json")).toBeTruthy());
+    expect(stringify.mock.calls.some(([value]) => value === outcome.result)).toBe(true);
+    tabButtons[1]!.setAttribute("aria-selected", "false");
+    tabButtons[2]!.setAttribute("aria-selected", "true");
+    const panels = root.querySelectorAll(".mc-result [role=tabpanel]");
+    await vi.waitFor(() => expect(panels[2]!.querySelector("code")).toBeTruthy());
   } finally {
     stringify.mockRestore();
   }
-  const tabButtons = root.querySelectorAll<HTMLButtonElement>(".mc-result .ct-tab");
-  tabButtons[1]!.click();
-  await vi.waitFor(() => expect(root.querySelector(".mc-result .mc-json")).toBeTruthy());
   const rowsBtn = [...root.querySelectorAll<HTMLButtonElement>(".mc-result .mc-json button")].find(
     (b) => b.textContent?.includes("rows"),
   )!;
