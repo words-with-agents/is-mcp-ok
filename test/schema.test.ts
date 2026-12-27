@@ -109,6 +109,15 @@ test("draft07 checks enum uniqueness in linear time for primitives and still cat
   expect(draft07Errors({ enum: ["a", "b", "a"] })).toEqual([
     "/enum must NOT have duplicate items (items ## 0 and 2 are identical)",
   ]);
+  expect(draft07Errors({ enum: [1, 2, 1, 2] })).toEqual([
+    "/enum must NOT have duplicate items (items ## 1 and 3 are identical)",
+  ]);
+  expect(draft07Errors({ enum: [{ a: 1 }, 1, 1, { a: 1 }] })).toEqual([
+    "/enum must NOT have duplicate items (items ## 0 and 3 are identical)",
+  ]);
+  expect(draft07Errors({ enum: [{ a: 1 }, { a: 1 }, 1, 1] })).toEqual([
+    "/enum must NOT have duplicate items (items ## 2 and 3 are identical)",
+  ]);
   expect(draft07Errors({ enum: [0, -0] })).toEqual([
     "/enum must NOT have duplicate items (items ## 0 and 1 are identical)",
   ]);

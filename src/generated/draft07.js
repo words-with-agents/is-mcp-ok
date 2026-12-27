@@ -3,21 +3,31 @@
 function duplicatePair(items) {
   const seen = new Map();
   const objects = [];
+  let bestI = -1;
+  let bestJ = -1;
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
     if (item !== null && typeof item === "object") {
-      for (let k = 0; k < objects.length; k++) {
-        const j = objects[k];
-        if (equal(item, items[j])) return [j, i];
-      }
       objects.push(i);
     } else {
       const j = seen.get(item);
-      if (j !== undefined) return [j, i];
+      if (j !== undefined) {
+        bestI = i;
+        bestJ = j;
+      }
       seen.set(item, i);
     }
   }
-  return undefined;
+  for (let a = objects.length; a--; ) {
+    const i = objects[a];
+    if (i <= bestI) break;
+    const item = items[i];
+    for (let b = a; b--; ) {
+      const j = objects[b];
+      if (equal(item, items[j])) return [j, i];
+    }
+  }
+  return bestI >= 0 ? [bestJ, bestI] : undefined;
 }
 // fast-deep-equal 3.1.3, MIT License, Copyright (c) 2017 Evgeny Poberezkin.
 function equal(a, b) {
