@@ -146,25 +146,29 @@ async function check(
 
 const SAVED_LIST_EXAMPLE = "tools-list.json";
 
+async function isFirstRunFile(file: string): Promise<boolean> {
+  try {
+    return (await stat(file)).isFile();
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return false;
+    fail(`Cannot read ${file}.`, "Check its permissions and run npx is-mcp-ok again.");
+  }
+}
+
 async function firstRunTarget(): Promise<string> {
   for (const file of ["tools.json", SAVED_LIST_EXAMPLE]) {
-    const hasList = await stat(file).then(
-      (entry) => entry.isFile(),
-      (error: unknown) => {
-        if (errorCode(error) === "ENOENT") return false;
-        fail(`Cannot read ${file}.`, `Check its permissions and run npx is-mcp-ok ${file}.`);
-      },
-    );
-    if (hasList) return file;
+    if (await isFirstRunFile(file)) return file;
   }
 
-  const config = await readFile(".mcp.json", "utf8").catch((error: unknown) => {
-    if (errorCode(error) === "ENOENT") return undefined;
-    fail(
-      "Cannot read .mcp.json.",
-      `Run npx is-mcp-ok ${SAVED_LIST_EXAMPLE} with a saved tools/list file.`,
-    );
-  });
+  const config = (await isFirstRunFile(".mcp.json"))
+    ? await readFile(".mcp.json", "utf8").catch((error: unknown) => {
+        if (errorCode(error) === "ENOENT") return undefined;
+        fail(
+          "Cannot read .mcp.json.",
+          `Run npx is-mcp-ok ${SAVED_LIST_EXAMPLE} with a saved tools/list file.`,
+        );
+      })
+    : undefined;
   const commands: string[] = [];
   if (config !== undefined) {
     const parsed: unknown = parseInput(
