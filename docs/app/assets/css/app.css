@@ -1210,11 +1210,11 @@
 }
 :where(.ismcpok) .mc-drop[data-over] {
   border-color: var(--acc);
-  background: var(--acc-tint);
+  background: var(--muted);
 }
 @media (hover: hover) and (pointer: fine) {
   :where(.ismcpok) .mc-drop:hover {
-    background: var(--acc-tint);
+    background: var(--muted);
   }
 }
 :where(.ismcpok) #session-error summary {
