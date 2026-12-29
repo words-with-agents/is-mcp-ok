@@ -28,13 +28,38 @@ export async function openSessionLink(hash: string): Promise<McpSessionOutcome> 
 /** A dropped or picked `mcp-session.json`. */
 export async function openSessionFile(file: Blob): Promise<McpSessionOutcome> {
   if (file.size > MAX_FILE_BYTES)
-    return { state: "invalid", errors: [`The file is over ${MAX_FILE_BYTES / 1024 / 1024} MB.`] };
+    return {
+      state: "invalid",
+      errors: [
+        `This file is too large. Choose a file up to ${MAX_FILE_BYTES / 1024 / 1024} MiB or run npx is-mcp-ok mcp-session.json locally.`,
+      ],
+    };
+  let text: string;
+  try {
+    text = await file.text();
+  } catch {
+    // A selected file can move or become unreadable before the browser opens it.
+    return {
+      state: "invalid",
+      errors: [
+        "The browser couldn't read the file. Check that it's available on this device and try again.",
+      ],
+    };
+  }
   let value: unknown;
   try {
-    value = JSON.parse(await file.text());
+    value = JSON.parse(text);
   } catch {
     // JSON.parse's message quotes the text around the error, which can be an answer.
-    return { state: "invalid", errors: ["The file isn't JSON."] };
+    return { state: "invalid", errors: ["Fix the invalid JSON and choose the file again."] };
   }
-  return outcome(checkMcpSession(value));
+  const checked = checkMcpSession(value);
+  if (!checked.ok) {
+    const [first, ...rest] = checked.errors;
+    return {
+      state: "invalid",
+      errors: [`${first} Correct the file and choose it again.`, ...rest],
+    };
+  }
+  return outcome(checked);
 }
