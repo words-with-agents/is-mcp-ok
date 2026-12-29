@@ -50,11 +50,13 @@ type Report = McpReport & {
 const CLOSE_GRACE_MS = 1_000;
 
 export async function run(argv: string[]): Promise<number> {
-  const out = startOut<Report | McpAnswer>(argv);
+  let out = startOut<Report | McpAnswer>(argv);
   const closing = new AbortController();
   try {
     checkReaderFlags(argv);
-    return await check(out, argv, closing.signal);
+    const discovered = argv.length ? undefined : await firstRunTarget();
+    if (discovered) out = startOut<Report | McpAnswer>([discovered]);
+    return await check(out, argv, closing.signal, discovered);
   } catch (error) {
     return out.fail(error);
   } finally {
@@ -107,6 +109,7 @@ async function check(
   out: Out<Report | McpAnswer>,
   argv: string[],
   closeSignal: AbortSignal,
+  discovered?: string,
 ): Promise<number> {
   const { values, positionals } = parseCheckArgs(argv);
   if (values.help) {
@@ -121,7 +124,7 @@ async function check(
     return out.end(await checkResult(out, values, positionals, argv, values.tool));
   if (values.tools !== undefined) fail("--tools goes with --tool, to check one tools/call result");
   if (values.web) return printLink(values, positionals, closeSignal);
-  if (argv.length === 0) positionals.push(await firstRunTarget());
+  if (discovered) positionals.push(discovered);
   const { status, verdict, markdown } = await checkReport(
     out,
     values,
@@ -174,9 +177,12 @@ async function firstRunTarget(): Promise<string> {
         if (!isRecord(server) || typeof server.url !== "string" || server.headers) continue;
         const url = parseMcpEndpoint(server.url);
         if (!url || url.username || url.password || url.search || url.hash) continue;
-        // Remote URLs can carry credentials in their paths.
-        if (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
-          commands.push(`npx is-mcp-ok ${quote(url.href)}`);
+        if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) continue;
+        // Even loopback servers can use a secret path as a credential.
+        const target = ["/", "/mcp", "/mcp/", "/sse", "/sse/"].includes(url.pathname)
+          ? url.href
+          : `${url.origin}/<path-from-.mcp.json>`;
+        commands.push(`npx is-mcp-ok ${quote(target)}`);
       }
     }
   }

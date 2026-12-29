@@ -135,6 +135,18 @@ describe("is-mcp-ok", () => {
     expect(result.stdout).toContain("1 tool");
   });
 
+  it("includes the discovered list in a truncated agent report's rerun", async () => {
+    const cwd = await mkdtemp(join(scratch, "first-run-"));
+    const tools = Array.from({ length: 250 }, (_, index) => ({
+      name: `invalid name ${index}`,
+      inputSchema: { type: "object" },
+    }));
+    await writeFile(join(cwd, "tools.json"), JSON.stringify({ tools }));
+
+    const result = await runIn(cwd, AGENT);
+    expect(result.stdout).toContain("rerun: is-mcp-ok tools.json --full");
+  });
+
   it("checks tools.json first and names it in the error if it is not a tools list", async () => {
     const cwd = await mkdtemp(join(scratch, "first-run-"));
     const documented = join(cwd, "tools.json");
@@ -153,7 +165,7 @@ describe("is-mcp-ok", () => {
     expect(invalid.stderr).not.toContain("    at ");
   });
 
-  it("suggests explicit commands for local MCP endpoints without printing headers", async () => {
+  it("suggests local commands without printing headers or private paths", async () => {
     const cwd = await mkdtemp(join(scratch, "first-run-"));
     await writeFile(
       join(cwd, ".mcp.json"),
@@ -161,6 +173,7 @@ describe("is-mcp-ok", () => {
         mcpServers: {
           local: { url: `${base}/mcp` },
           authenticated: { url: `${base}/private`, headers: { Authorization: TOKEN } },
+          privatePath: { url: `${base}/mcp/${TOKEN}` },
           remote: { url: `https://example.invalid/${TOKEN}` },
         },
       }),
