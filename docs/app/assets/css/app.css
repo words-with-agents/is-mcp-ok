@@ -1168,25 +1168,69 @@
 }
 
 /* ─── The session page: a dropped file or a link's session ─── */
+:where(.ismcpok) .mc-session {
+  max-width: 720px;
+}
+:where(.ismcpok) .mc-session-file,
+:where(.ismcpok) #session-error {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+:where(.ismcpok) #session-error strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--s-error);
+}
 :where(.ismcpok) .mc-drop {
+  position: relative;
   display: grid;
   justify-items: center;
   gap: 10px;
-  padding: 40px 20px;
+  padding: 28px 16px;
   border: 1px dashed var(--input);
   border-radius: 10px;
   text-align: center;
+}
+:where(.ismcpok) .mc-drop input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+:where(.ismcpok) .mc-drop:has(:focus-visible) {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+:where(.ismcpok) .mc-drop:has([aria-invalid="true"]) {
+  border-color: var(--s-error);
 }
 :where(.ismcpok) .mc-drop[data-over] {
   border-color: var(--acc);
   background: var(--acc-tint);
 }
+@media (hover: hover) and (pointer: fine) {
+  :where(.ismcpok) .mc-drop:hover {
+    background: var(--acc-tint);
+  }
+}
+:where(.ismcpok) #session-error summary {
+  cursor: pointer;
+  padding-block: 12px;
+}
+:where(.ismcpok) #session-error .mono,
+:where(.ismcpok) .mc-errors {
+  font: 400 13px/1.5 var(--font-mono);
+}
 :where(.ismcpok) .mc-errors {
   display: grid;
   gap: 4px;
   margin: 0;
-  padding-left: 18px;
-  font: 400 12.5px var(--font-mono);
+  padding: 0;
+  list-style: none;
 }
 
 /* A report link's checking state, in the static page before the app runs: the report's layout, in place of the form. */
