@@ -33,7 +33,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       # ci.yml already runs the checks and tests; this job only builds what it publishes.
       - run: pnpm build
       - run: pnpm dlx pkg-pr-new@0.0.95 publish --pnpm
