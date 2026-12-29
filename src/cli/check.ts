@@ -1,4 +1,4 @@
-import { appendFile, readFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile, stat, writeFile } from "node:fs/promises";
 import { text as readStream } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 import { failure, FailureError, readerFlags, type DiagnosticRecord, type Out } from "readerly";
@@ -22,6 +22,7 @@ import {
   isUrl,
   percent,
   plural,
+  quote,
   logSections,
   rerunWith,
   checkReaderFlags,
@@ -49,11 +50,13 @@ type Report = McpReport & {
 const CLOSE_GRACE_MS = 1_000;
 
 export async function run(argv: string[]): Promise<number> {
-  const out = startOut<Report | McpAnswer>(argv);
+  let out = startOut<Report | McpAnswer>(argv);
   const closing = new AbortController();
   try {
     checkReaderFlags(argv);
-    return await check(out, argv, closing.signal);
+    const discovered = argv.length ? undefined : await firstRunTarget();
+    if (discovered) out = startOut<Report | McpAnswer>([discovered]);
+    return await check(out, argv, closing.signal, discovered);
   } catch (error) {
     return out.fail(error);
   } finally {
@@ -106,6 +109,7 @@ async function check(
   out: Out<Report | McpAnswer>,
   argv: string[],
   closeSignal: AbortSignal,
+  discovered?: string,
 ): Promise<number> {
   const { values, positionals } = parseCheckArgs(argv);
   if (values.help) {
@@ -120,6 +124,7 @@ async function check(
     return out.end(await checkResult(out, values, positionals, argv, values.tool));
   if (values.tools !== undefined) fail("--tools goes with --tool, to check one tools/call result");
   if (values.web) return printLink(values, positionals, closeSignal);
+  if (discovered) positionals.push(discovered);
   const { status, verdict, markdown } = await checkReport(
     out,
     values,
@@ -139,6 +144,63 @@ async function check(
   return out.end({ status, summary: verdict });
 }
 
+const SAVED_LIST_EXAMPLE = "tools-list.json";
+
+async function isFirstRunFile(file: string): Promise<boolean> {
+  try {
+    return (await stat(file)).isFile();
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return false;
+    fail(`Cannot read ${file}.`, "Check its permissions and run npx is-mcp-ok again.");
+  }
+}
+
+async function firstRunTarget(): Promise<string> {
+  for (const file of ["tools.json", SAVED_LIST_EXAMPLE]) {
+    if (await isFirstRunFile(file)) return file;
+  }
+
+  const config = (await isFirstRunFile(".mcp.json"))
+    ? await readFile(".mcp.json", "utf8").catch((error: unknown) => {
+        if (errorCode(error) === "ENOENT") return undefined;
+        fail(
+          "Cannot read .mcp.json.",
+          `Run npx is-mcp-ok ${SAVED_LIST_EXAMPLE} with a saved tools/list file.`,
+        );
+      })
+    : undefined;
+  const commands: string[] = [];
+  if (config !== undefined) {
+    const parsed: unknown = parseInput(
+      config,
+      () => fail(".mcp.json is not valid JSON.", "Fix the file and run npx is-mcp-ok again."),
+      (input) => input,
+    );
+    if (isRecord(parsed) && isRecord(parsed.mcpServers)) {
+      for (const server of Object.values(parsed.mcpServers)) {
+        if (!isRecord(server) || typeof server.url !== "string" || server.headers) continue;
+        const url = parseMcpEndpoint(server.url);
+        if (!url || url.username || url.password || url.search || url.hash) continue;
+        if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) continue;
+        // Even loopback servers can use a secret path as a credential.
+        const target = ["/", "/mcp", "/mcp/", "/sse", "/sse/"].includes(url.pathname)
+          ? url.href
+          : `${url.origin}/<path-from-.mcp.json>`;
+        commands.push(`npx is-mcp-ok ${quote(target)}`);
+      }
+    }
+  }
+  if (commands.length)
+    fail(
+      "Choose an MCP server from .mcp.json.",
+      `Run ${commands.map((command) => `\`${command}\``).join(" or ")}.`,
+    );
+  fail(
+    "Pass an MCP server URL or a saved tools/list JSON file.",
+    `Save a tools/list response as ${SAVED_LIST_EXAMPLE} and run \`npx is-mcp-ok ${SAVED_LIST_EXAMPLE}\`.`,
+  );
+}
+
 const PAGE_GRACE_MS = 2_000;
 
 async function checkReport(
@@ -152,6 +214,7 @@ async function checkReport(
   if (positionals.length !== 1 || target === undefined)
     fail(`Expected one MCP server URL or tools/list file, got ${positionals.length}`);
 
+  const rerunArgs = argv.length ? argv : [target];
   const clients = parseClients(values.client);
   const standard = values["copilot-studio-standard"];
   if (standard && clients && !clients.includes("copilot-studio"))
@@ -198,7 +261,7 @@ async function checkReport(
     : undefined;
   const { session: list, refused } =
     endpoint === undefined
-      ? { session: await readSession(target), refused: undefined }
+      ? { session: await readSession(target, undefined, argv.length === 0), refused: undefined }
       : await readServer(target, endpoint, headers, values, closeSignal, reading.resolve).catch(
           (error: unknown) => {
             pageCheck.abort();
@@ -255,10 +318,10 @@ async function checkReport(
     baseline && report.budgetDiff ? renderBudgetDiff(report.budgetDiff, baseline.file) : [],
   ]);
   if (report.diagnostics.length && !out.profile.full)
-    out.next(rerunWith(argv, "--full"), `adds each code's link to ${DOCS}`);
+    out.next(rerunWith(rerunArgs, "--full"), `adds each code's link to ${DOCS}`);
   if (report.copilotStudioStandardBreaks && !standard)
     out.next(
-      rerunWith(argv, "--copilot-studio-standard"),
+      rerunWith(rerunArgs, "--copilot-studio-standard"),
       "fails on what breaks Copilot Studio's standard harness",
     );
   if (
@@ -267,7 +330,7 @@ async function checkReport(
     list.tools.some((tool) => tool.annotations?.readOnlyHint === true)
   )
     out.next(
-      rerunWith(argv, "--call <samples.json>"),
+      rerunWith(rerunArgs, "--call <samples.json>"),
       "calls the read-only tools in samples.json and checks their answers",
     );
   if (!url && list.calls?.length)
@@ -563,14 +626,15 @@ function renderBudgetDiff(diff: McpBudgetDiff, baseline: string): string[] {
 }
 
 /** A tools/list or session file, as `is-mcp-ok <file>` reads it. */
-async function readSession(path: string, flag?: string): Promise<McpSession> {
+async function readSession(path: string, flag?: string, discovered = false): Promise<McpSession> {
   const named = flag ? `${flag} ${path}` : path;
-  const checked = parseInput(
-    await readInputFile(path, named),
-    (message) => fail(`${named} is not a tools/list or session: ${message}`),
-    checkMcpSession,
-  );
-  if (!checked.ok) fail(`${named} is not a tools/list or session: ${checked.errors.join(" ")}`);
+  const invalid = (message: string): never =>
+    fail(
+      `${named} is not a tools/list or session: ${message}`,
+      discovered ? `Fix the file and run npx is-mcp-ok ${path}.` : undefined,
+    );
+  const checked = parseInput(await readInputFile(path, named), invalid, checkMcpSession);
+  if (!checked.ok) return invalid(checked.errors.join(" "));
   return checked.session;
 }
 
