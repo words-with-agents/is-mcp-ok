@@ -375,16 +375,25 @@ export function createRequester(
     onPage?: (items: T[]) => void,
   ): Promise<T[]> {
     const items: T[] = [];
+    const seen = new Set<string>();
     let cursor: string | undefined;
     const maxPages = options.maxPages ?? 40;
     for (let page = 0; page < maxPages; page++) {
-      cursor = await request(method, cursor ? { cursor } : {}, (result) => {
+      cursor = await request(method, cursor === undefined ? {} : { cursor }, (result) => {
         if (!isRecord(result) || !Array.isArray(result[key]))
           throw new TypeError(`The server's ${method} result has no \`${key}\` array.`);
+        const { nextCursor } = result;
+        if (nextCursor !== undefined) {
+          if (typeof nextCursor !== "string")
+            throw new TypeError(`The server's ${method} returned a non-string cursor.`);
+          if (seen.has(nextCursor))
+            throw new TypeError(`The server's ${method} repeated a cursor.`);
+          seen.add(nextCursor);
+        }
         for (const item of parse(result[key])) items.push(item);
-        return typeof result.nextCursor === "string" ? result.nextCursor : undefined;
+        return nextCursor;
       });
-      if (!cursor) return items;
+      if (cursor === undefined) return items;
       onPage?.([...items]);
     }
     throw new McpFetchError(

@@ -311,6 +311,34 @@ test("names is-mcp-ok in initialize unless given another clientInfo", async () =
   ]);
 });
 
+test("sends an empty cursor unchanged and stops only when the cursor is absent", async () => {
+  const url = await toolsServer((cursor, response, id) => {
+    if (cursor === undefined) return json(response, id, { tools: [], nextCursor: "" });
+    json(response, id, { tools: [{ name: "last" }] });
+  });
+  expect((await fetchMcpToolList(url)).tools).toEqual([{ name: "last" }]);
+});
+
+test("rejects a malformed cursor instead of returning a partial list", async () => {
+  const url = await toolsServer((cursor, response, id) => {
+    json(response, id, {
+      tools: [{ name: "search" }],
+      nextCursor: cursor === undefined ? "n" : 123,
+    });
+  });
+  await expect(fetchMcpToolList(url)).rejects.toMatchObject({ reason: "invalid-response" });
+});
+
+test("stops a cursor cycle before requesting a page twice", async () => {
+  const seen: (string | undefined)[] = [];
+  const url = await toolsServer((cursor, response, id) => {
+    seen.push(cursor);
+    json(response, id, { tools: [], nextCursor: cursor === "a" ? "b" : "a" });
+  });
+  await expect(fetchMcpToolList(url)).rejects.toMatchObject({ reason: "invalid-response" });
+  expect(seen).toEqual([undefined, "a", "b"]);
+});
+
 test("stops after maxPages tools/list pages, 40 by default", async () => {
   let pages = 0;
   const url = await toolsServer((cursor, response, id) => {
@@ -735,7 +763,8 @@ function openStreams(pull?: (controller: ReadableStreamDefaultController<Uint8Ar
   const fetch: typeof globalThis.fetch = async (_url, init) => {
     const message = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
     if (message.method === "notifications/initialized") return new Response(null, { status: 202 });
-    const result = message.method === "initialize" ? initialize : { tools: [], nextCursor: "next" };
+    const result =
+      message.method === "initialize" ? initialize : { tools: [], nextCursor: String(message.id) };
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
         open.add(message.id);
