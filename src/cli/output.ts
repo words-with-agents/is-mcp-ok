@@ -104,7 +104,7 @@ function redact(argv: readonly string[]): string[] {
 
 export const isUrl = (value: string) => URL_PATTERN.test(value);
 
-const quote = (arg: string) =>
+export const quote = (arg: string) =>
   /^[\w@%+=:,./-]+$/u.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`;
 
 /**
@@ -117,10 +117,8 @@ export function rerunWith(argv: readonly string[], flags: string) {
 }
 
 /** A bad flag or input: exit 2, printed in the reader's format. */
-export function usageError(message: string): never {
-  throw new FailureError(
-    failure("usage", message, { fix: `Run ${TOOL} --help for every option.` }),
-  );
+export function usageError(message: string, fix = `Run ${TOOL} --help for every option.`): never {
+  throw new FailureError(failure("usage", message, { fix }));
 }
 
 const subject = (tool: string | undefined) => tool ?? "server";

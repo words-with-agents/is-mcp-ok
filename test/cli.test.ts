@@ -48,15 +48,19 @@ const ACTIONS = {
 
 // Async, so the test's own HTTP server can answer while the CLI runs.
 const runAs = (reader: Record<string, string | undefined>, ...args: string[]) =>
-  new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
+  runIn(process.cwd(), reader, args);
+
+function runIn(cwd: string, reader: Record<string, string | undefined>, args: string[] = []) {
+  return new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
     execFile(
       process.execPath,
       [cli, ...args],
-      { encoding: "utf8", env: { ...process.env, ...reader } },
+      { cwd, encoding: "utf8", env: { ...process.env, ...reader } },
       (error, stdout, stderr) =>
         resolve({ status: error ? (error.code as number) : 0, stdout, stderr }),
     );
   });
+}
 const run = (...args: string[]) => runAs(PIPE, ...args);
 
 const TOKEN = "s3cret-token-value";
@@ -113,6 +117,61 @@ async function writeList(name: string, input: unknown): Promise<string> {
 }
 
 describe("is-mcp-ok", () => {
+  it("gives a saved-list command when invoked in an empty folder", async () => {
+    const cwd = await mkdtemp(join(scratch, "first-run-"));
+
+    const result = await runIn(cwd, PIPE);
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("npx is-mcp-ok tools-list.json");
+  });
+
+  it("checks a saved tools list on a bare invocation", async () => {
+    const cwd = await mkdtemp(join(scratch, "first-run-"));
+    await writeFile(join(cwd, "tools-list.json"), JSON.stringify({ tools: [search] }));
+
+    const result = await runIn(cwd, PIPE);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("1 tool");
+  });
+
+  it("checks tools.json first and names it in the error if it is not a tools list", async () => {
+    const cwd = await mkdtemp(join(scratch, "first-run-"));
+    const documented = join(cwd, "tools.json");
+    await writeFile(join(cwd, "tools-list.json"), JSON.stringify({ tools: [search, search] }));
+    await writeFile(documented, JSON.stringify({ tools: [search] }));
+
+    const result = await runIn(cwd, PIPE);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("for tools.json: 1 tool");
+
+    await writeFile(documented, "{}");
+    const invalid = await runIn(cwd, PIPE);
+    expect(invalid.status).toBe(2);
+    expect(invalid.stderr).toContain("tools.json is not a tools/list or session");
+    expect(invalid.stderr).toContain("npx is-mcp-ok tools.json");
+    expect(invalid.stderr).not.toContain("    at ");
+  });
+
+  it("suggests explicit commands for local MCP endpoints without printing headers", async () => {
+    const cwd = await mkdtemp(join(scratch, "first-run-"));
+    await writeFile(
+      join(cwd, ".mcp.json"),
+      JSON.stringify({
+        mcpServers: {
+          local: { url: `${base}/mcp` },
+          authenticated: { url: `${base}/private`, headers: { Authorization: TOKEN } },
+          remote: { url: `https://example.invalid/${TOKEN}` },
+        },
+      }),
+    );
+
+    const result = await runIn(cwd, PIPE);
+    expect(result.status).toBe(2);
+    expect(result.stdout + result.stderr).toContain(`\`npx is-mcp-ok ${base}/mcp\``);
+    expect(result.stdout + result.stderr).not.toContain(TOKEN);
+    expect(result.stdout + result.stderr).not.toContain(`${base}/private`);
+  });
   it("--json on a tools/list file gives checkMcpToolList's diagnostics with the matrix", async () => {
     const result = await run(fixture, "--json");
     expect(result.stderr).toBe("");
@@ -366,7 +425,6 @@ describe("is-mcp-ok", () => {
   });
 
   it.each([
-    [[], "Expected one"],
     [["missing.json"], "no such file"],
     [[fixture, "--client", "nope"], "Unknown client nope"],
     [[fixture, "--max-warnings", "x"], "--max-warnings"],
