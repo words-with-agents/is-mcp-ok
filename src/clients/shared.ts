@@ -119,6 +119,8 @@ export function droppedConstraintsHit(
   traversed: ReadonlySet<string>,
   descriptionsReachModel = true,
   context?: McpListContext,
+  /** Subschemas the client removes whole, by pointer from the schema root. */
+  removed?: ReadonlySet<string>,
 ) {
   const nodes = cachedSchemaNodes(tool.inputSchema, context);
   const memo: MentionMemo = new Map();
@@ -126,7 +128,11 @@ export function droppedConstraintsHit(
   const pointers: string[] = [];
   for (let index = 0; index < nodes.length;) {
     const node = nodes[index]!;
-    if (node.keyword !== undefined && !traversed.has(node.keyword)) {
+    // A dropped keyword is reported itself, so nothing inside it is.
+    if (
+      (node.keyword !== undefined && (!traversed.has(node.keyword) || dropped.has(node.keyword))) ||
+      removed?.has(node.pointer)
+    ) {
       index = node.subtreeEnd;
       continue;
     }
@@ -137,7 +143,7 @@ export function droppedConstraintsHit(
       if (!dropped.has(keyword)) continue;
       const value = schema[keyword];
       if (schema.type === "integer" && isSafeIntegerBound(keyword, value)) continue;
-      if (isVacuousSizeMinimum(keyword, value)) continue;
+      if (isVacuousSizeMinimum(keyword, value) || allowsEverything(keyword, value)) continue;
       texts ??= proseTexts(tool, node, descriptionsReachModel);
       if (statedIn(texts, keyword, value, memo)) continue;
       keywords.add(keyword);
@@ -147,7 +153,7 @@ export function droppedConstraintsHit(
   if (!pointers.length) return;
   return {
     message: `${action} \`${[...keywords].join("`, `")}\` from the schema of \`${tool.name}\`: ${listPointers(pointers)}.`,
-    fix: "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+    fix: "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
     pointer: pointers[0],
     affectedPointers: pointers,
   };
@@ -236,6 +242,29 @@ function isVacuousSizeMinimum(keyword: string, value: unknown): boolean {
     value === 0
   );
 }
+
+/** Whether a keyword that holds schemas rejects nothing, such as Zod's `propertyNames: { type: "string" }`. */
+function allowsEverything(keyword: string, value: unknown): boolean {
+  if (!SCHEMA_HOLDERS.has(keyword)) return false;
+  if (typeof value !== "object" || value === null) return value === true;
+  const keys = Object.keys(value);
+  return (
+    keys.length === 0 ||
+    (keyword === "propertyNames" && keys.length === 1 && isRecord(value) && value.type === "string")
+  );
+}
+
+const SCHEMA_HOLDERS = new Set([
+  "patternProperties",
+  "propertyNames",
+  "prefixItems",
+  "dependentRequired",
+  "dependentSchemas",
+  "dependencies",
+  "unevaluatedProperties",
+  "unevaluatedItems",
+  "additionalItems",
+]);
 
 // Known date patterns described by `YYYY-MM-DD`.
 const DATE_PATTERNS = new Set([
