@@ -70,7 +70,7 @@ error MCP0005  tools.json  get_order: order id left out or failing in Claude Cod
 ### MCP0007
 
 - **Severity:** `warn` or `info`
-- **Reported when:** A client renames the tool, replaces an empty description, reads an `enum` or an open type as a string, or flattens a root combinator.
+- **Reported when:** A client renames the tool, replaces an empty description, reads an `enum` or an open type as a string, changes the text of an `enum`, or flattens a root combinator.
 - **Why it matters:** The model sees a different name, description or schema than the server sent.
 - **Clients:** [Claude Code, Codex, Cursor, VS Code, Gemini CLI, Copilot Studio](/docs/reference/clients)
 - **Fix:** Use safe short names, write a description, declare types, and keep combinators inside `properties`.
