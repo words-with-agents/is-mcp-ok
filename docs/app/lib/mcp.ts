@@ -252,15 +252,31 @@ export interface McpClientCell {
 
 export function mcpClients(r: McpCheck, client = "") {
   const rows = new Map<string | undefined, Map<string, Finding[]>>();
+  const rejected = new Map<string, Finding>();
   for (const d of r.diagnostics) {
     for (const f of d.findings) {
       if (client && f.client !== client) continue;
       const row = rows.get(d.tool) ?? new Map<string, Finding[]>();
       rows.set(d.tool, row);
       const cell = row.get(f.client) ?? [];
-      cell.push({ ...f, code: d.code, anchor: mcpAnchor(d) });
+      const finding = { ...f, code: d.code, anchor: mcpAnchor(d) };
+      cell.push(finding);
+      if (f.rule === "codex/invalid-tool" || f.rule === "gemini-cli/invalid-tool")
+        rejected.set(f.client, finding);
       row.set(f.client, cell);
     }
+  }
+  // Link inherited errors to the malformed tool without repeating every cause in every row.
+  for (const [id, cause] of rejected) {
+    const inherit = (tool: string | undefined) => {
+      const row = rows.get(tool) ?? new Map<string, Finding[]>();
+      const cell = row.get(id) ?? [];
+      if (cell.some((f) => f.rule === cause.rule)) return;
+      row.set(id, [cause, ...cell]);
+      rows.set(tool, row);
+    };
+    inherit(undefined);
+    for (const { tool } of r.matrix.tools) inherit(tool);
   }
   const status = clientStatus(r);
   const clients = r.clients

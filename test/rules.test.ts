@@ -938,6 +938,11 @@ describe("rule details", () => {
     expect(hits("vscode/duplicate-id", list)).toEqual([]);
   });
 
+  test("Claude Code treats a null draft declaration as absent", () => {
+    const input = schema({ type: "object", $schema: null, required: true });
+    expect(hits("claude-code/schema-draft-2020-12", input)).toHaveLength(1);
+  });
+
   test("Claude Code discards null root combinators before flattening", () => {
     const input = schema({ type: "object", anyOf: null });
     expect(hits("claude-code/root-combinator", input)).toEqual([]);

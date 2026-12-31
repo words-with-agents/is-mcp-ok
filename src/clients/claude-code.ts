@@ -132,11 +132,13 @@ const schemaDraft2020: McpClientRule = {
   ),
   check(tool) {
     const schema = tool.inputSchema;
-    if (!isRecord(schema) || !declaresDraft2020OrNothing(schema)) return;
+    if (!isRecord(schema)) return;
     // Claude Code removes the root keywords set to `null` before it validates.
-    const errors = draft2020Errors(
-      Object.fromEntries(Object.entries(schema).filter(([, value]) => value !== null)),
+    const normalized = Object.fromEntries(
+      Object.entries(schema).filter(([, value]) => value !== null),
     );
+    if (!declaresDraft2020OrNothing(normalized)) return;
+    const errors = draft2020Errors(normalized);
     if (!errors.length) return;
     return {
       message: `Claude Code excludes \`${tool.name}\`: its input schema is invalid against the JSON Schema draft 2020-12 meta-schema (${errors.slice(0, 3).join("; ")}).`,
