@@ -1,5 +1,11 @@
-import { CODEX_SCHEMA_MAX_BYTES } from "../codex-schema.ts";
-import type { McpClientRule } from "../types.ts";
+import {
+  CODEX_SCHEMA_MAX_BYTES,
+  DEFINITION_TABLES,
+  type CodexSchemaReduction,
+} from "../codex-schema.ts";
+import { isRecord } from "../json.ts";
+import { escapePointer } from "../schema.ts";
+import type { McpClientRule, McpTool } from "../types.ts";
 import { codexResultRules } from "./result-rules.ts";
 import {
   assumedNote,
@@ -33,6 +39,22 @@ const DROPPED_CONSTRAINTS = new Set([
   "minProperties",
   "maxProperties",
   "default",
+  "not",
+  "if",
+  "then",
+  "else",
+  "prefixItems",
+  "additionalItems",
+  "unevaluatedItems",
+  "contains",
+  "minContains",
+  "maxContains",
+  "patternProperties",
+  "propertyNames",
+  "unevaluatedProperties",
+  "dependentRequired",
+  "dependentSchemas",
+  "dependencies",
 ]);
 const KEPT_STRUCTURE = new Set([
   "properties",
@@ -76,6 +98,21 @@ const schemaSize: McpClientRule = {
   },
 };
 
+/** Pointers of the root definitions Codex removes because nothing refers to them. */
+function unusedDefinitions(tool: McpTool, reduction: CodexSchemaReduction | undefined) {
+  const unused = new Set<string>();
+  if (!reduction) return unused;
+  for (const table of DEFINITION_TABLES) {
+    const definitions = tool.inputSchema?.[table];
+    if (!isRecord(definitions)) continue;
+    const kept = reduction.schema[table];
+    for (const name of Object.keys(definitions))
+      if (!isRecord(kept) || !Object.hasOwn(kept, name))
+        unused.add(`/${table}/${escapePointer(name)}`);
+  }
+  return unused;
+}
+
 const droppedConstraints: McpClientRule = {
   client: "codex",
   rule: "codex/dropped-constraints",
@@ -88,16 +125,15 @@ const droppedConstraints: McpClientRule = {
     'let schema = parse_tool_input_schema(&serde_json::json!({\n        "minimum": 1\n    }))\n    .expect("parse schema");\n\n    assert_eq!(schema, JsonSchema::number(/*description*/ None));',
   ),
   check(tool, context) {
-    const descriptionsSurvive = !cachedCodexReduction(tool.inputSchema, context)?.passes.includes(
-      "strip-descriptions",
-    );
+    const reduction = cachedCodexReduction(tool.inputSchema, context);
     return droppedConstraintsHit(
       "Codex drops",
       tool,
       DROPPED_CONSTRAINTS,
       KEPT_STRUCTURE,
-      descriptionsSurvive,
+      !reduction?.passes.includes("strip-descriptions"),
       context,
+      unusedDefinitions(tool, reduction),
     );
   },
 };

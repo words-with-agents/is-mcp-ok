@@ -176,6 +176,79 @@ describe("rule details", () => {
     expect(finding?.message).not.toContain("`maximum`");
   });
 
+  test("Codex reports constraints only in the definitions it keeps", () => {
+    const definitions = {
+      used: { type: "string", pattern: "^u" },
+      nested: { type: "string", pattern: "^n" },
+      "un/used": { type: "string", pattern: "^x" },
+    };
+    const [finding] = hits(
+      "codex/dropped-constraints",
+      schema(
+        object(
+          { a: { $ref: "#/$defs/used" }, b: { $ref: "#/definitions/list" } },
+          {
+            $defs: definitions,
+            definitions: { list: { type: "array", items: { $ref: "#/$defs/nested" } } },
+          },
+        ),
+      ),
+    );
+    expect(finding?.affectedPointers).toEqual([
+      "/inputSchema/$defs/used/pattern",
+      "/inputSchema/$defs/nested/pattern",
+    ]);
+    expect(hits("codex/dropped-constraints", schema(object({}, { $defs: definitions })))).toEqual(
+      [],
+    );
+  });
+
+  test("dropped keywords that hold a schema are reported once, without their contents", () => {
+    const text = { type: "string", pattern: "^x" };
+    const labels = {
+      type: "object",
+      patternProperties: { "^x": text },
+      propertyNames: text,
+      unevaluatedProperties: false,
+      not: { required: ["y"] },
+      if: { required: ["a"] },
+      else: { required: ["b"] },
+      dependentRequired: { a: ["b"] },
+    };
+    const list = { type: "array", items: { type: "string" }, contains: text, minContains: 2 };
+    const pair = { type: "array", prefixItems: [text], items: false, unevaluatedItems: false };
+    const all = schema(object({ labels, list, pair }));
+    const under = (name: string, keywords: string[]) =>
+      keywords.map((keyword) => `/inputSchema/properties/${name}/${keyword}`);
+    expect(hits("codex/dropped-constraints", all)[0]?.affectedPointers).toEqual([
+      ...under("labels", Object.keys(labels).slice(1)),
+      ...under("list", ["contains", "minContains"]),
+      ...under("pair", ["prefixItems", "unevaluatedItems"]),
+    ]);
+    expect(hits("vscode/gpt-4-dropped-constraints", all)[0]?.affectedPointers).toEqual([
+      ...under("labels", ["patternProperties", "propertyNames", "unevaluatedProperties"]),
+      ...under("list", ["contains", "minContains"]),
+      ...under("pair", ["unevaluatedItems"]),
+    ]);
+  });
+
+  test("dropped keywords that allow everything are not reported", () => {
+    const open = schema(
+      object({
+        labels: {
+          type: "object",
+          propertyNames: { type: "string" },
+          patternProperties: {},
+          unevaluatedProperties: true,
+          dependentRequired: {},
+        },
+        list: { type: "array", items: { type: "string" }, prefixItems: [], unevaluatedItems: {} },
+      }),
+    );
+    expect(hits("codex/dropped-constraints", open)).toEqual([]);
+    expect(hits("vscode/gpt-4-dropped-constraints", open)).toEqual([]);
+  });
+
   test("dropped constraints skip Zod's safe-integer bounds", () => {
     const zod = tool({
       inputSchema: object({

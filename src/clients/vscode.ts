@@ -40,7 +40,7 @@ const NORMALIZED_STRUCTURE = new Set([
   "contains",
 ]);
 
-// gpt4oUnsupportedSchemaKeywords, limited to keywords whose value a description can state.
+// gpt4oUnsupportedSchemaKeywords in toolSchemaNormalizer.ts.
 const GPT4_DROPPED_CONSTRAINTS = new Set([
   "minLength",
   "maxLength",
@@ -50,8 +50,13 @@ const GPT4_DROPPED_CONSTRAINTS = new Set([
   "minimum",
   "maximum",
   "multipleOf",
+  "patternProperties",
+  "unevaluatedProperties",
+  "propertyNames",
   "minProperties",
   "maxProperties",
+  "unevaluatedItems",
+  "contains",
   "minContains",
   "maxContains",
   "minItems",

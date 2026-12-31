@@ -10,7 +10,7 @@ type JsonObject = { [key: string]: Json };
 
 export const CODEX_SCHEMA_MAX_BYTES = 5_000;
 const MAX_COMPACT_DEPTH = 3;
-const DEFINITION_TABLES = ["$defs", "definitions"] as const;
+export const DEFINITION_TABLES = ["$defs", "definitions"] as const;
 const CHILD_KEYS = ["items", "anyOf", "oneOf", "allOf"] as const;
 const COMPOSITION_KEYS = ["anyOf", "oneOf", "allOf"] as const;
 const PRIMITIVE_TYPES = new Set([

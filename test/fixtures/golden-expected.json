@@ -1707,7 +1707,7 @@
         "tool": "get-changelog",
         "clients": ["codex", "vscode"],
         "message": "Tool `get-changelog` of MCP server \"nuxt\" loses part of its input schema in Codex and VS Code. Codex drops `minimum` from the schema of `get-changelog`: `/inputSchema/properties/limit/minimum`. With gpt-4* models, VS Code's Copilot Chat deletes `minimum` from the schema of `get-changelog`: `/inputSchema/properties/limit/minimum`.",
-        "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+        "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
         "brief": "limit.minimum dropped in Codex and VS Code",
         "findings": [
           {
@@ -1720,7 +1720,7 @@
             "pointer": "/inputSchema/properties/limit/minimum",
             "affectedPointers": ["/inputSchema/properties/limit/minimum"],
             "message": "Codex drops `minimum` from the schema of `get-changelog`: `/inputSchema/properties/limit/minimum`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/openai/codex/blob/ebd0765aafa255d63ebf690ebdffe0164dc14a0c/codex-rs/tools/src/json_schema_tests.rs#L226-L241",
               "checked": "2026-11-25",
@@ -1743,7 +1743,7 @@
             "pointer": "/inputSchema/properties/limit/minimum",
             "affectedPointers": ["/inputSchema/properties/limit/minimum"],
             "message": "With gpt-4* models, VS Code's Copilot Chat deletes `minimum` from the schema of `get-changelog`: `/inputSchema/properties/limit/minimum`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b/extensions/copilot/src/extension/tools/common/toolSchemaNormalizer.ts#L119-L128",
               "checked": "2026-11-25",
@@ -1762,7 +1762,7 @@
         "tool": "get-getting-started-guide",
         "clients": ["codex", "vscode"],
         "message": "Tool `get-getting-started-guide` of MCP server \"nuxt\" loses part of its input schema in Codex and VS Code. Codex drops `default` from the schema of `get-getting-started-guide`: `/inputSchema/properties/version/default`. With gpt-4* models, VS Code's Copilot Chat deletes `default` from the schema of `get-getting-started-guide`: `/inputSchema/properties/version/default`.",
-        "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+        "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
         "brief": "version.default dropped in Codex and VS Code",
         "findings": [
           {
@@ -1775,7 +1775,7 @@
             "pointer": "/inputSchema/properties/version/default",
             "affectedPointers": ["/inputSchema/properties/version/default"],
             "message": "Codex drops `default` from the schema of `get-getting-started-guide`: `/inputSchema/properties/version/default`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/openai/codex/blob/ebd0765aafa255d63ebf690ebdffe0164dc14a0c/codex-rs/tools/src/json_schema_tests.rs#L226-L241",
               "checked": "2026-11-25",
@@ -1798,7 +1798,7 @@
             "pointer": "/inputSchema/properties/version/default",
             "affectedPointers": ["/inputSchema/properties/version/default"],
             "message": "With gpt-4* models, VS Code's Copilot Chat deletes `default` from the schema of `get-getting-started-guide`: `/inputSchema/properties/version/default`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b/extensions/copilot/src/extension/tools/common/toolSchemaNormalizer.ts#L119-L128",
               "checked": "2026-11-25",
@@ -1817,7 +1817,7 @@
         "tool": "list-documentation-pages",
         "clients": ["codex", "vscode"],
         "message": "Tool `list-documentation-pages` of MCP server \"nuxt\" loses part of its input schema in Codex and VS Code. Codex drops `default` from the schema of `list-documentation-pages`: `/inputSchema/properties/version/default`. With gpt-4* models, VS Code's Copilot Chat deletes `default` from the schema of `list-documentation-pages`: `/inputSchema/properties/version/default`.",
-        "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+        "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
         "brief": "version.default dropped in Codex and VS Code",
         "findings": [
           {
@@ -1830,7 +1830,7 @@
             "pointer": "/inputSchema/properties/version/default",
             "affectedPointers": ["/inputSchema/properties/version/default"],
             "message": "Codex drops `default` from the schema of `list-documentation-pages`: `/inputSchema/properties/version/default`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/openai/codex/blob/ebd0765aafa255d63ebf690ebdffe0164dc14a0c/codex-rs/tools/src/json_schema_tests.rs#L226-L241",
               "checked": "2026-11-25",
@@ -1853,7 +1853,7 @@
             "pointer": "/inputSchema/properties/version/default",
             "affectedPointers": ["/inputSchema/properties/version/default"],
             "message": "With gpt-4* models, VS Code's Copilot Chat deletes `default` from the schema of `list-documentation-pages`: `/inputSchema/properties/version/default`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b/extensions/copilot/src/extension/tools/common/toolSchemaNormalizer.ts#L119-L128",
               "checked": "2026-11-25",
@@ -1872,7 +1872,7 @@
         "tool": "search-documentation",
         "clients": ["codex", "vscode"],
         "message": "Tool `search-documentation` of MCP server \"nuxt\" loses part of its input schema in Codex and VS Code. Codex drops `minLength`, `default` from the schema of `search-documentation`: `/inputSchema/properties/query/minLength`, `/inputSchema/properties/scope/default`. With gpt-4* models, VS Code's Copilot Chat deletes `minLength`, `default` from the schema of `search-documentation`: `/inputSchema/properties/query/minLength`, `/inputSchema/properties/scope/default`.",
-        "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+        "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
         "brief": "query.minLength, scope.default dropped in Codex and VS Code",
         "findings": [
           {
@@ -1888,7 +1888,7 @@
               "/inputSchema/properties/scope/default"
             ],
             "message": "Codex drops `minLength`, `default` from the schema of `search-documentation`: `/inputSchema/properties/query/minLength`, `/inputSchema/properties/scope/default`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/openai/codex/blob/ebd0765aafa255d63ebf690ebdffe0164dc14a0c/codex-rs/tools/src/json_schema_tests.rs#L226-L241",
               "checked": "2026-11-25",
@@ -1914,7 +1914,7 @@
               "/inputSchema/properties/scope/default"
             ],
             "message": "With gpt-4* models, VS Code's Copilot Chat deletes `minLength`, `default` from the schema of `search-documentation`: `/inputSchema/properties/query/minLength`, `/inputSchema/properties/scope/default`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b/extensions/copilot/src/extension/tools/common/toolSchemaNormalizer.ts#L119-L128",
               "checked": "2026-11-25",
@@ -1933,7 +1933,7 @@
         "tool": "list-modules",
         "clients": ["codex", "vscode"],
         "message": "Tool `list-modules` of MCP server \"nuxt\" loses part of its input schema in Codex and VS Code. Codex drops `default` from the schema of `list-modules`: `/inputSchema/properties/sort/default`, `/inputSchema/properties/order/default`. With gpt-4* models, VS Code's Copilot Chat deletes `default` from the schema of `list-modules`: `/inputSchema/properties/sort/default`, `/inputSchema/properties/order/default`.",
-        "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+        "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
         "brief": "sort.default, order.default dropped in Codex and VS Code",
         "findings": [
           {
@@ -1949,7 +1949,7 @@
               "/inputSchema/properties/order/default"
             ],
             "message": "Codex drops `default` from the schema of `list-modules`: `/inputSchema/properties/sort/default`, `/inputSchema/properties/order/default`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/openai/codex/blob/ebd0765aafa255d63ebf690ebdffe0164dc14a0c/codex-rs/tools/src/json_schema_tests.rs#L226-L241",
               "checked": "2026-11-25",
@@ -1975,7 +1975,7 @@
               "/inputSchema/properties/order/default"
             ],
             "message": "With gpt-4* models, VS Code's Copilot Chat deletes `default` from the schema of `list-modules`: `/inputSchema/properties/sort/default`, `/inputSchema/properties/order/default`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b/extensions/copilot/src/extension/tools/common/toolSchemaNormalizer.ts#L119-L128",
               "checked": "2026-11-25",
@@ -1994,7 +1994,7 @@
         "tool": "get-nuxter",
         "clients": ["codex", "vscode"],
         "message": "Tool `get-nuxter` of MCP server \"nuxt\" loses part of its input schema in Codex and VS Code. Codex drops `minLength`, `maxLength` from the schema of `get-nuxter`: `/inputSchema/properties/username/minLength`, `/inputSchema/properties/username/maxLength`. With gpt-4* models, VS Code's Copilot Chat deletes `minLength`, `maxLength` from the schema of `get-nuxter`: `/inputSchema/properties/username/minLength`, `/inputSchema/properties/username/maxLength`.",
-        "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+        "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
         "brief": "username.minLength, username.maxLength dropped in Codex and VS Code",
         "findings": [
           {
@@ -2010,7 +2010,7 @@
               "/inputSchema/properties/username/maxLength"
             ],
             "message": "Codex drops `minLength`, `maxLength` from the schema of `get-nuxter`: `/inputSchema/properties/username/minLength`, `/inputSchema/properties/username/maxLength`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/openai/codex/blob/ebd0765aafa255d63ebf690ebdffe0164dc14a0c/codex-rs/tools/src/json_schema_tests.rs#L226-L241",
               "checked": "2026-11-25",
@@ -2036,7 +2036,7 @@
               "/inputSchema/properties/username/maxLength"
             ],
             "message": "With gpt-4* models, VS Code's Copilot Chat deletes `minLength`, `maxLength` from the schema of `get-nuxter`: `/inputSchema/properties/username/minLength`, `/inputSchema/properties/username/maxLength`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b/extensions/copilot/src/extension/tools/common/toolSchemaNormalizer.ts#L119-L128",
               "checked": "2026-11-25",
@@ -2055,7 +2055,7 @@
         "tool": "list-nuxters",
         "clients": ["codex", "vscode"],
         "message": "Tool `list-nuxters` of MCP server \"nuxt\" loses part of its input schema in Codex and VS Code. Codex drops `maxLength`, `default`, `minimum` from the schema of `list-nuxters`: `/inputSchema/properties/search/maxLength`, `/inputSchema/properties/offset/default`, `/inputSchema/properties/offset/minimum`. With gpt-4* models, VS Code's Copilot Chat deletes `maxLength`, `default`, `minimum` from the schema of `list-nuxters`: `/inputSchema/properties/search/maxLength`, `/inputSchema/properties/offset/default`, `/inputSchema/properties/offset/minimum`.",
-        "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+        "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
         "brief": "search.maxLength, offset.default, offset.minimum dropped in Codex and VS Code",
         "findings": [
           {
@@ -2072,7 +2072,7 @@
               "/inputSchema/properties/offset/minimum"
             ],
             "message": "Codex drops `maxLength`, `default`, `minimum` from the schema of `list-nuxters`: `/inputSchema/properties/search/maxLength`, `/inputSchema/properties/offset/default`, `/inputSchema/properties/offset/minimum`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/openai/codex/blob/ebd0765aafa255d63ebf690ebdffe0164dc14a0c/codex-rs/tools/src/json_schema_tests.rs#L226-L241",
               "checked": "2026-11-25",
@@ -2099,7 +2099,7 @@
               "/inputSchema/properties/offset/minimum"
             ],
             "message": "With gpt-4* models, VS Code's Copilot Chat deletes `maxLength`, `default`, `minimum` from the schema of `list-nuxters`: `/inputSchema/properties/search/maxLength`, `/inputSchema/properties/offset/default`, `/inputSchema/properties/offset/minimum`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b/extensions/copilot/src/extension/tools/common/toolSchemaNormalizer.ts#L119-L128",
               "checked": "2026-11-25",
@@ -3065,7 +3065,7 @@
         "tool": "get-changelog",
         "clients": ["codex", "vscode"],
         "message": "Tool `get-changelog` of MCP server \"Nuxt\" loses part of its input schema in Codex and VS Code. Codex drops `minimum` from the schema of `get-changelog`: `/inputSchema/properties/limit/minimum`. With gpt-4* models, VS Code's Copilot Chat deletes `minimum` from the schema of `get-changelog`: `/inputSchema/properties/limit/minimum`.",
-        "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+        "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
         "brief": "limit.minimum dropped in Codex and VS Code",
         "findings": [
           {
@@ -3078,7 +3078,7 @@
             "pointer": "/inputSchema/properties/limit/minimum",
             "affectedPointers": ["/inputSchema/properties/limit/minimum"],
             "message": "Codex drops `minimum` from the schema of `get-changelog`: `/inputSchema/properties/limit/minimum`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/openai/codex/blob/ebd0765aafa255d63ebf690ebdffe0164dc14a0c/codex-rs/tools/src/json_schema_tests.rs#L226-L241",
               "checked": "2026-11-25",
@@ -3101,7 +3101,7 @@
             "pointer": "/inputSchema/properties/limit/minimum",
             "affectedPointers": ["/inputSchema/properties/limit/minimum"],
             "message": "With gpt-4* models, VS Code's Copilot Chat deletes `minimum` from the schema of `get-changelog`: `/inputSchema/properties/limit/minimum`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b/extensions/copilot/src/extension/tools/common/toolSchemaNormalizer.ts#L119-L128",
               "checked": "2026-11-25",
@@ -3120,7 +3120,7 @@
         "tool": "get-getting-started-guide",
         "clients": ["codex", "vscode"],
         "message": "Tool `get-getting-started-guide` of MCP server \"Nuxt\" loses part of its input schema in Codex and VS Code. Codex drops `default` from the schema of `get-getting-started-guide`: `/inputSchema/properties/version/default`. With gpt-4* models, VS Code's Copilot Chat deletes `default` from the schema of `get-getting-started-guide`: `/inputSchema/properties/version/default`.",
-        "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+        "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
         "brief": "version.default dropped in Codex and VS Code",
         "findings": [
           {
@@ -3133,7 +3133,7 @@
             "pointer": "/inputSchema/properties/version/default",
             "affectedPointers": ["/inputSchema/properties/version/default"],
             "message": "Codex drops `default` from the schema of `get-getting-started-guide`: `/inputSchema/properties/version/default`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/openai/codex/blob/ebd0765aafa255d63ebf690ebdffe0164dc14a0c/codex-rs/tools/src/json_schema_tests.rs#L226-L241",
               "checked": "2026-11-25",
@@ -3156,7 +3156,7 @@
             "pointer": "/inputSchema/properties/version/default",
             "affectedPointers": ["/inputSchema/properties/version/default"],
             "message": "With gpt-4* models, VS Code's Copilot Chat deletes `default` from the schema of `get-getting-started-guide`: `/inputSchema/properties/version/default`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b/extensions/copilot/src/extension/tools/common/toolSchemaNormalizer.ts#L119-L128",
               "checked": "2026-11-25",
@@ -3175,7 +3175,7 @@
         "tool": "list-documentation-pages",
         "clients": ["codex", "vscode"],
         "message": "Tool `list-documentation-pages` of MCP server \"Nuxt\" loses part of its input schema in Codex and VS Code. Codex drops `default` from the schema of `list-documentation-pages`: `/inputSchema/properties/version/default`. With gpt-4* models, VS Code's Copilot Chat deletes `default` from the schema of `list-documentation-pages`: `/inputSchema/properties/version/default`.",
-        "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+        "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
         "brief": "version.default dropped in Codex and VS Code",
         "findings": [
           {
@@ -3188,7 +3188,7 @@
             "pointer": "/inputSchema/properties/version/default",
             "affectedPointers": ["/inputSchema/properties/version/default"],
             "message": "Codex drops `default` from the schema of `list-documentation-pages`: `/inputSchema/properties/version/default`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/openai/codex/blob/ebd0765aafa255d63ebf690ebdffe0164dc14a0c/codex-rs/tools/src/json_schema_tests.rs#L226-L241",
               "checked": "2026-11-25",
@@ -3211,7 +3211,7 @@
             "pointer": "/inputSchema/properties/version/default",
             "affectedPointers": ["/inputSchema/properties/version/default"],
             "message": "With gpt-4* models, VS Code's Copilot Chat deletes `default` from the schema of `list-documentation-pages`: `/inputSchema/properties/version/default`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b/extensions/copilot/src/extension/tools/common/toolSchemaNormalizer.ts#L119-L128",
               "checked": "2026-11-25",
@@ -3230,7 +3230,7 @@
         "tool": "search-documentation",
         "clients": ["codex", "vscode"],
         "message": "Tool `search-documentation` of MCP server \"Nuxt\" loses part of its input schema in Codex and VS Code. Codex drops `minLength`, `default` from the schema of `search-documentation`: `/inputSchema/properties/query/minLength`, `/inputSchema/properties/scope/default`. With gpt-4* models, VS Code's Copilot Chat deletes `minLength`, `default` from the schema of `search-documentation`: `/inputSchema/properties/query/minLength`, `/inputSchema/properties/scope/default`.",
-        "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+        "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
         "brief": "query.minLength, scope.default dropped in Codex and VS Code",
         "findings": [
           {
@@ -3246,7 +3246,7 @@
               "/inputSchema/properties/scope/default"
             ],
             "message": "Codex drops `minLength`, `default` from the schema of `search-documentation`: `/inputSchema/properties/query/minLength`, `/inputSchema/properties/scope/default`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/openai/codex/blob/ebd0765aafa255d63ebf690ebdffe0164dc14a0c/codex-rs/tools/src/json_schema_tests.rs#L226-L241",
               "checked": "2026-11-25",
@@ -3272,7 +3272,7 @@
               "/inputSchema/properties/scope/default"
             ],
             "message": "With gpt-4* models, VS Code's Copilot Chat deletes `minLength`, `default` from the schema of `search-documentation`: `/inputSchema/properties/query/minLength`, `/inputSchema/properties/scope/default`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b/extensions/copilot/src/extension/tools/common/toolSchemaNormalizer.ts#L119-L128",
               "checked": "2026-11-25",
@@ -3291,7 +3291,7 @@
         "tool": "list-modules",
         "clients": ["codex", "vscode"],
         "message": "Tool `list-modules` of MCP server \"Nuxt\" loses part of its input schema in Codex and VS Code. Codex drops `default` from the schema of `list-modules`: `/inputSchema/properties/sort/default`, `/inputSchema/properties/order/default`. With gpt-4* models, VS Code's Copilot Chat deletes `default` from the schema of `list-modules`: `/inputSchema/properties/sort/default`, `/inputSchema/properties/order/default`.",
-        "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+        "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
         "brief": "sort.default, order.default dropped in Codex and VS Code",
         "findings": [
           {
@@ -3307,7 +3307,7 @@
               "/inputSchema/properties/order/default"
             ],
             "message": "Codex drops `default` from the schema of `list-modules`: `/inputSchema/properties/sort/default`, `/inputSchema/properties/order/default`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/openai/codex/blob/ebd0765aafa255d63ebf690ebdffe0164dc14a0c/codex-rs/tools/src/json_schema_tests.rs#L226-L241",
               "checked": "2026-11-25",
@@ -3333,7 +3333,7 @@
               "/inputSchema/properties/order/default"
             ],
             "message": "With gpt-4* models, VS Code's Copilot Chat deletes `default` from the schema of `list-modules`: `/inputSchema/properties/sort/default`, `/inputSchema/properties/order/default`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b/extensions/copilot/src/extension/tools/common/toolSchemaNormalizer.ts#L119-L128",
               "checked": "2026-11-25",
@@ -3352,7 +3352,7 @@
         "tool": "get-nuxter",
         "clients": ["codex", "vscode"],
         "message": "Tool `get-nuxter` of MCP server \"Nuxt\" loses part of its input schema in Codex and VS Code. Codex drops `minLength`, `maxLength` from the schema of `get-nuxter`: `/inputSchema/properties/username/minLength`, `/inputSchema/properties/username/maxLength`. With gpt-4* models, VS Code's Copilot Chat deletes `minLength`, `maxLength` from the schema of `get-nuxter`: `/inputSchema/properties/username/minLength`, `/inputSchema/properties/username/maxLength`.",
-        "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+        "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
         "brief": "username.minLength, username.maxLength dropped in Codex and VS Code",
         "findings": [
           {
@@ -3368,7 +3368,7 @@
               "/inputSchema/properties/username/maxLength"
             ],
             "message": "Codex drops `minLength`, `maxLength` from the schema of `get-nuxter`: `/inputSchema/properties/username/minLength`, `/inputSchema/properties/username/maxLength`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/openai/codex/blob/ebd0765aafa255d63ebf690ebdffe0164dc14a0c/codex-rs/tools/src/json_schema_tests.rs#L226-L241",
               "checked": "2026-11-25",
@@ -3394,7 +3394,7 @@
               "/inputSchema/properties/username/maxLength"
             ],
             "message": "With gpt-4* models, VS Code's Copilot Chat deletes `minLength`, `maxLength` from the schema of `get-nuxter`: `/inputSchema/properties/username/minLength`, `/inputSchema/properties/username/maxLength`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b/extensions/copilot/src/extension/tools/common/toolSchemaNormalizer.ts#L119-L128",
               "checked": "2026-11-25",
@@ -3413,7 +3413,7 @@
         "tool": "list-nuxters",
         "clients": ["codex", "vscode"],
         "message": "Tool `list-nuxters` of MCP server \"Nuxt\" loses part of its input schema in Codex and VS Code. Codex drops `maxLength`, `default`, `minimum` from the schema of `list-nuxters`: `/inputSchema/properties/search/maxLength`, `/inputSchema/properties/offset/default`, `/inputSchema/properties/offset/minimum`. With gpt-4* models, VS Code's Copilot Chat deletes `maxLength`, `default`, `minimum` from the schema of `list-nuxters`: `/inputSchema/properties/search/maxLength`, `/inputSchema/properties/offset/default`, `/inputSchema/properties/offset/minimum`.",
-        "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+        "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
         "brief": "search.maxLength, offset.default, offset.minimum dropped in Codex and VS Code",
         "findings": [
           {
@@ -3430,7 +3430,7 @@
               "/inputSchema/properties/offset/minimum"
             ],
             "message": "Codex drops `maxLength`, `default`, `minimum` from the schema of `list-nuxters`: `/inputSchema/properties/search/maxLength`, `/inputSchema/properties/offset/default`, `/inputSchema/properties/offset/minimum`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/openai/codex/blob/ebd0765aafa255d63ebf690ebdffe0164dc14a0c/codex-rs/tools/src/json_schema_tests.rs#L226-L241",
               "checked": "2026-11-25",
@@ -3457,7 +3457,7 @@
               "/inputSchema/properties/offset/minimum"
             ],
             "message": "With gpt-4* models, VS Code's Copilot Chat deletes `maxLength`, `default`, `minimum` from the schema of `list-nuxters`: `/inputSchema/properties/search/maxLength`, `/inputSchema/properties/offset/default`, `/inputSchema/properties/offset/minimum`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b/extensions/copilot/src/extension/tools/common/toolSchemaNormalizer.ts#L119-L128",
               "checked": "2026-11-25",
@@ -4151,7 +4151,7 @@
         "tool": "combinator",
         "clients": ["codex", "vscode"],
         "message": "Tool `combinator` of MCP server \"edge\" loses part of its input schema in Codex and VS Code. Codex drops `exclusiveMinimum` from the schema of `combinator`: `/inputSchema/anyOf/1/properties/b/exclusiveMinimum`. VS Code's Copilot Chat deletes the root `anyOf` from the schema of `combinator` before sending it to the model.",
-        "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server. Declare one root object schema and keep combinators inside `properties`.",
+        "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server. Declare one root object schema and keep combinators inside `properties`.",
         "brief": "inputSchema.anyOf.1.b.exclusiveMinimum dropped in Codex; inputSchema.anyOf dropped in VS Code",
         "findings": [
           {
@@ -4164,7 +4164,7 @@
             "pointer": "/inputSchema/anyOf/1/properties/b/exclusiveMinimum",
             "affectedPointers": ["/inputSchema/anyOf/1/properties/b/exclusiveMinimum"],
             "message": "Codex drops `exclusiveMinimum` from the schema of `combinator`: `/inputSchema/anyOf/1/properties/b/exclusiveMinimum`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/openai/codex/blob/ebd0765aafa255d63ebf690ebdffe0164dc14a0c/codex-rs/tools/src/json_schema_tests.rs#L226-L241",
               "checked": "2026-11-25",
@@ -4950,7 +4950,7 @@
         "tool": "combinator",
         "clients": ["codex", "vscode"],
         "message": "Tool `combinator` of MCP server \"Edge\" loses part of its input schema in Codex and VS Code. Codex drops `exclusiveMinimum` from the schema of `combinator`: `/inputSchema/anyOf/1/properties/b/exclusiveMinimum`. VS Code's Copilot Chat deletes the root `anyOf` from the schema of `combinator` before sending it to the model.",
-        "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server. Declare one root object schema and keep combinators inside `properties`.",
+        "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server. Declare one root object schema and keep combinators inside `properties`.",
         "brief": "inputSchema.anyOf.1.b.exclusiveMinimum dropped in Codex; inputSchema.anyOf dropped in VS Code",
         "findings": [
           {
@@ -4963,7 +4963,7 @@
             "pointer": "/inputSchema/anyOf/1/properties/b/exclusiveMinimum",
             "affectedPointers": ["/inputSchema/anyOf/1/properties/b/exclusiveMinimum"],
             "message": "Codex drops `exclusiveMinimum` from the schema of `combinator`: `/inputSchema/anyOf/1/properties/b/exclusiveMinimum`.",
-            "fix": "If the model needs these values to call the tool right, state them in the property description, such as `Between 1 and 100.` or `Defaults to 20.`, and keep validating them on the server.",
+            "fix": "If the model needs these rules to call the tool right, state them in the tool or property description, such as `Between 1 and 100.`, `Defaults to 20.` or `Send url or path, not both.`, and keep validating them on the server.",
             "source": {
               "url": "https://github.com/openai/codex/blob/ebd0765aafa255d63ebf690ebdffe0164dc14a0c/codex-rs/tools/src/json_schema_tests.rs#L226-L241",
               "checked": "2026-11-25",
