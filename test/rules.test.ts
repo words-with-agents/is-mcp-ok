@@ -823,6 +823,30 @@ describe("rule details", () => {
     );
   });
 
+  test("Claude Code rewrites names used only in required and dependency lists", () => {
+    const [finding] = hits(
+      "claude-code/normalized-text",
+      schema(
+        object({
+          file: {
+            type: "object",
+            required: ["plain", "①"],
+            dependentRequired: { ﬁ: ["plain"], plain: ["②"] },
+            dependentSchemas: { "③": true },
+            dependencies: { plain: ["④"], stable: { description: "⑤" } },
+          },
+        }),
+      ),
+    );
+    expect(finding?.affectedPointers?.toSorted()).toEqual([
+      "/inputSchema/properties/file/dependencies/plain/0",
+      "/inputSchema/properties/file/dependentRequired/plain/0",
+      "/inputSchema/properties/file/dependentRequired/ﬁ",
+      "/inputSchema/properties/file/dependentSchemas/③",
+      "/inputSchema/properties/file/required/1",
+    ]);
+  });
+
   test("Claude Code reports the schema names and values its Unicode clean-up changes, not the prose", () => {
     const [finding] = hits(
       "claude-code/normalized-text",

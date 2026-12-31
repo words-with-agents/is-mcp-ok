@@ -227,7 +227,13 @@ const missingInstructions: McpClientRule = {
 
 // Text the server compares with what Claude sends back; other text only changes how it reads.
 const VALUE_KEYWORDS = ["enum", "const", "default", "pattern"];
-const NAME_KEYWORDS = ["properties", "patternProperties"];
+const NAME_KEYWORDS = [
+  "properties",
+  "patternProperties",
+  "dependentSchemas",
+  "dependentRequired",
+  "dependencies",
+];
 
 /** What Claude Code leaves of a string: its NFKC form, without format, private-use and unassigned characters. */
 const normalizedText = (text: string) =>
@@ -243,7 +249,15 @@ const normalizedSchemaText: McpClientRule = {
   source: source(RELEASE, String.raw`[\p{Cf}\p{Co}\p{Cn}]`, "2026-12-31"),
   check(tool, context) {
     const pointers: string[] = [];
+    function checkNames(names: unknown, path: string) {
+      if (!Array.isArray(names)) return;
+      names.forEach((name, index) => {
+        if (typeof name === "string" && normalizedText(name) !== name)
+          pointers.push(inputPointer(`${path}/${index}`));
+      });
+    }
     for (const { schema, pointer } of cachedSchemaNodes(tool.inputSchema, context)) {
+      checkNames(schema.required, `${pointer}/required`);
       for (const keyword of VALUE_KEYWORDS) {
         const text = `${JSON.stringify(schema[keyword])}`;
         if (normalizedText(text) !== text) pointers.push(inputPointer(`${pointer}/${keyword}`));
@@ -251,9 +265,12 @@ const normalizedSchemaText: McpClientRule = {
       for (const keyword of NAME_KEYWORDS) {
         const map = schema[keyword];
         if (!isRecord(map)) continue;
-        for (const name of Object.keys(map))
-          if (normalizedText(name) !== name)
-            pointers.push(inputPointer(`${pointer}/${keyword}/${escapePointer(name)}`));
+        for (const name of Object.keys(map)) {
+          const path = `${pointer}/${keyword}/${escapePointer(name)}`;
+          if (normalizedText(name) !== name) pointers.push(inputPointer(path));
+          if (keyword === "dependentRequired" || keyword === "dependencies")
+            checkNames(map[name], path);
+        }
       }
     }
     if (!pointers.length) return;
