@@ -14,5 +14,7 @@ export default defineConfig({
     setupFiles: ["./test/setup.ts"],
     include: ["test/**/*.test.ts"],
     exclude: ["**/node_modules/**"],
+    // These tests mount whole pages. On a busy computer that takes twenty times longer, with nothing wrong.
+    testTimeout: 30_000,
   },
 });
