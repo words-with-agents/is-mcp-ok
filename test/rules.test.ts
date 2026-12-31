@@ -398,6 +398,23 @@ describe("rule details", () => {
   );
 
   test.each(["codex/dropped-constraints", "vscode/gpt-4-dropped-constraints"])(
+    "%s doesn't read a limit out of a longer number",
+    (rule) => {
+      const paged = (description: string) => ({
+        ...schema(object({ offset: { type: "integer", minimum: 0 } })),
+        description,
+      });
+      const pointer = ["/inputSchema/properties/offset/minimum"];
+      expect(hits(rule, paged("Lists reports. Needs server 0.65+."))[0]?.affectedPointers).toEqual(
+        pointer,
+      );
+      expect(hits(rule, paged("Needs server 0.0.5."))[0]?.affectedPointers).toEqual(pointer);
+      expect(hits(rule, paged("Pages start at 0."))).toEqual([]);
+      expect(hits(rule, paged("From 0.0 to 1.0."))).toEqual([]);
+    },
+  );
+
+  test.each(["codex/dropped-constraints", "vscode/gpt-4-dropped-constraints"])(
     "%s compares declared numeric defaults by value, not unrelated limits",
     (rule) => {
       const withDescription = (value: number, description: string) =>
