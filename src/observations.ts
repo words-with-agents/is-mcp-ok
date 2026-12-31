@@ -82,6 +82,14 @@ export const mcpObservations: readonly McpObservation[] = [
       'deferred list: "mcp__fx__probe_control\\nmcp__fx__probe_missing_instructions"; no "## fx" instructions section',
   },
   {
+    rule: "claude-code/normalized-text",
+    version: "2.1.358",
+    date: "2026-12-31",
+    outcome: "confirmed",
+    note: "Claude Code sent the enum of `probe_normalized_text` in its NFKC form, so Claude saw values the server never declared; a stand-in model endpoint was used, since the text changes before the request reaches the model.",
+    evidence: 'served: "enum":["①","ﬁ"]; sent to the model: "enum":["1","fi"]',
+  },
+  {
     rule: "claude-code/result-saved-to-file",
     version: "2.1.332",
     date: "2026-11-30",

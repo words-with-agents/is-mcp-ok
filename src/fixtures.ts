@@ -212,6 +212,15 @@ const definitions: Record<`${McpClient}/${string}`, Definition> = {
     pass: { initialize: { instructions: "Search the docs." }, tools: [tool()] },
     served: { instructions: false },
   },
+  "claude-code/normalized-text": {
+    fail: schema(object({ size: { type: "string", enum: ["½", "1"] } })),
+    pass: schema(object({ size: { type: "string", enum: ["é", "한", "👍🏽"], description: "½" } })),
+    served: {
+      probe: {
+        inputSchema: input({ y: { type: "string", enum: ["①", "ﬁ"], description: "Leave out." } }),
+      },
+    },
+  },
   "claude-code/result-saved-to-file": {
     fail: plainResult(50_001),
     pass: plainResult(50_000),

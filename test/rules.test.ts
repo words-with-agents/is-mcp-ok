@@ -822,6 +822,56 @@ describe("rule details", () => {
       ),
     );
   });
+
+  test("Claude Code rewrites names used only in required and dependency lists", () => {
+    const [finding] = hits(
+      "claude-code/normalized-text",
+      schema(
+        object({
+          file: {
+            type: "object",
+            required: ["plain", "①"],
+            dependentRequired: { ﬁ: ["plain"], plain: ["②"] },
+            dependentSchemas: { "③": true },
+            dependencies: { plain: ["④"], stable: { description: "⑤" } },
+          },
+        }),
+      ),
+    );
+    expect(finding?.affectedPointers?.toSorted()).toEqual([
+      "/inputSchema/properties/file/dependencies/plain/0",
+      "/inputSchema/properties/file/dependentRequired/plain/0",
+      "/inputSchema/properties/file/dependentRequired/ﬁ",
+      "/inputSchema/properties/file/dependentSchemas/③",
+      "/inputSchema/properties/file/required/1",
+    ]);
+  });
+
+  test("Claude Code reports the schema names and values its Unicode clean-up changes, not the prose", () => {
+    const [finding] = hits(
+      "claude-code/normalized-text",
+      schema(
+        object({
+          plain: { type: "string", enum: ["é", "한글", "✅\ufe0f"], description: "① ½ …" },
+          "a/ﬁ": { type: "string", title: "①" },
+          file: {
+            type: "object",
+            properties: { kind: { const: "a\u200bb", default: "½" } },
+            patternProperties: { "^①$": { type: "string", pattern: "^[Ａ-Ｚ]+$" } },
+          },
+        }),
+      ),
+    );
+    expect(finding?.affectedPointers?.toSorted()).toEqual(
+      [
+        "/inputSchema/properties/a~1ﬁ",
+        "/inputSchema/properties/file/patternProperties/^①$",
+        "/inputSchema/properties/file/patternProperties/^①$/pattern",
+        "/inputSchema/properties/file/properties/kind/const",
+        "/inputSchema/properties/file/properties/kind/default",
+      ].toSorted(),
+    );
+  });
 });
 
 test("the Directory title check reads annotations.title, not the top-level title", () => {

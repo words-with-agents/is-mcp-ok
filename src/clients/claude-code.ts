@@ -1,13 +1,24 @@
 import { isRecord } from "../json.ts";
+import { escapePointer } from "../schema.ts";
 import type { McpClientRule } from "../types.ts";
 import { declaresDraft2020OrNothing, draft2020Errors } from "../validate-draft2020.ts";
 import { claudeCodeResultRules } from "./result-rules.ts";
-import { assumedNote, docs, serverName, source } from "./shared.ts";
+import {
+  assumedNote,
+  cachedSchemaNodes,
+  docs,
+  inputPointer,
+  listPointers,
+  serverName,
+  source,
+} from "./shared.ts";
 
 const DOCS = "https://code.claude.com/docs/en/mcp";
 const MCP_SDK =
   "https://github.com/modelcontextprotocol/typescript-sdk/blob/3b73021a0a2272c0c04c3917bcdb03398b3ec63f/src/types.ts";
 const OBSERVED = "2026-11-26";
+// Claude Code ships compiled: the quoted expression is in this package's `claude` binary.
+const RELEASE = "https://www.npmjs.com/package/@anthropic-ai/claude-code-linux-x64/v/2.1.358";
 const DESCRIPTION_LIMIT = 4_096;
 const DEFERRED_DESCRIPTION_LIMIT = 16_384;
 const PROPERTY_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -214,6 +225,64 @@ const missingInstructions: McpClientRule = {
   },
 };
 
+// Text the server compares with what Claude sends back; other text only changes how it reads.
+const VALUE_KEYWORDS = ["enum", "const", "default", "pattern"];
+const NAME_KEYWORDS = [
+  "properties",
+  "patternProperties",
+  "dependentSchemas",
+  "dependentRequired",
+  "dependencies",
+];
+
+/** What Claude Code leaves of a string: its NFKC form, without format, private-use and unassigned characters. */
+const normalizedText = (text: string) =>
+  text.normalize("NFKC").replace(/[\p{Cf}\p{Co}\p{Cn}]/gu, "");
+
+const normalizedSchemaText: McpClientRule = {
+  client: "claude-code",
+  rule: "claude-code/normalized-text",
+  scope: "tool",
+  effect: "rewritten",
+  severity: "warn",
+  confidence: "high",
+  source: source(RELEASE, String.raw`[\p{Cf}\p{Co}\p{Cn}]`, "2026-12-31"),
+  check(tool, context) {
+    const pointers: string[] = [];
+    function checkNames(names: unknown, path: string) {
+      if (!Array.isArray(names)) return;
+      names.forEach((name, index) => {
+        if (typeof name === "string" && normalizedText(name) !== name)
+          pointers.push(inputPointer(`${path}/${index}`));
+      });
+    }
+    for (const { schema, pointer } of cachedSchemaNodes(tool.inputSchema, context)) {
+      checkNames(schema.required, `${pointer}/required`);
+      for (const keyword of VALUE_KEYWORDS) {
+        const text = `${JSON.stringify(schema[keyword])}`;
+        if (normalizedText(text) !== text) pointers.push(inputPointer(`${pointer}/${keyword}`));
+      }
+      for (const keyword of NAME_KEYWORDS) {
+        const map = schema[keyword];
+        if (!isRecord(map)) continue;
+        for (const name of Object.keys(map)) {
+          const path = `${pointer}/${keyword}/${escapePointer(name)}`;
+          if (normalizedText(name) !== name) pointers.push(inputPointer(path));
+          if (keyword === "dependentRequired" || keyword === "dependencies")
+            checkNames(map[name], path);
+        }
+      }
+    }
+    if (!pointers.length) return;
+    return {
+      message: `Claude Code rewrites the text in the schema of \`${tool.name}\` to its Unicode NFKC form, such as \`①\` to \`1\`, and removes invisible characters, so Claude sends values the server didn't declare: ${listPointers(pointers)}.`,
+      fix: "Use plain characters that NFKC leaves alone in names, `enum`, `const`, `default` and `pattern`, or accept the normalized form on the server too.",
+      pointer: pointers[0],
+      affectedPointers: pointers,
+    };
+  },
+};
+
 export const claudeCodeRules: McpClientRule[] = [
   toolNameLength,
   propertyName,
@@ -223,5 +292,6 @@ export const claudeCodeRules: McpClientRule[] = [
   descriptionLength,
   instructionsLength,
   missingInstructions,
+  normalizedSchemaText,
   ...claudeCodeResultRules,
 ];
