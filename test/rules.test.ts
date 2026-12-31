@@ -562,6 +562,40 @@ describe("rule details", () => {
     expect(found[0]?.confidence).toBe("medium");
   });
 
+  test("VS Code omits a tool whose pattern is not a regular expression where draft-07 has schemas", () => {
+    const python = { type: "string", pattern: "(?i)abc" };
+    const omitted = (inputSchema: Record<string, unknown>) =>
+      hits("vscode/schema-draft-07", schema(inputSchema)).length === 1;
+    expect(omitted(object({ q: python }))).toBe(true);
+    expect(omitted(object({ q: { type: "array", items: python } }))).toBe(true);
+    expect(omitted(object({}, { definitions: { q: python } }))).toBe(true);
+    expect(omitted(object({ q: { type: "object", patternProperties: { "(?P<n>a)": {} } } }))).toBe(
+      true,
+    );
+    // Only valid without the `u` flag, only valid with it.
+    expect(omitted(object({ q: { type: "string", pattern: "^[\\w-.]+$" } }))).toBe(false);
+    expect(omitted(object({ q: { type: "string", pattern: "[😀-😂]" } }))).toBe(false);
+    expect(omitted(object({}, { $defs: { q: python } }))).toBe(false);
+    expect(omitted(object({ q: { type: "object", default: python } }))).toBe(false);
+    for (const draft of ["2019-09", "2020-12"]) {
+      const $schema = `https://json-schema.org/draft/${draft}/schema`;
+      expect(omitted(object({ q: python }, { $schema }))).toBe(false);
+    }
+  });
+
+  test("VS Code validates against draft 2020-12 only when `$schema` names it", () => {
+    const tuple = { q: { type: "array", items: [{ type: "string" }] } };
+    const $schema = "https://json-schema.org/draft/2020-12/schema";
+    expect(hits("vscode/schema-draft-07", schema(object(tuple)))).toEqual([]);
+    expect(hits("vscode/schema-draft-07", schema(object(tuple, { $schema })))).toMatchObject([
+      { message: expect.stringContaining("draft 2020-12 meta-schema (/properties/q/items") },
+    ]);
+    // Draft-07 rejects an empty `enum`; 2020-12 allows it.
+    const empty = { q: { enum: [] } };
+    expect(hits("vscode/schema-draft-07", schema(object(empty)))).toHaveLength(1);
+    expect(hits("vscode/schema-draft-07", schema(object(empty, { $schema })))).toEqual([]);
+  });
+
   test("VS Code checks schema-valued draft-07 dependencies", () => {
     const found = hits(
       "vscode/array-without-items",
