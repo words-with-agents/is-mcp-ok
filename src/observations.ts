@@ -127,6 +127,24 @@ export const mcpObservations: readonly McpObservation[] = [
       'served: {"x":{"type":"integer","description":"Pass 1.","maximum":100}}; model saw: {"x":{"type":"integer","description":"Pass 1."}}',
   },
   {
+    rule: "codex/untyped-schema",
+    version: "0.180.0",
+    date: "2026-12-31",
+    outcome: "confirmed",
+    note: "Codex sent the untyped property as an empty schema without its description; a stand-in model endpoint was used, since the schema is rewritten before the request reaches the model.",
+    evidence:
+      'served: {"value":{"description":"Any JSON value. Leave out."}}; model saw: {"value":{},"x":{"type":"integer","description":"Pass 1."}}',
+  },
+  {
+    rule: "codex/assumed-string",
+    version: "0.180.0",
+    date: "2026-12-31",
+    outcome: "confirmed",
+    note: "Codex added string `items` to the array that declares none; a stand-in model endpoint was used, since the schema is rewritten before the request reaches the model.",
+    evidence:
+      'served: {"rows":{"type":"array","description":"Leave out."}}; model saw: {"rows":{"type":"array","description":"Leave out.","items":{"type":"string"}}}',
+  },
+  {
     rule: "codex/name-characters",
     version: "0.172.0",
     date: "2026-11-30",

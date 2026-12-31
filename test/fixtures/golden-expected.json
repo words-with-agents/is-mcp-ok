@@ -3958,6 +3958,42 @@
       {
         "code": "MCP0007",
         "ruleId": "mcp/clients/no-rewritten-schema",
+        "severity": "warn",
+        "confidence": "high",
+        "tool": "array_items",
+        "clients": ["codex"],
+        "message": "Tool `array_items` of MCP server \"edge\" is rewritten in Codex. Codex fills in `type: \"string\"` where the schema of `array_items` leaves the type or an array's `items` open, so the model sends strings: `/inputSchema/properties/ids`.",
+        "fix": "Declare the `type` of the values, and `items` on every array.",
+        "brief": "ids rewritten in Codex",
+        "findings": [
+          {
+            "client": "codex",
+            "rule": "codex/assumed-string",
+            "effect": "rewritten",
+            "severity": "warn",
+            "confidence": "high",
+            "tool": "array_items",
+            "pointer": "/inputSchema/properties/ids",
+            "affectedPointers": ["/inputSchema/properties/ids"],
+            "message": "Codex fills in `type: \"string\"` where the schema of `array_items` leaves the type or an array's `items` open, so the model sends strings: `/inputSchema/properties/ids`.",
+            "fix": "Declare the `type` of the values, and `items` on every array.",
+            "source": {
+              "url": "https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/tools/src/json_schema.rs#L163-L165",
+              "checked": "2026-12-31",
+              "quote": "// JSON Schema boolean form: true/false. Coerce to an accept-all string.\n            *value = json!({ \"type\": \"string\" });",
+              "kind": "source"
+            },
+            "evidence": "observed",
+            "observed": {
+              "version": "0.180.0",
+              "date": "2026-12-31"
+            }
+          }
+        ]
+      },
+      {
+        "code": "MCP0007",
+        "ruleId": "mcp/clients/no-rewritten-schema",
         "severity": "info",
         "confidence": "high",
         "tool": "search docs!",
@@ -4750,6 +4786,42 @@
             "observed": {
               "version": "2.1.332",
               "date": "2026-11-30"
+            }
+          }
+        ]
+      },
+      {
+        "code": "MCP0007",
+        "ruleId": "mcp/clients/no-rewritten-schema",
+        "severity": "warn",
+        "confidence": "high",
+        "tool": "array_items",
+        "clients": ["codex"],
+        "message": "Tool `array_items` of MCP server \"Edge\" is rewritten in Codex. Codex fills in `type: \"string\"` where the schema of `array_items` leaves the type or an array's `items` open, so the model sends strings: `/inputSchema/properties/ids`.",
+        "fix": "Declare the `type` of the values, and `items` on every array.",
+        "brief": "ids rewritten in Codex",
+        "findings": [
+          {
+            "client": "codex",
+            "rule": "codex/assumed-string",
+            "effect": "rewritten",
+            "severity": "warn",
+            "confidence": "high",
+            "tool": "array_items",
+            "pointer": "/inputSchema/properties/ids",
+            "affectedPointers": ["/inputSchema/properties/ids"],
+            "message": "Codex fills in `type: \"string\"` where the schema of `array_items` leaves the type or an array's `items` open, so the model sends strings: `/inputSchema/properties/ids`.",
+            "fix": "Declare the `type` of the values, and `items` on every array.",
+            "source": {
+              "url": "https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/tools/src/json_schema.rs#L163-L165",
+              "checked": "2026-12-31",
+              "quote": "// JSON Schema boolean form: true/false. Coerce to an accept-all string.\n            *value = json!({ \"type\": \"string\" });",
+              "kind": "source"
+            },
+            "evidence": "observed",
+            "observed": {
+              "version": "0.180.0",
+              "date": "2026-12-31"
             }
           }
         ]
