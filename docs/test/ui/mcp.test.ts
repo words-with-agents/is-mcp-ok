@@ -662,104 +662,85 @@ describe("the MCP check page on a server", () => {
   });
 });
 
-// The next two mount the whole report and its live catalog. That takes about 0.3 s, and twenty times that when
-// the machine is busy, so their waits get most of a longer test limit.
-const busy = { timeout: 25_000 };
-const busyTest = 30_000;
+it("returns to the selected report view after browsing the live catalog", async () => {
+  vi.doMock("../../app/lib/inspector", () => ({
+    openCatalog: () => ({
+      client: {
+        connections: [{ id: "public", label: "Example", status: "connected" }],
+        list: async () => [],
+      },
+      initialize: vi.fn(),
+      dispose: vi.fn(),
+    }),
+  }));
+  const root = document.createElement("div");
+  const result = mcpReport(deepWiki);
+  const app = createApp(() => h(Mcp, { url: URL, result }));
+  const button = (label: string) =>
+    [...root.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(label));
+  try {
+    app.mount(root);
+    button("Tools")!.click();
+    await nextTick();
+    expect(root.querySelector("nav [aria-current]")?.textContent).toContain("Tools");
+    button("Open live catalog")!.click();
+    await vi.waitFor(() => expect(button("Back to report")).toBeTruthy());
+    button("Back to report")!.click();
+    await nextTick();
+    expect(root.querySelector("nav [aria-current]")?.textContent).toContain("Tools");
+  } finally {
+    app.unmount();
+    vi.doUnmock("../../app/lib/inspector");
+  }
+});
 
-it(
-  "returns to the selected report view after browsing the live catalog",
-  async () => {
-    vi.doMock("../../app/lib/inspector", () => ({
-      openCatalog: () => ({
-        client: {
-          connections: [{ id: "public", label: "Example", status: "connected" }],
-          list: async () => [],
-        },
-        initialize: vi.fn(),
-        dispose: vi.fn(),
-      }),
-    }));
-    const root = document.createElement("div");
-    const result = mcpReport(deepWiki);
-    const app = createApp(() => h(Mcp, { url: URL, result }));
-    const button = (label: string) =>
-      [...root.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(label));
-    try {
-      app.mount(root);
-      button("Tools")!.click();
-      await nextTick();
-      expect(root.querySelector("nav [aria-current]")?.textContent).toContain("Tools");
-      button("Open live catalog")!.click();
-      await vi.waitFor(() => expect(button("Back to report")).toBeTruthy(), busy);
-      button("Back to report")!.click();
-      await nextTick();
-      expect(root.querySelector("nav [aria-current]")?.textContent).toContain("Tools");
-    } finally {
-      app.unmount();
-      vi.doUnmock("../../app/lib/inspector");
-    }
-  },
-  busyTest,
-);
-
-it(
-  "shows a live tool answer in the viewer and renders a live prompt as Markdown",
-  async () => {
-    vi.doMock("../../app/lib/inspector", () => ({
-      openCatalog: () => ({
-        client: {
-          connections: [
-            {
-              id: "public",
-              label: "Example",
-              status: "connected",
-              server: { name: "Demo", capabilities: { tools: true, prompts: true } },
-            },
-          ],
-          list: async ({ kind }: { kind: string }) => [{ name: kind }],
-          call: async () => ({ result: { content: [{ type: "text", text: "# Tool" }] } }),
-          prompt: async () => ({
-            result: { messages: [{ content: { type: "text", text: "# Prompt" } }] },
-          }),
-        },
-        initialize: vi.fn(),
-        dispose: vi.fn(),
-      }),
-    }));
-    Object.defineProperty(document, "fonts", { value: new EventTarget(), configurable: true });
-    const root = document.createElement("div");
-    const app = createApp(() => h(Mcp, { url: URL, result: mcpReport(deepWiki) }));
-    const button = (label: string) =>
-      [...root.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(label));
-    const run = async () => {
-      await vi.waitFor(() => expect(root.querySelector(".mc-run")).toBeTruthy(), busy);
-      root.querySelector<HTMLButtonElement>(".mc-run")!.click();
-    };
-    const panel = () => root.querySelector(".mc-result [role=tabpanel]");
-    try {
-      app.mount(root);
-      button("Open live catalog")!.click();
-      await run();
-      await vi.waitFor(
-        () => expect(panel()?.querySelector("pre")?.textContent).toBe("# Tool"),
-        busy,
-      );
-      button("Prompts")!.click();
-      await nextTick();
-      await run();
-      await vi.waitFor(
-        () => expect(panel()?.querySelector("h1")?.textContent).toContain("Prompt"),
-        busy,
-      );
-      expect(panel()?.querySelector("pre")).toBeNull();
-    } finally {
-      app.unmount();
-      vi.doUnmock("../../app/lib/inspector");
-    }
-  },
-  busyTest,
-);
+it("shows a live tool answer in the viewer and renders a live prompt as Markdown", async () => {
+  vi.doMock("../../app/lib/inspector", () => ({
+    openCatalog: () => ({
+      client: {
+        connections: [
+          {
+            id: "public",
+            label: "Example",
+            status: "connected",
+            server: { name: "Demo", capabilities: { tools: true, prompts: true } },
+          },
+        ],
+        list: async ({ kind }: { kind: string }) => [{ name: kind }],
+        call: async () => ({ result: { content: [{ type: "text", text: "# Tool" }] } }),
+        prompt: async () => ({
+          result: { messages: [{ content: { type: "text", text: "# Prompt" } }] },
+        }),
+      },
+      initialize: vi.fn(),
+      dispose: vi.fn(),
+    }),
+  }));
+  Object.defineProperty(document, "fonts", { value: new EventTarget(), configurable: true });
+  const root = document.createElement("div");
+  const app = createApp(() => h(Mcp, { url: URL, result: mcpReport(deepWiki) }));
+  const button = (label: string) =>
+    [...root.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(label));
+  const run = async () => {
+    await vi.waitFor(() => expect(root.querySelector(".mc-run")).toBeTruthy());
+    root.querySelector<HTMLButtonElement>(".mc-run")!.click();
+  };
+  const panel = () => root.querySelector(".mc-result [role=tabpanel]");
+  try {
+    app.mount(root);
+    button("Open live catalog")!.click();
+    await run();
+    await vi.waitFor(() => expect(panel()?.querySelector("pre")?.textContent).toBe("# Tool"));
+    button("Prompts")!.click();
+    await nextTick();
+    await run();
+    await vi.waitFor(() => expect(panel()?.querySelector("h1")?.textContent).toContain("Prompt"));
+    expect(panel()?.querySelector("pre")).toBeNull();
+  } finally {
+    app.unmount();
+    vi.doUnmock("../../app/lib/inspector");
+  }
+});
 
 describe("a live catalog the visitor left for the report", () => {
   async function openLive() {
@@ -819,7 +800,7 @@ describe("a live catalog the visitor left for the report", () => {
       vi.waitFor(() => {
         expect(sessions).toHaveLength(count);
         expect(title()).toBeTruthy();
-      }, 4000);
+      });
     await click("Open live catalog");
     await opened(1);
     return { root, props, sessions, click, title, opened, unmount };
