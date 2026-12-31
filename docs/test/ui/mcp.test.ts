@@ -14,6 +14,7 @@ import {
   mcpFixPrompt,
   anchorOf,
   mcpAnchor,
+  mcpClients,
   mcpHash,
   mcpProblems,
   mcpTarget,
@@ -879,4 +880,20 @@ describe("the home form before hydration", () => {
       /<input[^>]*id="mcp-url"[^>]*name="url"|<input[^>]*name="url"[^>]*id="mcp-url"/u,
     );
   });
+});
+
+it.each(["codex", "gemini-cli"])("shows the entire rejected list for %s", (client) => {
+  const report = mcpReport({
+    tools: [
+      { name: "broken" },
+      { name: "broken", inputSchema: { type: "object" } },
+      { name: "good", inputSchema: { type: "object" } },
+    ],
+  });
+  const grid = mcpClients(report, client);
+  expect(grid.clear).toBe(0);
+  expect(grid.tools.map((row) => row.tool)).toEqual([undefined, "broken", "good"]);
+  const cause = grid.tools[0]!.cells[0]!.first;
+  expect(cause?.rule).toBe(`${client}/invalid-tool`);
+  for (const row of grid.tools) expect(row.cells[0]!.findings).toContainEqual(cause);
 });

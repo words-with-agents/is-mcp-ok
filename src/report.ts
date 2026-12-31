@@ -88,11 +88,20 @@ export function mcpReport(list: McpSession, options: McpReportOptions = {}): Mcp
   const server = row();
   const tools = new Map(list.tools.map((tool) => [tool.name, row()]));
   const byName = new Map(list.tools.map((tool) => [tool.name, tool]));
+  const rejectedLists = new Map<McpClient, McpCode>();
   for (const diagnostic of diagnostics) {
     const cells = diagnostic.tool === undefined ? server : tools.get(diagnostic.tool);
     if (!cells) continue;
     for (const finding of backing(diagnostic))
       mark(cells[finding.client], diagnostic.code, finding.severity);
+    // Keep the pointer on the malformed tool, but count every tool the client loses.
+    for (const { rule, client } of diagnostic.findings)
+      if (rule === "codex/invalid-tool" || rule === "gemini-cli/invalid-tool")
+        rejectedLists.set(client, diagnostic.code);
+  }
+  for (const [client, code] of rejectedLists) {
+    mark(server[client], code, "error");
+    for (const cells of tools.values()) mark(cells[client], code, "error");
   }
   const info = list.initialize;
   const serverInfo = {

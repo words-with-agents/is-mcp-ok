@@ -1,10 +1,12 @@
 import {
   CODEX_SCHEMA_MAX_BYTES,
   DEFINITION_TABLES,
+  codexParseFailure,
   type CodexSchemaReduction,
 } from "../codex-schema.ts";
 import { isRecord } from "../json.ts";
 import { escapePointer, type IndexedSchemaNode } from "../schema.ts";
+import { describeShape, SHAPE_FIX, toolShapeProblems } from "../tool-shape.ts";
 import type { McpClientRule, McpTool } from "../types.ts";
 import { codexResultRules } from "./result-rules.ts";
 import {
@@ -28,7 +30,8 @@ const CODEX =
 const CODEX_0_172 =
   "https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs";
 const OBSERVED = "2026-11-26";
-// Codex 0.180.0, where the untyped, assumed-string and duplicate-name rules were measured.
+// Codex 0.180.0, where the untyped, assumed-string, duplicate-name, invalid-tool and
+// unsupported-schema rules were measured.
 const CODEX_0_180 =
   "https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs";
 const OBSERVED_0_180 = "2026-12-31";
@@ -332,6 +335,62 @@ const nameLength: McpClientRule = {
   },
 };
 
+// rmcp accepts any object as the input schema, so the rest of it is left to unsupported-schema, and
+// it ignores `execution` it can't read.
+const PARSED_BY_RMCP = /^\/(title|description|inputSchema|outputSchema|icons.*|_meta)$/;
+
+const invalidTool: McpClientRule = {
+  client: "codex",
+  rule: "codex/invalid-tool",
+  scope: "tool",
+  effect: "excluded",
+  severity: "error",
+  confidence: "high",
+  source: source(
+    "https://github.com/modelcontextprotocol/rust-sdk/blob/3a03a8418e431cea9329c0956e4f680c99e6047b/crates/rmcp/src/model/tool.rs#L17-L40",
+    "pub struct Tool",
+    "2026-12-31",
+  ),
+  check(tool) {
+    const problems = toolShapeProblems(tool).filter(
+      (problem) => !problem.omittable && PARSED_BY_RMCP.test(problem.pointer),
+    );
+    const [first] = problems;
+    if (!first) return;
+    return {
+      message: `Codex fails to list this server's tools, so none of them load: in \`${tool.name}\`, ${describeShape(problems)}, and its MCP client rejects the whole \`tools/list\` result.`,
+      fix: SHAPE_FIX,
+      pointer: first.pointer,
+      affectedPointers: problems.map((problem) => problem.pointer),
+    };
+  },
+};
+
+const unsupportedSchema: McpClientRule = {
+  client: "codex",
+  rule: "codex/unsupported-schema",
+  scope: "tool",
+  effect: "excluded",
+  severity: "error",
+  confidence: "high",
+  source: source(
+    `${CODEX_0_180}/core/src/mcp_tool_exposure.rs#L207-L210`,
+    'warn!("Skipping MCP tool `{tool_name}`: failed to build tool spec: {err}");',
+    OBSERVED_0_180,
+  ),
+  check(tool, context) {
+    if (!isRecord(tool.inputSchema) || cachedCodexReduction(tool.inputSchema, context)) return;
+    const failure = codexParseFailure(tool.inputSchema);
+    if (failure === undefined) return;
+    const pointer = `/inputSchema${failure}`;
+    return {
+      message: `Codex leaves \`${tool.name}\` out: it can't read \`${pointer}\`, whose value has the wrong type.`,
+      fix: "Give each keyword of the input schema the type JSON Schema defines, and write each property as a schema object.",
+      pointer,
+    };
+  },
+};
+
 export const codexRules: McpClientRule[] = [
   schemaSize,
   droppedConstraints,
@@ -340,5 +399,7 @@ export const codexRules: McpClientRule[] = [
   nameCharacters,
   duplicateName,
   nameLength,
+  invalidTool,
+  unsupportedSchema,
   ...codexResultRules,
 ];

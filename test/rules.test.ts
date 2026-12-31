@@ -109,14 +109,6 @@ describe("rule details", () => {
     );
   });
 
-  test('Claude Code reports a root combinator without `type: "object"` only as a failed list', () => {
-    const untyped = schema({ anyOf: [object({ a: {} }), object({ b: {} })] });
-    expect(hits("claude-code/root-combinator", untyped)).toEqual([]);
-    const [finding] = hits("claude-code/root-combinator-without-type", untyped);
-    expect(finding?.message).toContain("none of them load");
-    expect(finding?.affectedPointers).toEqual(["/inputSchema/anyOf"]);
-  });
-
   test("Codex measures `mcp__<server>__<tool>`", () => {
     expect(hits("codex/name-length", named(100), { serverName: "s".repeat(21) })).toEqual([]);
     const [finding] = hits("codex/name-length", named(100), { serverName: "s".repeat(22) });
@@ -944,6 +936,103 @@ describe("rule details", () => {
     for (const rule of ["claude-code", "codex", "gemini-cli"])
       expect(hits(`${rule}/duplicate-name`, list), rule).toEqual([]);
     expect(hits("vscode/duplicate-id", list)).toEqual([]);
+  });
+
+  test("Claude Code treats a null draft declaration as absent", () => {
+    const input = schema({ type: "object", $schema: null, required: true });
+    expect(hits("claude-code/schema-draft-2020-12", input)).toHaveLength(1);
+  });
+
+  test("Claude Code discards null root combinators before flattening", () => {
+    const input = schema({ type: "object", anyOf: null });
+    expect(hits("claude-code/root-combinator", input)).toEqual([]);
+  });
+
+  test('Claude Code reports a root combinator without `type: "object"` only as a tool left out', () => {
+    const untyped = schema({ anyOf: [object({ a: {} }), object({ b: {} })] });
+    expect(hits("claude-code/root-combinator", untyped)).toEqual([]);
+    const [finding] = hits("claude-code/invalid-tool", untyped);
+    expect(finding?.message).toContain("`/inputSchema/type` is missing");
+    expect(finding?.message).not.toContain("none of them load");
+    expect(finding?.affectedPointers).toEqual(["/inputSchema/type"]);
+  });
+
+  // What Claude Code 2.1.358, Codex 0.180.0 and Gemini CLI 0.74.1 did with each of these tools
+  // beside a good one: `list` lost both tools, `tool` lost only the bad one.
+  test.each<[string, Record<string, unknown>, Record<string, "list" | "tool">]>([
+    [
+      "no input schema",
+      { inputSchema: undefined },
+      { claude: "tool", codex: "list", gemini: "list" },
+    ],
+    [
+      "a type array at the root",
+      { inputSchema: { type: ["object"] } },
+      { claude: "tool", gemini: "list" },
+    ],
+    [
+      "properties as an array",
+      { inputSchema: { type: "object", properties: [] } },
+      { claude: "tool", codex: "tool", gemini: "list" },
+    ],
+    [
+      "properties as null",
+      { inputSchema: { type: "object", properties: null } },
+      { gemini: "list" },
+    ],
+    [
+      "a property as null",
+      { inputSchema: object({ q: null }) },
+      { claude: "tool", codex: "tool", gemini: "list" },
+    ],
+    ["a property as true", { inputSchema: object({ q: true }) }, { gemini: "list" }],
+    [
+      "a description as a number in a property",
+      { inputSchema: object({ q: { type: "string", description: 1 } }) },
+      { claude: "tool", codex: "tool" },
+    ],
+    ["required as null", { inputSchema: object({}, { required: null }) }, { gemini: "list" }],
+    [
+      "required as true",
+      { inputSchema: object({}, { required: true }) },
+      { claude: "tool", codex: "tool", gemini: "list" },
+    ],
+    [
+      "an output schema as an array",
+      { outputSchema: [] },
+      { claude: "tool", codex: "list", gemini: "list" },
+    ],
+    ["a boolean output property", { outputSchema: object({ q: true }) }, { gemini: "list" }],
+    ["the title as null", { title: null }, { gemini: "list" }],
+    ["an icon as null", { icons: [null] }, { claude: "tool", codex: "list", gemini: "list" }],
+    ["icon sizes as null", { icons: [{ src: "i.png", sizes: null }] }, { gemini: "list" }],
+    ["execution as a string", { execution: "none" }, { claude: "tool", gemini: "list" }],
+    ["_meta as an array", { _meta: [] }, { claude: "tool", codex: "list", gemini: "list" }],
+  ])("%s costs each client what it really lost", (_, fields, lost) => {
+    const found: Record<string, "list" | "tool"> = {};
+    for (const finding of checkMcpClientLimits([tool(fields as Partial<McpTool>)], {
+      clients: ["claude-code", "codex", "gemini-cli"],
+    })) {
+      if (finding.effect !== "excluded") continue;
+      const whole = finding.message.includes("none of them load");
+      found[finding.client.split("-")[0]!] = whole ? "list" : "tool";
+    }
+    expect(found).toEqual(lost);
+  });
+
+  test("Codex points at the keyword it can't read", () => {
+    const pointer = (inputSchema: Record<string, unknown>) =>
+      hits("codex/unsupported-schema", schema(inputSchema))[0]?.pointer;
+    expect(
+      pointer(object({ "a/b": { anyOf: [{}, { type: "array", items: { enum: "x" } }] } })),
+    ).toBe("/inputSchema/properties/a~1b/anyOf/1/items/enum");
+    expect(pointer(object({}, { $defs: 1 }))).toBeUndefined();
+  });
+
+  test("VS Code reports an untyped root only when it costs the tool its arguments", () => {
+    const [finding] = hits("vscode/root-type", schema({ properties: { a: {} }, anyOf: [{}] }));
+    expect(finding?.affectedPointers).toEqual(["/inputSchema/properties/a", "/inputSchema/anyOf"]);
+    expect(hits("vscode/root-type", schema({}))).toEqual([]);
   });
 });
 

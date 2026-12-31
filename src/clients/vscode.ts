@@ -376,6 +376,39 @@ const duplicateId: McpClientRule = {
   },
 };
 
+const rootType: McpClientRule = {
+  client: "vscode",
+  rule: "vscode/root-type",
+  scope: "tool",
+  effect: "stripped",
+  severity: "warn",
+  confidence: "high",
+  source: source(
+    "https://github.com/microsoft/vscode/blob/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/extensions/copilot/src/extension/tools/common/toolSchemaNormalizer.ts#L63-L66",
+    "if (!n.parameters || (n.parameters as ObjectJsonSchema).type !== 'object') {\n\t\t\tn.parameters = { type: 'object', properties: {} } satisfies ObjectJsonSchema;",
+    "2026-12-31",
+  ),
+  check(tool) {
+    const schema = tool.inputSchema;
+    if (!isRecord(schema) || schema.type === "object") return;
+    const lost = [
+      ...Object.keys(isRecord(schema.properties) ? schema.properties : {}).map(
+        (name) => `/inputSchema/properties/${escapePointer(name)}`,
+      ),
+      ...["$ref", ...ROOT_KEYWORDS]
+        .filter((keyword) => Object.hasOwn(schema, keyword))
+        .map((keyword) => `/inputSchema/${keyword}`),
+    ];
+    if (!lost.length) return;
+    return {
+      message: `VS Code's Copilot Chat sends \`${tool.name}\` to the model without its arguments: the root of its input schema doesn't declare \`type: "object"\`, so an empty schema replaces it.`,
+      fix: 'Add `type: "object"` at the root of the input schema.',
+      pointer: "/inputSchema",
+      affectedPointers: lost,
+    };
+  },
+};
+
 export const vscodeRules: McpClientRule[] = [
   schemaDraft07,
   rootCombinator,
@@ -387,5 +420,6 @@ export const vscodeRules: McpClientRule[] = [
   nameCharacters,
   nameLength,
   duplicateId,
+  rootType,
   ...vscodeResultRules,
 ];

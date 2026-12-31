@@ -104,3 +104,15 @@ test("the summary carries no tool name, argument or answer value", () => {
   expect(json).not.toContain("fine");
   expect(json).not.toContain("broken");
 });
+
+test("clients rejecting the whole list lose the control tool too", () => {
+  const report = mcpReport(
+    { tools: [{ name: "broken" }, { name: "control", inputSchema: { type: "object" } }] },
+    { clients: ["codex", "gemini-cli", "claude-code"] },
+  );
+  for (const client of mcpClientSummary(report).clients) {
+    const rejectsList = client.id !== "claude-code";
+    expect(report.matrix.server[client.id]?.status).toBe(rejectsList ? "error" : "ok");
+    expect(client.tools.error).toBe(rejectsList ? 2 : 1);
+  }
+});

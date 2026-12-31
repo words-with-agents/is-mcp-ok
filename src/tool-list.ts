@@ -3,7 +3,7 @@ import { checkMcpClientLimits, type CheckMcpClientLimitsOptions } from "./check.
 import { declaredHintFix } from "./clients/claude-directory.ts";
 import { mcpEndpointLabel } from "./endpoint.ts";
 import { normalizeToolList } from "./input.ts";
-import { isRecord } from "./json.ts";
+import { isRecord, valueKind } from "./json.ts";
 import { getHost } from "whohosts";
 import { worse } from "./severity.ts";
 import type {
@@ -465,13 +465,6 @@ export function annotationsProblem(tool: McpTool): AnnotationsProblem | undefine
     why: `sends a serialized schema as \`annotations\` (it has ${markers.map((key) => `\`${key}\``).join(", ")}). Clients drop the fields \`ToolAnnotations\` doesn't define, so the tool reaches them with no title or safety hints.`,
     schema: true,
   };
-}
-
-function valueKind(value: unknown): string {
-  if (value === null) return "null";
-  if (Array.isArray(value)) return "an array";
-  const type = typeof value;
-  return type === "object" ? "an object" : `a ${type}`;
 }
 
 /** A schema that declares no arguments, as the SDK publishes for a schema it couldn't convert. */

@@ -5,6 +5,8 @@
  * accounting identical to the Rust code: Codex measures the subset, not the server's schema.
  */
 
+import { escapePointer } from "./schema.ts";
+
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type JsonObject = { [key: string]: Json };
 
@@ -41,19 +43,15 @@ export interface CodexSchemaReduction {
 }
 
 /**
- * Returns what Codex does to `inputSchema`, or undefined when Codex can't parse it (it then drops
- * the tool for reasons outside these checks).
+ * Returns what Codex does to `inputSchema`, or undefined when Codex can't parse it and drops the
+ * tool; `codexParseFailure` then says where.
  */
 export function reduceCodexInputSchema(
   inputSchema: unknown,
   maxBytes = CODEX_SCHEMA_MAX_BYTES,
 ): CodexSchemaReduction | undefined {
-  if (!isJsonObject(inputSchema)) return undefined;
-  const value = cloneJsonObject(inputSchema);
-  if (value.properties === undefined || value.properties === null) value.properties = {};
-  let working: Json = value;
-  sanitize(working, (next) => (working = next));
-  pruneUnreachableDefinitions(working);
+  let working = sanitized(inputSchema);
+  if (working === undefined) return undefined;
 
   const passes: CodexCompactionPass[] = [];
   try {
@@ -72,6 +70,30 @@ export function reduceCodexInputSchema(
     // `toSubset` throws when Codex couldn't parse the schema, so it drops the tool.
     return undefined;
   }
+}
+
+/** Where Codex fails to parse `inputSchema`, as a JSON Pointer, or undefined when it can. */
+export function codexParseFailure(inputSchema: unknown): string | undefined {
+  const working = sanitized(inputSchema);
+  if (working === undefined) return undefined;
+  try {
+    toSubset(working);
+    return undefined;
+  } catch (error) {
+    if (error instanceof UnsupportedSchema) return error.pointer;
+    throw error;
+  }
+}
+
+/** The schema as Codex deserializes it: rewritten to its subset, without unused definitions. */
+function sanitized(inputSchema: unknown): Json | undefined {
+  if (!isJsonObject(inputSchema)) return undefined;
+  const value = cloneJsonObject(inputSchema);
+  if (value.properties === undefined || value.properties === null) value.properties = {};
+  let working: Json = value;
+  sanitize(working, (next) => (working = next));
+  pruneUnreachableDefinitions(working);
+  return working;
 }
 
 function cloneJson(value: Json): Json {
@@ -377,16 +399,22 @@ function isComplex(map: JsonObject): boolean {
   );
 }
 
-class UnsupportedSchema extends Error {}
+class UnsupportedSchema extends Error {
+  readonly pointer: string;
+  constructor(pointer: string) {
+    super(pointer);
+    this.pointer = pointer;
+  }
+}
 
 /** Deserializes into Codex's `JsonSchema` struct and back: unknown keywords vanish, wrong shapes throw. */
-function toSubset(value: Json): JsonObject {
-  if (!isJsonObject(value)) throw new UnsupportedSchema("schema is not an object");
+function toSubset(value: Json, pointer = ""): JsonObject {
+  if (!isJsonObject(value)) throw new UnsupportedSchema(pointer);
   const out: JsonObject = {};
   const string = (key: string) => {
     const field = value[key];
     if (field === undefined || field === null) return;
-    if (typeof field !== "string") throw new UnsupportedSchema(key);
+    if (typeof field !== "string") throw new UnsupportedSchema(`${pointer}/${key}`);
     out[key] = field;
   };
   string("$ref");
@@ -394,53 +422,59 @@ function toSubset(value: Json): JsonObject {
   if (type !== undefined && type !== null) {
     const valid = (item: Json) => typeof item === "string" && PRIMITIVE_TYPES.has(item);
     if (Array.isArray(type) ? !type.every(valid) : !valid(type))
-      throw new UnsupportedSchema("type");
+      throw new UnsupportedSchema(`${pointer}/type`);
     out.type = type;
   }
   string("description");
   if (value.encrypted !== undefined && value.encrypted !== null) {
-    if (typeof value.encrypted !== "boolean") throw new UnsupportedSchema("encrypted");
+    if (typeof value.encrypted !== "boolean") throw new UnsupportedSchema(`${pointer}/encrypted`);
     out.encrypted = value.encrypted;
   }
   if (value.enum !== undefined && value.enum !== null) {
-    if (!Array.isArray(value.enum)) throw new UnsupportedSchema("enum");
+    if (!Array.isArray(value.enum)) throw new UnsupportedSchema(`${pointer}/enum`);
     out.enum = value.enum;
   }
-  if (value.items !== undefined && value.items !== null) out.items = toSubset(value.items);
+  if (value.items !== undefined && value.items !== null)
+    out.items = toSubset(value.items, `${pointer}/items`);
   if (value.minItems !== undefined && value.minItems !== null) {
     if (
       typeof value.minItems !== "number" ||
       !Number.isInteger(value.minItems) ||
       value.minItems < 0
     )
-      throw new UnsupportedSchema("minItems");
+      throw new UnsupportedSchema(`${pointer}/minItems`);
     out.minItems = value.minItems;
   }
   if (value.properties !== undefined && value.properties !== null)
-    out.properties = subsetMap(value.properties);
+    out.properties = subsetMap(value.properties, `${pointer}/properties`);
   if (value.required !== undefined && value.required !== null) {
     if (!Array.isArray(value.required) || !value.required.every((item) => typeof item === "string"))
-      throw new UnsupportedSchema("required");
+      throw new UnsupportedSchema(`${pointer}/required`);
     out.required = value.required;
   }
   const additional = value.additionalProperties;
   if (additional !== undefined && additional !== null)
-    out.additionalProperties = typeof additional === "boolean" ? additional : toSubset(additional);
+    out.additionalProperties =
+      typeof additional === "boolean"
+        ? additional
+        : toSubset(additional, `${pointer}/additionalProperties`);
   for (const key of COMPOSITION_KEYS) {
     const list = value[key];
     if (list === undefined || list === null) continue;
-    if (!Array.isArray(list)) throw new UnsupportedSchema(key);
-    out[key] = list.map(toSubset);
+    if (!Array.isArray(list)) throw new UnsupportedSchema(`${pointer}/${key}`);
+    out[key] = list.map((item, index) => toSubset(item, `${pointer}/${key}/${index}`));
   }
   for (const table of DEFINITION_TABLES)
-    if (value[table] !== undefined && value[table] !== null) out[table] = subsetMap(value[table]);
+    if (value[table] !== undefined && value[table] !== null)
+      out[table] = subsetMap(value[table], `${pointer}/${table}`);
   return out;
 }
 
-function subsetMap(value: Json): JsonObject {
-  if (!isJsonObject(value)) throw new UnsupportedSchema("map");
+function subsetMap(value: Json, pointer: string): JsonObject {
+  if (!isJsonObject(value)) throw new UnsupportedSchema(pointer);
   const out: JsonObject = Object.create(null);
-  for (const [key, child] of Object.entries(value)) out[key] = toSubset(child);
+  for (const [key, child] of Object.entries(value))
+    out[key] = toSubset(child, `${pointer}/${escapePointer(key)}`);
   return out;
 }
 

@@ -147,6 +147,9 @@ const duplicateName = (name: string): Definition => ({
   served: { name, more: [probe(name, { description: `${CALL} The second tool of this name.` })] },
 });
 
+// SAFETY: Only the Gemini rejection probe sends this malformed title, which is serialized as JSON.
+const nullTitle = { title: null as never };
+
 const definitions: Record<`${McpClient}/${string}`, Definition> = {
   "claude-code/tool-name-length": {
     fail: named(121),
@@ -179,7 +182,7 @@ const definitions: Record<`${McpClient}/${string}`, Definition> = {
       },
     },
   },
-  "claude-code/root-combinator-without-type": {
+  "claude-code/invalid-tool": {
     fail: schema({ oneOf: [object({ a: { type: "string" } }), object({ b: { type: "number" } })] }),
     pass: schema(object({}, { anyOf: [{ required: ["a"] }, { required: ["b"] }] })),
     served: {
@@ -332,6 +335,16 @@ const definitions: Record<`${McpClient}/${string}`, Definition> = {
     pass: named(120),
     served: { name: longName("probe_name_length_", 121) },
   },
+  "codex/invalid-tool": {
+    fail: tool({ icons: [{ src: "https://example.com/i.png", mimeType: 1 }] }),
+    pass: tool({ icons: [{ src: "https://example.com/i.png", mimeType: null }] }),
+    served: { probe: { icons: [{ src: "https://example.com/i.png", mimeType: 1 }] } },
+  },
+  "codex/unsupported-schema": {
+    fail: schema(object({ page: { type: "integer", description: 1 } })),
+    pass: schema(object({ page: { type: "integer", description: "Page number." } })),
+    served: { probe: { inputSchema: input({ page: { type: "integer", description: 1 } }) } },
+  },
   "codex/structured-content-replaces-text": {
     fail: { content: [{ type: "text", text: "Found 2 pages." }], structuredContent: { count: 2 } },
     pass: { content: [{ type: "text", text: '{"count":2}' }], structuredContent: { count: 2 } },
@@ -426,6 +439,11 @@ const definitions: Record<`${McpClient}/${string}`, Definition> = {
     served: { name: longName("probe_name_length_", 50) },
   },
   "vscode/duplicate-id": duplicateName("probe_duplicate_id"),
+  "vscode/root-type": {
+    fail: schema({ properties: { page: { type: "integer" } } }),
+    pass: schema(object({ page: { type: "integer" } })),
+    served: { probe: { inputSchema: { properties: { x }, required: ["x"] } } },
+  },
   "vscode/structured-content-replaces-text": {
     fail: { content: [{ type: "text", text: "Found 2 pages." }], structuredContent: { count: 2 } },
     pass: { content: [{ type: "text", text: "Found 2 pages." }] },
@@ -442,6 +460,11 @@ const definitions: Record<`${McpClient}/${string}`, Definition> = {
     served: { name: longName("probe_name_length_", 58) },
   },
   "gemini-cli/duplicate-name": duplicateName("probe_duplicate_name"),
+  "gemini-cli/invalid-tool": {
+    fail: tool(nullTitle),
+    pass: tool({ title: "Search" }),
+    served: { probe: nullTitle },
+  },
   "copilot-studio/numeric-exclusive-minimum": {
     fail: schema(object({ count: { type: "integer", exclusiveMinimum: 0 } })),
     pass: schema(object({ count: { type: "number", exclusiveMinimum: 0.5 } })),
