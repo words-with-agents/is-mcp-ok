@@ -286,6 +286,20 @@ const definitions: Record<`${McpClient}/${string}`, Definition> = {
     pass: schema(object({ limit: { type: "integer", maximum: 100, description: "At most 100." } })),
     served: { probe: { inputSchema: input({ x: { ...x, maximum: 100 } }) } },
   },
+  "codex/untyped-schema": {
+    fail: schema(object({ value: { description: "Any JSON value." } })),
+    pass: schema(object({ value: { type: ["string", "number"], description: "A value." } })),
+    served: {
+      probe: { inputSchema: input({ value: { description: "Any JSON value. Leave out." } }) },
+    },
+  },
+  "codex/assumed-string": {
+    fail: schema(object({ rows: { type: "array", description: "Rows to add." } })),
+    pass: schema(object({ rows: { type: "array", items: { type: "object" } } })),
+    served: {
+      probe: { inputSchema: input({ rows: { type: "array", description: "Leave out." } }) },
+    },
+  },
   "codex/name-characters": {
     fail: tool({ name: "search.docs" }),
     pass: tool({ name: "search_docs" }),

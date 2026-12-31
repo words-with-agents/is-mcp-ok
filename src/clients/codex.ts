@@ -4,12 +4,15 @@ import {
   type CodexSchemaReduction,
 } from "../codex-schema.ts";
 import { isRecord } from "../json.ts";
-import { escapePointer } from "../schema.ts";
+import { escapePointer, type IndexedSchemaNode } from "../schema.ts";
 import type { McpClientRule, McpTool } from "../types.ts";
 import { codexResultRules } from "./result-rules.ts";
 import {
   assumedNote,
   cachedCodexReduction,
+  inputPointer,
+  listPointers,
+  schemaNodesVia,
   serverName,
   source,
   droppedConstraintsHit,
@@ -21,6 +24,10 @@ const CODEX =
 const CODEX_0_172 =
   "https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs";
 const OBSERVED = "2026-11-26";
+// Codex 0.180.0, where the untyped and assumed-string rules were measured.
+const CODEX_0_180 =
+  "https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs";
+const OBSERVED_0_180 = "2026-12-31";
 const NAME_LIMIT = 128;
 
 // Keywords outside the JsonSchema struct (types.rs) that constrain a value; Codex drops them all.
@@ -138,6 +145,112 @@ const droppedConstraints: McpClientRule = {
   },
 };
 
+/** What Codex made of the subschema at `pointer`, or undefined when it removed it. */
+function sentAt(schema: unknown, pointer: string): unknown {
+  let sent = schema;
+  for (const token of pointer.split("/").slice(1)) {
+    const key = token.replaceAll("~1", "/").replaceAll("~0", "~");
+    if (Array.isArray(sent)) sent = sent[Number(key)];
+    else if (isRecord(sent) && Object.hasOwn(sent, key)) sent = sent[key];
+    else return undefined;
+  }
+  return sent;
+}
+
+const untypedSchema: McpClientRule = {
+  client: "codex",
+  rule: "codex/untyped-schema",
+  scope: "tool",
+  effect: "stripped",
+  severity: "warn",
+  confidence: "high",
+  source: source(
+    `${CODEX_0_180}/tools/src/json_schema.rs#L237`,
+    'map.retain(|key, value| key == "encrypted" && value.as_bool() == Some(true));',
+    OBSERVED_0_180,
+  ),
+  check(tool, context) {
+    const reduction = cachedCodexReduction(tool.inputSchema, context);
+    // Compaction strips every description, which `codex/schema-size` reports.
+    if (!reduction || reduction.passes.includes("strip-descriptions")) return;
+    const pointers: string[] = [];
+    for (const { schema, pointer } of schemaNodesVia(tool, KEPT_STRUCTURE, context)) {
+      if (typeof schema.description !== "string" || !schema.description.trim()) continue;
+      const sent = sentAt(reduction.schema, pointer);
+      if (isRecord(sent) && Object.keys(sent).length === 0)
+        pointers.push(inputPointer(`${pointer}/description`));
+    }
+    if (!pointers.length) return;
+    return {
+      message: `Codex clears each schema of \`${tool.name}\` that has no type it knows, so the model never sees these descriptions: ${listPointers(pointers)}.`,
+      fix: 'Give the schema a `type`. If it takes any value, list them all and add `items`: `"type": ["string", "number", "boolean", "object", "array", "null"], "items": {}`.',
+      pointer: pointers[0],
+      affectedPointers: pointers,
+    };
+  },
+};
+
+/** Whether Codex reads this schema as a string, or as an array of strings, though it isn't one. */
+function assumesString(schema: Record<string, unknown>, sent: unknown): boolean {
+  if (!isRecord(sent)) return false;
+  if (isRecord(sent.items) && !("items" in schema)) return true;
+  const values = "const" in schema ? [schema.const] : schema.enum;
+  return (
+    sent.type === "string" &&
+    schema.type === undefined &&
+    Array.isArray(values) &&
+    values.some((value) => typeof value !== "string")
+  );
+}
+
+/** Pointers of the `true` and `false` schemas directly under a node. */
+function booleanSchemas({ schema, pointer }: IndexedSchemaNode): string[] {
+  const pointers: string[] = [];
+  for (const keyword of KEPT_STRUCTURE) {
+    // Codex keeps a boolean `additionalProperties`.
+    if (keyword === "additionalProperties") continue;
+    const value = schema[keyword];
+    if (typeof value === "boolean") pointers.push(`${pointer}/${keyword}`);
+    else if (keyword !== "items" && typeof value === "object" && value !== null)
+      for (const [key, child] of Object.entries(value))
+        if (typeof child === "boolean")
+          pointers.push(`${pointer}/${keyword}/${escapePointer(key)}`);
+  }
+  return pointers;
+}
+
+const assumedString: McpClientRule = {
+  client: "codex",
+  rule: "codex/assumed-string",
+  scope: "tool",
+  effect: "rewritten",
+  severity: "warn",
+  confidence: "high",
+  source: source(
+    `${CODEX_0_180}/tools/src/json_schema.rs#L163-L165`,
+    '// JSON Schema boolean form: true/false. Coerce to an accept-all string.\n            *value = json!({ "type": "string" });',
+    OBSERVED_0_180,
+  ),
+  check(tool, context) {
+    const sent = cachedCodexReduction(tool.inputSchema, context)?.compacted;
+    if (!sent) return;
+    const pointers: string[] = [];
+    for (const node of schemaNodesVia(tool, KEPT_STRUCTURE, context)) {
+      if (assumesString(node.schema, sentAt(sent, node.pointer)))
+        pointers.push(inputPointer(node.pointer));
+      for (const pointer of booleanSchemas(node))
+        if (sentAt(sent, pointer) !== undefined) pointers.push(inputPointer(pointer));
+    }
+    if (!pointers.length) return;
+    return {
+      message: `Codex fills in \`type: "string"\` where the schema of \`${tool.name}\` leaves the type or an array's \`items\` open, so the model sends strings: ${listPointers(pointers)}.`,
+      fix: "Declare the `type` of the values, and `items` on every array.",
+      pointer: pointers[0],
+      affectedPointers: pointers,
+    };
+  },
+};
+
 const nameCharacters: McpClientRule = {
   client: "codex",
   rule: "codex/name-characters",
@@ -189,6 +302,8 @@ const nameLength: McpClientRule = {
 export const codexRules: McpClientRule[] = [
   schemaSize,
   droppedConstraints,
+  untypedSchema,
+  assumedString,
   nameCharacters,
   nameLength,
   ...codexResultRules,

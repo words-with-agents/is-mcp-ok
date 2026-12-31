@@ -729,6 +729,65 @@ describe("rule details", () => {
     });
     expect(finding?.message).toContain("standard harness");
   });
+
+  test("Codex reports each description it drops with an untyped schema", () => {
+    const words = { description: "Any value." };
+    const [finding] = hits(
+      "codex/untyped-schema",
+      schema(
+        object(
+          {
+            value: words,
+            list: { type: "array", items: words },
+            either: { anyOf: [words, { type: "null" }], description: "Kept." },
+            odd: { type: "any", description: "An unknown type." },
+            size: { minimum: 1, description: "A number to Codex." },
+            silent: { title: "Silent" },
+            ref: { $ref: "#/$defs/used", description: "Kept." },
+          },
+          { $defs: { used: words, unused: words } },
+        ),
+      ),
+    );
+    expect(finding?.affectedPointers).toEqual([
+      "/inputSchema/properties/value/description",
+      "/inputSchema/properties/list/items/description",
+      "/inputSchema/properties/either/anyOf/0/description",
+      "/inputSchema/properties/odd/description",
+      "/inputSchema/$defs/used/description",
+    ]);
+  });
+
+  test("Codex keeps a parameter that lists every type and declares `items`", () => {
+    const type = ["string", "number", "boolean", "object", "array", "null"];
+    const any = schema(object({ value: { type, items: {}, description: "Any value." } }));
+    expect(hits("codex/untyped-schema", any)).toEqual([]);
+    expect(hits("codex/assumed-string", any)).toEqual([]);
+  });
+
+  test("Codex reports each schema it turns into a string", () => {
+    const [finding] = hits(
+      "codex/assumed-string",
+      schema(
+        object({
+          list: { type: "array" },
+          pair: { type: ["array", "null"], prefixItems: [true] },
+          any: true,
+          rows: { type: "array", items: true },
+          level: { enum: [1, 2] },
+          version: { const: 2 },
+          name: { enum: ["a", "b"] },
+          map: { type: "object", additionalProperties: true },
+          typed: { type: "integer", enum: [1, 2] },
+        }),
+      ),
+    );
+    expect(finding?.affectedPointers).toEqual(
+      ["any", "list", "pair", "rows/items", "level", "version"].map(
+        (path) => `/inputSchema/properties/${path}`,
+      ),
+    );
+  });
 });
 
 test("the Directory title check reads annotations.title, not the top-level title", () => {
