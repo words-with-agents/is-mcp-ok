@@ -360,12 +360,15 @@ const duplicateId: McpClientRule = {
   check(tool, context) {
     const idOf = (name: string) => toolId(name, context).id.slice(0, ID_LIMIT);
     const group = toolsSharingName("vscode", tool, context, idOf);
-    if (group[0] !== tool || group.every((other) => sameEntry(other, tool))) return;
-    const last = group.at(-1)!.name;
+    if (group[0] !== tool) return;
+    const other = group.find((entry) => !sameEntry(entry, tool));
+    if (!other) return;
     const tools =
-      tool.name === last ? `both tools named \`${last}\`` : `\`${tool.name}\` and \`${last}\``;
+      tool.name === other.name
+        ? `both tools named \`${other.name}\``
+        : `\`${tool.name}\` and \`${other.name}\``;
     return {
-      message: `VS Code gives ${tools} the id \`${idOf(last)}\` and throws "already registered" for the second, so some of the server's tools likely don't load.`,
+      message: `VS Code gives ${tools} the id \`${idOf(tool.name)}\` and throws "already registered" for the second, so some of the server's tools likely don't load.`,
       fix: UNIQUE_NAME_FIX,
       pointer: "/name",
     };

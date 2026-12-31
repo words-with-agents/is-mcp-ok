@@ -43,9 +43,11 @@ export function assumedNote(server: { assumed: boolean }): string {
 export const UNIQUE_NAME_FIX =
   "Give each tool its own name, one that stays different when only letters, digits and `_` are left.";
 
-/** The tools `client` gives the same name as `tool`, itself included, in list order. */
+type NameIndex = McpClient | "raw";
+
+/** Codex disambiguates distinct names only after dropping repeated raw names. */
 export function toolsSharingName(
-  client: McpClient,
+  client: NameIndex,
   tool: McpTool,
   context: McpListContext,
   nameOf: (name: string) => string,
@@ -54,7 +56,10 @@ export function toolsSharingName(
   let byName = cache?.get(client);
   if (!byName) {
     byName = new Map();
+    const seen = client === "codex" ? new Set<string>() : undefined;
     for (const listed of context.tools ?? []) {
+      if (seen?.has(listed.name)) continue;
+      seen?.add(listed.name);
       const name = nameOf(listed.name);
       const group = byName.get(name);
       if (group) group.push(listed);
@@ -67,7 +72,7 @@ export function toolsSharingName(
 
 /** Whether a client can drop one of the two without losing anything. */
 export function sameEntry(left: McpTool, right: McpTool): boolean {
-  return left === right || JSON.stringify(left) === JSON.stringify(right);
+  return jsonEqual(left, right);
 }
 
 /** The hit for a tool a client drops because it keeps one tool per name. */
@@ -93,7 +98,7 @@ export function duplicateNameHit(
 interface SchemaRunCache {
   readonly nodes: Map<McpJsonSchema, readonly IndexedSchemaNode[]>;
   readonly codex: Map<McpJsonSchema, CodexSchemaReduction | undefined>;
-  readonly names: Map<McpClient, Map<string, McpTool[]>>;
+  readonly names: Map<NameIndex, Map<string, McpTool[]>>;
 }
 
 const EMPTY_NODES: readonly IndexedSchemaNode[] = [];

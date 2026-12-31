@@ -907,10 +907,34 @@ describe("rule details", () => {
     expect(hits("vscode/duplicate-id", list)).toHaveLength(1);
   });
 
+  test("Codex drops raw duplicates before distinguishing rewritten names", () => {
+    const list = {
+      tools: [
+        tool({ name: "a.b" }),
+        tool({ name: "a.b", description: "Different" }),
+        tool({ name: "a_b" }),
+      ],
+    };
+    expect(hits("codex/duplicate-name", list).map(({ tool }) => tool)).toEqual(["a.b"]);
+    expect(hits("codex/name-characters", list)[0]?.message).toContain("12-character hash");
+  });
+
+  test("VS Code names the distinct collision even when the first entry repeats", () => {
+    const first = tool({ name: "get.item" });
+    const list = { tools: [first, tool({ name: "get_item" }), { ...first }] };
+    expect(hits("vscode/duplicate-id", list)[0]?.message).toContain("`get.item` and `get_item`");
+  });
+
   test("a tool listed twice with the same entry loses nothing", () => {
+    const reordered = {
+      inputSchema: { properties: {}, type: "object" },
+      name: "search",
+      description: "Search the docs.",
+    };
+    const list = { tools: [tool(), reordered] };
     for (const rule of ["claude-code", "codex", "gemini-cli"])
-      expect(hits(`${rule}/duplicate-name`, { tools: [tool(), tool()] }), rule).toEqual([]);
-    expect(hits("vscode/duplicate-id", { tools: [tool(), tool()] })).toEqual([]);
+      expect(hits(`${rule}/duplicate-name`, list), rule).toEqual([]);
+    expect(hits("vscode/duplicate-id", list)).toEqual([]);
   });
 });
 

@@ -299,9 +299,7 @@ const duplicateName: McpClientRule = {
     OBSERVED_0_180,
   ),
   check(tool, context) {
-    const group = toolsSharingName("codex", tool, context, shownName).filter(
-      ({ name }) => name === tool.name,
-    );
+    const group = toolsSharingName("raw", tool, context, (name) => name);
     return duplicateNameHit("Codex", "first", tool, group, tool.name);
   },
 };
