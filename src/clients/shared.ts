@@ -349,6 +349,9 @@ const DATE_PATTERNS = new Set([
 
 const isDigit = (code: number) => code >= 48 && code <= 57;
 
+// The rest of a longer number, such as the `.65` of `0.65`. `1.0` still states 1.
+const MORE_DIGITS = /\.(?!0+(?!\.?\d))\d/y;
+
 function mentionsNumber(prose: string, needle: string): boolean {
   const len = needle.length;
   for (let at = prose.indexOf(needle); at !== -1; at = prose.indexOf(needle, at + 1)) {
@@ -356,6 +359,8 @@ function mentionsNumber(prose: string, needle: string): boolean {
     if (isDigit(prev) || prev === 46) continue;
     const next = at + len < prose.length ? prose.charCodeAt(at + len) : -1;
     if (isDigit(next)) continue;
+    MORE_DIGITS.lastIndex = at + len;
+    if (MORE_DIGITS.test(prose)) continue;
     return true;
   }
   return false;
