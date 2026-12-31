@@ -90,6 +90,23 @@ export const mcpObservations: readonly McpObservation[] = [
     evidence: 'served: "enum":["①","ﬁ"]; sent to the model: "enum":["1","fi"]',
   },
   {
+    rule: "claude-code/name-characters",
+    version: "2.1.358",
+    date: "2026-12-31",
+    outcome: "confirmed",
+    note: "Claude Code sent `probe.name_characters` to the API as `mcp__s__probe_name_characters`.",
+    evidence: 'tools sent: ["mcp__s__probe_control","mcp__s__probe_name_characters"]',
+  },
+  {
+    rule: "claude-code/duplicate-name",
+    version: "2.1.358",
+    date: "2026-12-31",
+    outcome: "confirmed",
+    note: "Of the two tools named `probe_duplicate_name`, Claude Code sent only the first to the API.",
+    evidence:
+      'tools sent: ["mcp__s__probe_control","mcp__s__probe_duplicate_name"]; description sent: "Call me with x=1."',
+  },
+  {
     rule: "claude-code/result-saved-to-file",
     version: "2.1.332",
     date: "2026-11-30",
@@ -171,6 +188,15 @@ export const mcpObservations: readonly McpObservation[] = [
       'model saw probe_name_length_xxxx…xxxx_fcfbdcc85173 (119 chars); server echo {"tool":"probe_name_length_xxxx…xxxx_end","arguments":{"x":1}}',
   },
   {
+    rule: "codex/duplicate-name",
+    version: "0.180.0",
+    date: "2026-12-31",
+    outcome: "confirmed",
+    note: "Of the two tools named `probe_duplicate_name`, Codex sent only the first; a stand-in model endpoint was used, since the tools are chosen before the request reaches the model.",
+    evidence:
+      'tools sent: ["probe_control","probe_duplicate_name"]; description sent: "Call me with x=1."',
+  },
+  {
     rule: "codex/structured-content-replaces-text",
     variant: "direct-calls",
     version: "0.172.0",
@@ -207,6 +233,15 @@ export const mcpObservations: readonly McpObservation[] = [
     note: "Gemini CLI cut the 72-character qualified name to 63 characters with `...` in the middle and the call still worked, but its warning didn't show in `-p --debug` output; a stand-in model endpoint was used, since the cut happens before the request reaches the model.",
     evidence:
       'functionDeclarations: mcp_loadsheet_probe_name_lengt...xxxxxxxxxxxxxxxxxxxxxxxxxx_end (63 chars); server echo {"tool":"probe_name_length_xxx…_end","arguments":{"x":1}}',
+  },
+  {
+    rule: "gemini-cli/duplicate-name",
+    version: "0.74.1",
+    date: "2026-12-31",
+    outcome: "confirmed",
+    note: "Of the two tools named `probe_duplicate_name`, Gemini CLI sent only the last; a stand-in model endpoint was used, since the tools are chosen before the request reaches the model.",
+    evidence:
+      'tools sent: ["mcp_s_probe_control","mcp_s_probe_duplicate_name"]; description sent: "Call me with x=1. The second tool of this name."',
   },
   {
     rule: "copilot-studio/numeric-exclusive-minimum",

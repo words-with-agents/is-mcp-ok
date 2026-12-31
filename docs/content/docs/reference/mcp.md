@@ -54,9 +54,9 @@ error MCP0005  tools.json  get_order: order id left out or failing in Claude Cod
 ### MCP0005
 
 - **Severity:** `error` (`warn` when inferred or on Copilot Studio without `--copilot-studio-standard`)
-- **Reported when:** A client leaves the tool or whole server out, or requests fail.
+- **Reported when:** A client leaves the tool or whole server out, for example when two tools share a name, or requests fail.
 - **Why it matters:** The model never receives the tool, or requests fail without notifying the server.
-- **Clients:** [Claude Code, VS Code, Copilot Studio](/docs/reference/clients)
+- **Clients:** [Claude Code, Codex, VS Code, Gemini CLI, Copilot Studio](/docs/reference/clients)
 - **Fix:** Follow the finding's `fix:` line.
 
 ### MCP0006

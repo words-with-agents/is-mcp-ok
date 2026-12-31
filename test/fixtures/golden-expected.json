@@ -3507,11 +3507,33 @@
         "severity": "warn",
         "confidence": "high",
         "tool": "search docs!",
-        "clients": ["codex", "vscode", "gemini-cli"],
+        "clients": ["claude-code", "codex", "vscode", "gemini-cli"],
         "message": "MCP tool \"search docs!\" of MCP server \"edge\" has a name that uses characters other than letters, digits, `_`, `-`, and `.` in its tools/list entry. Anthropic's Connectors Directory rejects names over 64 characters, and MCP allows only letters, digits, `_`, `-`, and `.`.",
         "fix": "Rename the tool to at most 64 letters, digits, `_`, `-`, or `.`.",
         "brief": "name uses characters other than letters, digits, `_`, `-`, and `.`",
         "findings": [
+          {
+            "client": "claude-code",
+            "rule": "claude-code/name-characters",
+            "effect": "rewritten",
+            "severity": "info",
+            "confidence": "high",
+            "tool": "search docs!",
+            "pointer": "/name",
+            "message": "Claude Code shows `search docs!` to Claude as `search_docs_`, replacing characters outside `A-Z`, `a-z`, `0-9`, `_` and `-`.",
+            "fix": "Use only letters, digits, `_` and `-` in the tool name if Claude should see it unchanged.",
+            "source": {
+              "url": "https://code.claude.com/docs/en/mcp#plugin-provided-mcp-servers",
+              "checked": "2026-12-31",
+              "quote": "any character outside `A-Z`, `a-z`, `0-9`, `_`, and `-` is replaced with `_`",
+              "kind": "docs"
+            },
+            "evidence": "observed",
+            "observed": {
+              "version": "2.1.358",
+              "date": "2026-12-31"
+            }
+          },
           {
             "client": "codex",
             "rule": "codex/name-characters",
@@ -3958,50 +3980,36 @@
       {
         "code": "MCP0007",
         "ruleId": "mcp/clients/no-rewritten-schema",
-        "severity": "warn",
-        "confidence": "high",
-        "tool": "array_items",
-        "clients": ["codex"],
-        "message": "Tool `array_items` of MCP server \"edge\" is rewritten in Codex. Codex fills in `type: \"string\"` where the schema of `array_items` leaves the type or an array's `items` open, so the model sends strings: `/inputSchema/properties/ids`.",
-        "fix": "Declare the `type` of the values, and `items` on every array.",
-        "brief": "ids rewritten in Codex",
-        "findings": [
-          {
-            "client": "codex",
-            "rule": "codex/assumed-string",
-            "effect": "rewritten",
-            "severity": "warn",
-            "confidence": "high",
-            "tool": "array_items",
-            "pointer": "/inputSchema/properties/ids",
-            "affectedPointers": ["/inputSchema/properties/ids"],
-            "message": "Codex fills in `type: \"string\"` where the schema of `array_items` leaves the type or an array's `items` open, so the model sends strings: `/inputSchema/properties/ids`.",
-            "fix": "Declare the `type` of the values, and `items` on every array.",
-            "source": {
-              "url": "https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/tools/src/json_schema.rs#L163-L165",
-              "checked": "2026-12-31",
-              "quote": "// JSON Schema boolean form: true/false. Coerce to an accept-all string.\n            *value = json!({ \"type\": \"string\" });",
-              "kind": "source"
-            },
-            "evidence": "observed",
-            "observed": {
-              "version": "0.180.0",
-              "date": "2026-12-31"
-            }
-          }
-        ]
-      },
-      {
-        "code": "MCP0007",
-        "ruleId": "mcp/clients/no-rewritten-schema",
         "severity": "info",
         "confidence": "high",
         "tool": "search docs!",
-        "clients": ["codex", "vscode", "gemini-cli"],
-        "message": "Tool `search docs!` of MCP server \"edge\" is rewritten in Codex, VS Code, and Gemini CLI. Codex shows `search docs!` to the model as `search_docs_`, replacing characters outside `A-Z`, `a-z`, `0-9` and `_`. VS Code renames `search docs!` to `search_docs_` and logs a warning, replacing characters outside `a-z`, `0-9`, `_` and `-`. Gemini CLI shows `search docs!` to the model as `search_docs_`, replacing characters outside `A-Z`, `a-z`, `0-9`, `_`, `-`, `.` and `:`.",
-        "fix": "Use only letters, digits and `_` in the tool name if the model should see it unchanged. Use only letters, digits, `_` and `-` in the tool name. Use only letters, digits, `_`, `-`, `.` and `:` in the tool name if the model should see it unchanged.",
-        "brief": "name rewritten in Codex, Gemini CLI, and VS Code",
+        "clients": ["claude-code", "codex", "vscode", "gemini-cli"],
+        "message": "Tool `search docs!` of MCP server \"edge\" is rewritten in Claude Code, Codex, VS Code, and Gemini CLI. Claude Code shows `search docs!` to Claude as `search_docs_`, replacing characters outside `A-Z`, `a-z`, `0-9`, `_` and `-`. Codex shows `search docs!` to the model as `search_docs_`, replacing characters outside `A-Z`, `a-z`, `0-9` and `_`. VS Code renames `search docs!` to `search_docs_` and logs a warning, replacing characters outside `a-z`, `0-9`, `_` and `-`. Gemini CLI shows `search docs!` to the model as `search_docs_`, replacing characters outside `A-Z`, `a-z`, `0-9`, `_`, `-`, `.` and `:`.",
+        "fix": "Use only letters, digits, `_` and `-` in the tool name if Claude should see it unchanged. Use only letters, digits and `_` in the tool name if the model should see it unchanged. Use only letters, digits, `_` and `-` in the tool name. Use only letters, digits, `_`, `-`, `.` and `:` in the tool name if the model should see it unchanged.",
+        "brief": "name rewritten in Claude Code, Codex, Gemini CLI, and VS Code",
         "findings": [
+          {
+            "client": "claude-code",
+            "rule": "claude-code/name-characters",
+            "effect": "rewritten",
+            "severity": "info",
+            "confidence": "high",
+            "tool": "search docs!",
+            "pointer": "/name",
+            "message": "Claude Code shows `search docs!` to Claude as `search_docs_`, replacing characters outside `A-Z`, `a-z`, `0-9`, `_` and `-`.",
+            "fix": "Use only letters, digits, `_` and `-` in the tool name if Claude should see it unchanged.",
+            "source": {
+              "url": "https://code.claude.com/docs/en/mcp#plugin-provided-mcp-servers",
+              "checked": "2026-12-31",
+              "quote": "any character outside `A-Z`, `a-z`, `0-9`, `_`, and `-` is replaced with `_`",
+              "kind": "docs"
+            },
+            "evidence": "observed",
+            "observed": {
+              "version": "2.1.358",
+              "date": "2026-12-31"
+            }
+          },
           {
             "client": "codex",
             "rule": "codex/name-characters",
@@ -4062,6 +4070,42 @@
             "observed": {
               "version": "0.71.1",
               "date": "2026-11-30"
+            }
+          }
+        ]
+      },
+      {
+        "code": "MCP0007",
+        "ruleId": "mcp/clients/no-rewritten-schema",
+        "severity": "warn",
+        "confidence": "high",
+        "tool": "array_items",
+        "clients": ["codex"],
+        "message": "Tool `array_items` of MCP server \"edge\" is rewritten in Codex. Codex fills in `type: \"string\"` where the schema of `array_items` leaves the type or an array's `items` open, so the model sends strings: `/inputSchema/properties/ids`.",
+        "fix": "Declare the `type` of the values, and `items` on every array.",
+        "brief": "ids rewritten in Codex",
+        "findings": [
+          {
+            "client": "codex",
+            "rule": "codex/assumed-string",
+            "effect": "rewritten",
+            "severity": "warn",
+            "confidence": "high",
+            "tool": "array_items",
+            "pointer": "/inputSchema/properties/ids",
+            "affectedPointers": ["/inputSchema/properties/ids"],
+            "message": "Codex fills in `type: \"string\"` where the schema of `array_items` leaves the type or an array's `items` open, so the model sends strings: `/inputSchema/properties/ids`.",
+            "fix": "Declare the `type` of the values, and `items` on every array.",
+            "source": {
+              "url": "https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/tools/src/json_schema.rs#L163-L165",
+              "checked": "2026-12-31",
+              "quote": "// JSON Schema boolean form: true/false. Coerce to an accept-all string.\n            *value = json!({ \"type\": \"string\" });",
+              "kind": "source"
+            },
+            "evidence": "observed",
+            "observed": {
+              "version": "0.180.0",
+              "date": "2026-12-31"
             }
           }
         ]
@@ -4342,11 +4386,33 @@
         "severity": "warn",
         "confidence": "high",
         "tool": "search docs!",
-        "clients": ["codex", "vscode", "gemini-cli"],
+        "clients": ["claude-code", "codex", "vscode", "gemini-cli"],
         "message": "MCP tool \"search docs!\" of MCP server \"Edge\" has a name that uses characters other than letters, digits, `_`, `-`, and `.` in its tools/list entry. Anthropic's Connectors Directory rejects names over 64 characters, and MCP allows only letters, digits, `_`, `-`, and `.`.",
         "fix": "Rename the tool to at most 64 letters, digits, `_`, `-`, or `.`.",
         "brief": "name uses characters other than letters, digits, `_`, `-`, and `.`",
         "findings": [
+          {
+            "client": "claude-code",
+            "rule": "claude-code/name-characters",
+            "effect": "rewritten",
+            "severity": "info",
+            "confidence": "high",
+            "tool": "search docs!",
+            "pointer": "/name",
+            "message": "Claude Code shows `search docs!` to Claude as `search_docs_`, replacing characters outside `A-Z`, `a-z`, `0-9`, `_` and `-`.",
+            "fix": "Use only letters, digits, `_` and `-` in the tool name if Claude should see it unchanged.",
+            "source": {
+              "url": "https://code.claude.com/docs/en/mcp#plugin-provided-mcp-servers",
+              "checked": "2026-12-31",
+              "quote": "any character outside `A-Z`, `a-z`, `0-9`, `_`, and `-` is replaced with `_`",
+              "kind": "docs"
+            },
+            "evidence": "observed",
+            "observed": {
+              "version": "2.1.358",
+              "date": "2026-12-31"
+            }
+          },
           {
             "client": "codex",
             "rule": "codex/name-characters",
@@ -4793,50 +4859,36 @@
       {
         "code": "MCP0007",
         "ruleId": "mcp/clients/no-rewritten-schema",
-        "severity": "warn",
-        "confidence": "high",
-        "tool": "array_items",
-        "clients": ["codex"],
-        "message": "Tool `array_items` of MCP server \"Edge\" is rewritten in Codex. Codex fills in `type: \"string\"` where the schema of `array_items` leaves the type or an array's `items` open, so the model sends strings: `/inputSchema/properties/ids`.",
-        "fix": "Declare the `type` of the values, and `items` on every array.",
-        "brief": "ids rewritten in Codex",
-        "findings": [
-          {
-            "client": "codex",
-            "rule": "codex/assumed-string",
-            "effect": "rewritten",
-            "severity": "warn",
-            "confidence": "high",
-            "tool": "array_items",
-            "pointer": "/inputSchema/properties/ids",
-            "affectedPointers": ["/inputSchema/properties/ids"],
-            "message": "Codex fills in `type: \"string\"` where the schema of `array_items` leaves the type or an array's `items` open, so the model sends strings: `/inputSchema/properties/ids`.",
-            "fix": "Declare the `type` of the values, and `items` on every array.",
-            "source": {
-              "url": "https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/tools/src/json_schema.rs#L163-L165",
-              "checked": "2026-12-31",
-              "quote": "// JSON Schema boolean form: true/false. Coerce to an accept-all string.\n            *value = json!({ \"type\": \"string\" });",
-              "kind": "source"
-            },
-            "evidence": "observed",
-            "observed": {
-              "version": "0.180.0",
-              "date": "2026-12-31"
-            }
-          }
-        ]
-      },
-      {
-        "code": "MCP0007",
-        "ruleId": "mcp/clients/no-rewritten-schema",
         "severity": "info",
         "confidence": "high",
         "tool": "search docs!",
-        "clients": ["codex", "vscode", "gemini-cli"],
-        "message": "Tool `search docs!` of MCP server \"Edge\" is rewritten in Codex, VS Code, and Gemini CLI. Codex shows `search docs!` to the model as `search_docs_`, replacing characters outside `A-Z`, `a-z`, `0-9` and `_`. VS Code renames `search docs!` to `search_docs_` and logs a warning, replacing characters outside `a-z`, `0-9`, `_` and `-`. Gemini CLI shows `search docs!` to the model as `search_docs_`, replacing characters outside `A-Z`, `a-z`, `0-9`, `_`, `-`, `.` and `:`.",
-        "fix": "Use only letters, digits and `_` in the tool name if the model should see it unchanged. Use only letters, digits, `_` and `-` in the tool name. Use only letters, digits, `_`, `-`, `.` and `:` in the tool name if the model should see it unchanged.",
-        "brief": "name rewritten in Codex, Gemini CLI, and VS Code",
+        "clients": ["claude-code", "codex", "vscode", "gemini-cli"],
+        "message": "Tool `search docs!` of MCP server \"Edge\" is rewritten in Claude Code, Codex, VS Code, and Gemini CLI. Claude Code shows `search docs!` to Claude as `search_docs_`, replacing characters outside `A-Z`, `a-z`, `0-9`, `_` and `-`. Codex shows `search docs!` to the model as `search_docs_`, replacing characters outside `A-Z`, `a-z`, `0-9` and `_`. VS Code renames `search docs!` to `search_docs_` and logs a warning, replacing characters outside `a-z`, `0-9`, `_` and `-`. Gemini CLI shows `search docs!` to the model as `search_docs_`, replacing characters outside `A-Z`, `a-z`, `0-9`, `_`, `-`, `.` and `:`.",
+        "fix": "Use only letters, digits, `_` and `-` in the tool name if Claude should see it unchanged. Use only letters, digits and `_` in the tool name if the model should see it unchanged. Use only letters, digits, `_` and `-` in the tool name. Use only letters, digits, `_`, `-`, `.` and `:` in the tool name if the model should see it unchanged.",
+        "brief": "name rewritten in Claude Code, Codex, Gemini CLI, and VS Code",
         "findings": [
+          {
+            "client": "claude-code",
+            "rule": "claude-code/name-characters",
+            "effect": "rewritten",
+            "severity": "info",
+            "confidence": "high",
+            "tool": "search docs!",
+            "pointer": "/name",
+            "message": "Claude Code shows `search docs!` to Claude as `search_docs_`, replacing characters outside `A-Z`, `a-z`, `0-9`, `_` and `-`.",
+            "fix": "Use only letters, digits, `_` and `-` in the tool name if Claude should see it unchanged.",
+            "source": {
+              "url": "https://code.claude.com/docs/en/mcp#plugin-provided-mcp-servers",
+              "checked": "2026-12-31",
+              "quote": "any character outside `A-Z`, `a-z`, `0-9`, `_`, and `-` is replaced with `_`",
+              "kind": "docs"
+            },
+            "evidence": "observed",
+            "observed": {
+              "version": "2.1.358",
+              "date": "2026-12-31"
+            }
+          },
           {
             "client": "codex",
             "rule": "codex/name-characters",
@@ -4897,6 +4949,42 @@
             "observed": {
               "version": "0.71.1",
               "date": "2026-11-30"
+            }
+          }
+        ]
+      },
+      {
+        "code": "MCP0007",
+        "ruleId": "mcp/clients/no-rewritten-schema",
+        "severity": "warn",
+        "confidence": "high",
+        "tool": "array_items",
+        "clients": ["codex"],
+        "message": "Tool `array_items` of MCP server \"Edge\" is rewritten in Codex. Codex fills in `type: \"string\"` where the schema of `array_items` leaves the type or an array's `items` open, so the model sends strings: `/inputSchema/properties/ids`.",
+        "fix": "Declare the `type` of the values, and `items` on every array.",
+        "brief": "ids rewritten in Codex",
+        "findings": [
+          {
+            "client": "codex",
+            "rule": "codex/assumed-string",
+            "effect": "rewritten",
+            "severity": "warn",
+            "confidence": "high",
+            "tool": "array_items",
+            "pointer": "/inputSchema/properties/ids",
+            "affectedPointers": ["/inputSchema/properties/ids"],
+            "message": "Codex fills in `type: \"string\"` where the schema of `array_items` leaves the type or an array's `items` open, so the model sends strings: `/inputSchema/properties/ids`.",
+            "fix": "Declare the `type` of the values, and `items` on every array.",
+            "source": {
+              "url": "https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/tools/src/json_schema.rs#L163-L165",
+              "checked": "2026-12-31",
+              "quote": "// JSON Schema boolean form: true/false. Coerce to an accept-all string.\n            *value = json!({ \"type\": \"string\" });",
+              "kind": "source"
+            },
+            "evidence": "observed",
+            "observed": {
+              "version": "0.180.0",
+              "date": "2026-12-31"
             }
           }
         ]

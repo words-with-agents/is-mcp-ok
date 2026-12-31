@@ -3,6 +3,7 @@ import { answerTexts, contentItems } from "../answers/answer.ts";
 import { reduceCodexInputSchema, type CodexSchemaReduction } from "../codex-schema.ts";
 import { indexSchema, type IndexedSchemaNode } from "../schema.ts";
 import type {
+  McpClient,
   McpJsonSchema,
   McpListContext,
   McpResultContext,
@@ -39,9 +40,60 @@ export function assumedNote(server: { assumed: boolean }): string {
   return server.assumed ? " even with a one-character server name" : "";
 }
 
+export const UNIQUE_NAME_FIX =
+  "Give each tool its own name, one that stays different when only letters, digits and `_` are left.";
+
+/** The tools `client` gives the same name as `tool`, itself included, in list order. */
+export function toolsSharingName(
+  client: McpClient,
+  tool: McpTool,
+  context: McpListContext,
+  nameOf: (name: string) => string,
+): readonly McpTool[] {
+  const cache = runCaches.get(context)?.names;
+  let byName = cache?.get(client);
+  if (!byName) {
+    byName = new Map();
+    for (const listed of context.tools ?? []) {
+      const name = nameOf(listed.name);
+      const group = byName.get(name);
+      if (group) group.push(listed);
+      else byName.set(name, [listed]);
+    }
+    cache?.set(client, byName);
+  }
+  return byName.get(nameOf(tool.name)) ?? [];
+}
+
+/** Whether a client can drop one of the two without losing anything. */
+export function sameEntry(left: McpTool, right: McpTool): boolean {
+  return left === right || JSON.stringify(left) === JSON.stringify(right);
+}
+
+/** The hit for a tool a client drops because it keeps one tool per name. */
+export function duplicateNameHit(
+  label: string,
+  keeps: "first" | "last",
+  tool: McpTool,
+  group: readonly McpTool[],
+  shown: string,
+) {
+  const kept = group.at(keeps === "first" ? 0 : -1);
+  if (!kept || sameEntry(kept, tool)) return;
+  return {
+    message:
+      tool.name === kept.name
+        ? `${label} loads only the ${keeps} of the tools named \`${tool.name}\`.`
+        : `${label} gives \`${tool.name}\` and \`${kept.name}\` the same name, \`${shown}\`, and loads only \`${kept.name}\`, the ${keeps} one listed.`,
+    fix: UNIQUE_NAME_FIX,
+    pointer: "/name",
+  };
+}
+
 interface SchemaRunCache {
   readonly nodes: Map<McpJsonSchema, readonly IndexedSchemaNode[]>;
   readonly codex: Map<McpJsonSchema, CodexSchemaReduction | undefined>;
+  readonly names: Map<McpClient, Map<string, McpTool[]>>;
 }
 
 const EMPTY_NODES: readonly IndexedSchemaNode[] = [];
@@ -52,6 +104,7 @@ export function beginSchemaRunCache(context: McpListContext): void {
   runCaches.set(context, {
     nodes: new Map(),
     codex: new Map(),
+    names: new Map(),
   });
 }
 
