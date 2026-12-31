@@ -14,8 +14,8 @@ const standaloneCode: typeof import("ajv/dist/standalone/index.js").default = re
 const DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema";
 const DRAFT_07 = "http://json-schema.org/draft-07/schema";
 
-// Formats stay off: no client documents checking `format: "regex"` and the like, and a false
-// exclusion costs more than a missed one.
+// Formats stay off: VS Code is the only client known to check one, `regex`, and `src/clients/vscode.ts`
+// does that itself. A false exclusion costs more than a missed one.
 const options = { strict: false, validateFormats: false, code: { source: true, esm: true } };
 
 // Standalone code still `require`s Ajv's runtime helper for `enum`, `const` and `uniqueItems`, even

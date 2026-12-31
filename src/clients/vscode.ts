@@ -1,6 +1,8 @@
 import { isRecord } from "../json.ts";
-import type { McpClientRule } from "../types.ts";
+import { escapePointer } from "../schema.ts";
+import type { McpClientRule, McpListContext, McpTool } from "../types.ts";
 import { draft07Errors } from "../validate-draft07.ts";
+import { declaresDraft2020OrNothing, draft2020Errors } from "../validate-draft2020.ts";
 import { vscodeResultRules } from "./result-rules.ts";
 import {
   assumedNote,
@@ -64,6 +66,42 @@ const GPT4_DROPPED_CONSTRAINTS = new Set([
   "uniqueItems",
 ]);
 
+// Where draft-07 has subschemas, so where VS Code's JSON language service checks regular expressions.
+const DRAFT_07_STRUCTURE = new Set([
+  ...NORMALIZED_STRUCTURE,
+  "definitions",
+  "additionalItems",
+  "propertyNames",
+]);
+const DRAFT_2019_09 = "https://json-schema.org/draft/2019-09/schema";
+
+/** Whether the JSON language service can compile it: with the `u` flag, or else without. */
+function isRegularExpression(pattern: string): boolean {
+  return ["u", ""].some((flags) => {
+    try {
+      return new RegExp(pattern, flags) instanceof RegExp;
+    } catch {
+      // Not a regular expression with these flags.
+      return false;
+    }
+  });
+}
+
+function regularExpressionErrors(tool: McpTool, context: McpListContext): string[] {
+  const errors: string[] = [];
+  const check = (pattern: unknown, pointer: string) => {
+    if (typeof pattern === "string" && !isRegularExpression(pattern))
+      errors.push(`${pointer} must be a JavaScript regular expression`);
+  };
+  for (const { schema, pointer } of schemaNodesVia(tool, DRAFT_07_STRUCTURE, context)) {
+    check(schema.pattern, `${pointer}/pattern`);
+    if (!isRecord(schema.patternProperties)) continue;
+    for (const pattern of Object.keys(schema.patternProperties))
+      check(pattern, `${pointer}/patternProperties/${escapePointer(pattern)}`);
+  }
+  return errors;
+}
+
 const schemaDraft07: McpClientRule = {
   client: "vscode",
   rule: "vscode/schema-draft-07",
@@ -75,15 +113,21 @@ const schemaDraft07: McpClientRule = {
     `${MCP_SERVER}#L1114-L1160`,
     "this._logger.warn(`${tools.length - validated.length} tools have invalid JSON schemas and will be omitted`);",
   ),
-  check(tool) {
-    const schema = tool.inputSchema;
-    if (!isRecord(schema)) return;
+  check(tool, context) {
+    if (!isRecord(tool.inputSchema)) return;
     // VS Code adds an empty `properties` before validating.
-    const errors = draft07Errors(schema.properties ? schema : { ...schema, properties: {} });
+    const schema = tool.inputSchema.properties
+      ? tool.inputSchema
+      : { ...tool.inputSchema, properties: {} };
+    // It validates against draft 2020-12, without checking regular expressions, only when `$schema` names it.
+    const declares2020 = schema.$schema !== undefined && declaresDraft2020OrNothing(schema);
+    const errors = declares2020 ? draft2020Errors(schema) : draft07Errors(schema);
+    if (!declares2020 && schema.$schema !== DRAFT_2019_09)
+      errors.push(...regularExpressionErrors(tool, context));
     if (!errors.length) return;
     return {
-      message: `VS Code omits \`${tool.name}\`: its input schema is invalid against the JSON Schema draft-07 meta-schema (${errors.slice(0, 3).join("; ")}).`,
-      fix: "Make the input schema valid draft-07 as well as 2020-12: avoid keywords whose shape changed, such as numeric `exclusiveMinimum` alongside draft-04 booleans.",
+      message: `VS Code omits \`${tool.name}\`: its input schema is invalid against the JSON Schema ${declares2020 ? "draft 2020-12" : "draft-07"} meta-schema (${errors.slice(0, 3).join("; ")}).`,
+      fix: "Make the input schema valid draft-07 as well as 2020-12: avoid keywords whose shape changed, such as numeric `exclusiveMinimum` alongside draft-04 booleans, and write each `pattern` as a JavaScript regular expression, without `(?i)` or `(?P<name>…)`.",
       pointer: "/inputSchema",
     };
   },
