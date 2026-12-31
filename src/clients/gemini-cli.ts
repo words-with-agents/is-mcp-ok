@@ -1,3 +1,4 @@
+import { describeShape, SHAPE_FIX, toolShapeProblems } from "../tool-shape.ts";
 import type { McpClientRule } from "../types.ts";
 import { assumedNote, duplicateNameHit, serverName, source, toolsSharingName } from "./shared.ts";
 
@@ -87,4 +88,37 @@ const duplicateName: McpClientRule = {
   },
 };
 
-export const geminiCliRules: McpClientRule[] = [nameCharacters, nameLength, duplicateName];
+const INVALID_TOOL_SOURCE =
+  "https://github.com/google-gemini/gemini-cli/blob/b562fd5bb55fe49ecd85f68a8d96c9e14d81f2a0/packages/core/src/tools/mcp-client.ts#L1469";
+
+const invalidTool: McpClientRule = {
+  client: "gemini-cli",
+  rule: "gemini-cli/invalid-tool",
+  scope: "tool",
+  effect: "excluded",
+  severity: "error",
+  confidence: "high",
+  source: source(
+    INVALID_TOOL_SOURCE,
+    "const response = await mcpClient.listTools({}, options);",
+    "2026-12-31",
+  ),
+  check(tool) {
+    const problems = toolShapeProblems(tool);
+    const [first] = problems;
+    if (!first) return;
+    return {
+      message: `Gemini CLI fails to list this server's tools, so none of them load: in \`${tool.name}\`, ${describeShape(problems)}, and the MCP SDK it uses rejects the whole \`tools/list\` result.`,
+      fix: SHAPE_FIX,
+      pointer: first.pointer,
+      affectedPointers: problems.map((problem) => problem.pointer),
+    };
+  },
+};
+
+export const geminiCliRules: McpClientRule[] = [
+  nameCharacters,
+  nameLength,
+  duplicateName,
+  invalidTool,
+];

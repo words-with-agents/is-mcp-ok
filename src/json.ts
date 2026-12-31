@@ -19,3 +19,11 @@ export function jsonSize(value: unknown): number {
   const stringify: (value: unknown) => string | undefined = JSON.stringify;
   return stringify(value)?.length ?? 0;
 }
+
+/** A JSON value's type as prose: "null", "an array", "a string". */
+export function valueKind(value: unknown): string {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "an array";
+  const type = typeof value;
+  return type === "object" ? "an object" : `a ${type}`;
+}

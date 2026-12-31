@@ -1,5 +1,6 @@
 import { isRecord } from "../json.ts";
 import { escapePointer } from "../schema.ts";
+import { describeShape, SHAPE_FIX, toolShapeProblems } from "../tool-shape.ts";
 import type { McpClientRule } from "../types.ts";
 import { declaresDraft2020OrNothing, draft2020Errors } from "../validate-draft2020.ts";
 import { claudeCodeResultRules } from "./result-rules.ts";
@@ -16,8 +17,6 @@ import {
 } from "./shared.ts";
 
 const DOCS = "https://code.claude.com/docs/en/mcp";
-const MCP_SDK =
-  "https://github.com/modelcontextprotocol/typescript-sdk/blob/3b73021a0a2272c0c04c3917bcdb03398b3ec63f/src/types.ts";
 const OBSERVED = "2026-11-26";
 // Claude Code ships compiled: the quoted expression is in this package's `claude` binary.
 const RELEASE = "https://www.npmjs.com/package/@anthropic-ai/claude-code-linux-x64/v/2.1.358";
@@ -134,7 +133,10 @@ const schemaDraft2020: McpClientRule = {
   check(tool) {
     const schema = tool.inputSchema;
     if (!isRecord(schema) || !declaresDraft2020OrNothing(schema)) return;
-    const errors = draft2020Errors(schema);
+    // Claude Code removes the root keywords set to `null` before it validates.
+    const errors = draft2020Errors(
+      Object.fromEntries(Object.entries(schema).filter(([, value]) => value !== null)),
+    );
     if (!errors.length) return;
     return {
       message: `Claude Code excludes \`${tool.name}\`: its input schema is invalid against the JSON Schema draft 2020-12 meta-schema (${errors.slice(0, 3).join("; ")}).`,
@@ -150,28 +152,34 @@ function rootCombinators(schema: Record<string, unknown>): string[] {
   return ROOT_COMBINATORS.filter((keyword) => keyword in schema);
 }
 
-const rootCombinatorWithoutType: McpClientRule = {
+// Properties and `required` inside the input schema are left to schema-draft-2020-12, and Claude
+// Code doesn't look inside the output schema.
+const CHECKED_BEFORE_LOADING =
+  /^\/(title|description|inputSchema(\/type)?|outputSchema|icons.*|execution.*|_meta)$/;
+
+const invalidTool: McpClientRule = {
   client: "claude-code",
-  rule: "claude-code/root-combinator-without-type",
+  rule: "claude-code/invalid-tool",
   scope: "tool",
   effect: "excluded",
   severity: "error",
   confidence: "high",
-  source: source(
-    `${MCP_SDK}#L1389-L1393`,
-    "* Must have type: 'object' at the root level per MCP spec.\n     */\n    inputSchema: z\n        .object({\n            type: z.literal('object'),",
-    OBSERVED,
+  source: docs(
+    "https://code.claude.com/docs/en/changelog",
+    "Fixed an MCP server losing all its tools when one tool is malformed, on Bedrock, Vertex and Foundry, with API keys, and with servers on the newest MCP protocol",
+    "2026-12-31",
   ),
   check(tool) {
-    const schema = tool.inputSchema;
-    if (!isRecord(schema) || schema.type === "object") return;
-    const keywords = rootCombinators(schema);
-    if (!keywords.length) return;
+    const problems = toolShapeProblems(tool).filter(
+      (problem) => !problem.omittable && CHECKED_BEFORE_LOADING.test(problem.pointer),
+    );
+    const [first] = problems;
+    if (!first) return;
     return {
-      message: `Claude Code fails to list this server's tools, so none of them load: the input schema of \`${tool.name}\` has a root \`${keywords.join("`, `")}\` without \`type: "object"\`, and the MCP SDK rejects the whole \`tools/list\` result. The server still shows as connected, with no error.`,
-      fix: 'Add `type: "object"` at the root of the input schema.',
-      pointer: "/inputSchema",
-      affectedPointers: keywords.map((keyword) => `/inputSchema/${keyword}`),
+      message: `Claude Code leaves \`${tool.name}\` out: ${describeShape(problems)}. Versions before 2.1.349 load no tool from this server, and still show it as connected.`,
+      fix: SHAPE_FIX,
+      pointer: first.pointer,
+      affectedPointers: problems.map((problem) => problem.pointer),
     };
   },
 };
@@ -336,7 +344,7 @@ export const claudeCodeRules: McpClientRule[] = [
   toolNameLength,
   propertyName,
   schemaDraft2020,
-  rootCombinatorWithoutType,
+  invalidTool,
   rootCombinator,
   descriptionLength,
   instructionsLength,

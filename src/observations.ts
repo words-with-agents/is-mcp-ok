@@ -39,12 +39,12 @@ export const mcpObservations: readonly McpObservation[] = [
     evidence: 'init tools: ["mcp__fx__probe_control"]',
   },
   {
-    rule: "claude-code/root-combinator-without-type",
-    version: "2.1.332",
-    date: "2026-11-30",
+    rule: "claude-code/invalid-tool",
+    version: "2.1.358",
+    date: "2026-12-31",
     outcome: "confirmed",
-    note: "No tool from the server loaded, not even the clean `probe_control`, while Claude Code still showed the server as connected with no error.",
-    evidence: 'init tools: [] from fx; mcp_servers: [{"name":"fx","status":"connected"}]',
+    note: "The probe whose schema has a root `oneOf` and no `type` was missing from the tools Claude Code sent to the API, while `probe_control` was there.",
+    evidence: "API tools: mcp__fx__probe_control, no mcp__fx__probe_invalid_tool",
   },
   {
     rule: "claude-code/root-combinator",
@@ -197,6 +197,22 @@ export const mcpObservations: readonly McpObservation[] = [
       'tools sent: ["probe_control","probe_duplicate_name"]; description sent: "Call me with x=1."',
   },
   {
+    rule: "codex/invalid-tool",
+    version: "0.180.0",
+    date: "2026-12-31",
+    outcome: "confirmed",
+    note: "With a number as an icon's `mimeType` in the probe, Codex sent the model no tool from the server, not even the clean `probe_control`.",
+    evidence: "model tools: none from fx",
+  },
+  {
+    rule: "codex/unsupported-schema",
+    version: "0.180.0",
+    date: "2026-12-31",
+    outcome: "confirmed",
+    note: "The probe with a number as a property's `description` was missing from the tools Codex sent to the model, while `probe_control` was there.",
+    evidence: "model tools: probe_control, no probe_unsupported_schema",
+  },
+  {
     rule: "codex/structured-content-replaces-text",
     variant: "direct-calls",
     version: "0.172.0",
@@ -242,6 +258,14 @@ export const mcpObservations: readonly McpObservation[] = [
     note: "Of the two tools named `probe_duplicate_name`, Gemini CLI sent only the last; a stand-in model endpoint was used, since the tools are chosen before the request reaches the model.",
     evidence:
       'tools sent: ["mcp_s_probe_control","mcp_s_probe_duplicate_name"]; description sent: "Call me with x=1. The second tool of this name."',
+  },
+  {
+    rule: "gemini-cli/invalid-tool",
+    version: "0.74.1",
+    date: "2026-12-31",
+    outcome: "confirmed",
+    note: "With `title: null` in the probe, Gemini CLI sent the model no tool from the server, not even the clean `probe_control`.",
+    evidence: "functionDeclarations: none from fx",
   },
   {
     rule: "copilot-studio/numeric-exclusive-minimum",
