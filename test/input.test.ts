@@ -44,7 +44,7 @@ describe("tools/list input", () => {
       checkMcpClientLimits([{ name: "a/b" }]).map((finding) => finding.client),
     );
     expect([...clients].sort()).toEqual(
-      ["chatgpt", "claude-directory", "codex", "gemini-cli", "vscode"].sort(),
+      ["chatgpt", "claude-code", "claude-directory", "codex", "gemini-cli", "vscode"].sort(),
     );
   });
 });

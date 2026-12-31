@@ -141,12 +141,24 @@ const hiddenText: McpToolResult = {
   structuredContent: { from: "structuredContent", sentinel: "LOADSHEET_SENTINEL_STRUCTURED" },
 };
 
+const duplicateName = (name: string): Definition => ({
+  fail: { tools: [tool(), tool({ description: "Search the blog." })] },
+  pass: { tools: [tool(), tool({ name: "search_blog", description: "Search the blog." })] },
+  served: { name, more: [probe(name, { description: `${CALL} The second tool of this name.` })] },
+});
+
 const definitions: Record<`${McpClient}/${string}`, Definition> = {
   "claude-code/tool-name-length": {
     fail: named(121),
     pass: named(120),
     served: { name: longName("probe_tool_name_length_", 121) },
   },
+  "claude-code/name-characters": {
+    fail: tool({ name: "search.docs" }),
+    pass: tool({ name: "search-docs" }),
+    served: { name: "probe.name_characters" },
+  },
+  "claude-code/duplicate-name": duplicateName("probe_duplicate_name"),
   "claude-code/property-name": {
     fail: schema(object({ "page size": { type: "integer" } })),
     pass: schema(object({ "page_size.v-1": { type: "integer" } })),
@@ -314,6 +326,7 @@ const definitions: Record<`${McpClient}/${string}`, Definition> = {
     pass: tool({ name: "search_docs" }),
     served: { name: "probe.name_characters" },
   },
+  "codex/duplicate-name": duplicateName("probe_duplicate_name"),
   "codex/name-length": {
     fail: named(121),
     pass: named(120),
@@ -412,6 +425,7 @@ const definitions: Record<`${McpClient}/${string}`, Definition> = {
     pass: named(58),
     served: { name: longName("probe_name_length_", 50) },
   },
+  "vscode/duplicate-id": duplicateName("probe_duplicate_id"),
   "vscode/structured-content-replaces-text": {
     fail: { content: [{ type: "text", text: "Found 2 pages." }], structuredContent: { count: 2 } },
     pass: { content: [{ type: "text", text: "Found 2 pages." }] },
@@ -427,6 +441,7 @@ const definitions: Record<`${McpClient}/${string}`, Definition> = {
     pass: named(57),
     served: { name: longName("probe_name_length_", 58) },
   },
+  "gemini-cli/duplicate-name": duplicateName("probe_duplicate_name"),
   "copilot-studio/numeric-exclusive-minimum": {
     fail: schema(object({ count: { type: "integer", exclusiveMinimum: 0 } })),
     pass: schema(object({ count: { type: "number", exclusiveMinimum: 0.5 } })),

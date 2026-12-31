@@ -10,8 +10,12 @@ import {
   inputPointer,
   listPointers,
   schemaNodesVia,
+  sameEntry,
   source,
   droppedConstraintsHit,
+  firstName,
+  toolsSharingName,
+  UNIQUE_NAME_FIX,
 } from "./shared.ts";
 
 const VSCODE = "https://github.com/microsoft/vscode/blob/24bc9d5278687dbdd90e8013b93e1daac453ae2b";
@@ -305,6 +309,19 @@ const nameCharacters: McpClientRule = {
   },
 };
 
+/** The id VS Code gives a tool, before it cuts it to 64 characters. */
+function toolId(tool: string, context: McpListContext): { id: string; assumed: boolean } {
+  // VS Code prefixes tools with the server's announced title or name before the mcp.json key.
+  const info = context.initialize?.serverInfo;
+  const announced = info?.title || info?.name || context.serverName;
+  const slug = (announced || "s")
+    .toLowerCase()
+    .replace(/[^a-z0-9_.-]+/g, "_")
+    .slice(0, MAX_PREFIX - ID_PREFIX.length - 1);
+  const name = tool.replace(INVALID_NAME_CHARACTERS, "_");
+  return { id: `${ID_PREFIX}${slug}_${name}`.replaceAll(".", "_"), assumed: !announced };
+}
+
 const nameLength: McpClientRule = {
   client: "vscode",
   rule: "vscode/name-length",
@@ -317,22 +334,44 @@ const nameLength: McpClientRule = {
     "this.id = (idPrefix + _definition.name).replaceAll('.', '_').slice(0, McpToolName.MaxLength);",
   ),
   check(tool, context) {
-    // VS Code prefixes tools with the server's announced title or name before the mcp.json key.
-    const info = context.initialize?.serverInfo;
-    const announced = info?.title || info?.name || context.serverName;
-    const server = { name: announced || "s", assumed: !announced };
-    const slug = server.name
-      .toLowerCase()
-      .replace(/[^a-z0-9_.-]+/g, "_")
-      .slice(0, MAX_PREFIX - ID_PREFIX.length - 1);
-    const name = tool.name.replace(INVALID_NAME_CHARACTERS, "_");
-    const id = `${ID_PREFIX}${slug}_${name}`.replaceAll(".", "_");
+    const { id, assumed } = toolId(tool.name, context);
     if (id.length <= ID_LIMIT) return;
     return {
-      message: `VS Code cuts the tool id \`${id}\` to its first 64 characters, \`${id.slice(0, ID_LIMIT)}\`${assumedNote(server)}.`,
+      message: `VS Code cuts the tool id \`${id}\` to its first 64 characters, \`${id.slice(0, ID_LIMIT)}\`${assumedNote({ assumed })}.`,
       fix: "Shorten the tool name so `mcp_<server>_<tool>` stays within 64 characters.",
       pointer: "/name",
       measured: { value: id.length, limit: ID_LIMIT, unit: "characters" },
+    };
+  },
+};
+
+const duplicateId: McpClientRule = {
+  client: "vscode",
+  rule: "vscode/duplicate-id",
+  scope: "tool",
+  effect: "excluded",
+  severity: "warn",
+  // The source throws; that tools of the server then go missing is inferred.
+  confidence: "medium",
+  source: source(
+    "https://github.com/microsoft/vscode/blob/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/src/vs/workbench/contrib/chat/browser/tools/languageModelToolsService.ts#L325-L327",
+    'if (this._tools.has(toolData.id)) {\n\t\t\tthrow new Error(`Tool "${toolData.id}" is already registered.`);',
+    "2026-12-31",
+  ),
+  check(tool, context) {
+    const idOf = (name: string) => toolId(name, context).id.slice(0, ID_LIMIT);
+    const group = toolsSharingName("vscode", tool, context, idOf);
+    if (group[0] !== tool || !firstName(context, "vscode", idOf(tool.name))) return;
+    const other = group.find((entry) => !sameEntry(context, tool, entry));
+    if (!other) return;
+    const tools =
+      tool.name === other.name
+        ? `both tools named \`${other.name}\``
+        : `\`${tool.name}\` and \`${other.name}\``;
+    return {
+      message: `VS Code gives ${tools} the id \`${idOf(tool.name)}\` and throws "already registered" for the second, so some of the server's tools likely don't load.`,
+      fix: UNIQUE_NAME_FIX,
+      pointer: "/name",
     };
   },
 };
@@ -347,5 +386,6 @@ export const vscodeRules: McpClientRule[] = [
   gpt4DroppedConstraints,
   nameCharacters,
   nameLength,
+  duplicateId,
   ...vscodeResultRules,
 ];

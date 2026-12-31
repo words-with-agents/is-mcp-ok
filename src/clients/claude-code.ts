@@ -7,10 +7,12 @@ import {
   assumedNote,
   cachedSchemaNodes,
   docs,
+  duplicateNameHit,
   inputPointer,
   listPointers,
   serverName,
   source,
+  toolsSharingName,
 } from "./shared.ts";
 
 const DOCS = "https://code.claude.com/docs/en/mcp";
@@ -19,6 +21,8 @@ const MCP_SDK =
 const OBSERVED = "2026-11-26";
 // Claude Code ships compiled: the quoted expression is in this package's `claude` binary.
 const RELEASE = "https://www.npmjs.com/package/@anthropic-ai/claude-code-linux-x64/v/2.1.358";
+// Claude Code 2.1.358, where the schema text and the renamed and duplicate tool names were measured.
+const OBSERVED_2_1_358 = "2026-12-31";
 const DESCRIPTION_LIMIT = 4_096;
 const DEFERRED_DESCRIPTION_LIMIT = 16_384;
 const PROPERTY_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -44,6 +48,51 @@ const toolNameLength: McpClientRule = {
       pointer: "/name",
       measured: { value: length, limit: 128, unit: "characters" },
     };
+  },
+};
+
+/** The name Claude Code gives a tool after `mcp__<server>__`. */
+const shownName = (name: string) => name.replace(/[^A-Za-z0-9_-]/g, "_");
+
+const nameCharacters: McpClientRule = {
+  client: "claude-code",
+  rule: "claude-code/name-characters",
+  scope: "tool",
+  effect: "rewritten",
+  severity: "info",
+  confidence: "high",
+  source: docs(
+    `${DOCS}#plugin-provided-mcp-servers`,
+    "any character outside `A-Z`, `a-z`, `0-9`, `_`, and `-` is replaced with `_`",
+    OBSERVED_2_1_358,
+  ),
+  check(tool) {
+    const shown = shownName(tool.name);
+    if (shown === tool.name) return;
+    return {
+      message: `Claude Code shows \`${tool.name}\` to Claude as \`${shown}\`, replacing characters outside \`A-Z\`, \`a-z\`, \`0-9\`, \`_\` and \`-\`.`,
+      fix: "Use only letters, digits, `_` and `-` in the tool name if Claude should see it unchanged.",
+      pointer: "/name",
+    };
+  },
+};
+
+const duplicateName: McpClientRule = {
+  client: "claude-code",
+  rule: "claude-code/duplicate-name",
+  scope: "tool",
+  effect: "excluded",
+  severity: "error",
+  confidence: "high",
+  // Anthropic publishes nothing about duplicates, so this cites the measurement.
+  source: source(
+    "https://github.com/words-with-agents/is-mcp-ok/blob/main/src/observations.ts",
+    "Of the two tools named `probe_duplicate_name`, Claude Code sent only the first to the API.",
+    OBSERVED_2_1_358,
+  ),
+  check(tool, context) {
+    const group = toolsSharingName("claude-code", tool, context, shownName);
+    return duplicateNameHit(context, "Claude Code", "first", tool, group, shownName(tool.name));
   },
 };
 
@@ -246,7 +295,7 @@ const normalizedSchemaText: McpClientRule = {
   effect: "rewritten",
   severity: "warn",
   confidence: "high",
-  source: source(RELEASE, String.raw`[\p{Cf}\p{Co}\p{Cn}]`, "2026-12-31"),
+  source: source(RELEASE, String.raw`[\p{Cf}\p{Co}\p{Cn}]`, OBSERVED_2_1_358),
   check(tool, context) {
     const pointers: string[] = [];
     function checkNames(names: unknown, path: string) {
@@ -293,5 +342,7 @@ export const claudeCodeRules: McpClientRule[] = [
   instructionsLength,
   missingInstructions,
   normalizedSchemaText,
+  nameCharacters,
+  duplicateName,
   ...claudeCodeResultRules,
 ];

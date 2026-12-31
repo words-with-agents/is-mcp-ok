@@ -164,6 +164,8 @@ export interface McpListContext {
   /** The name the user gives the server in the client's config, when known. */
   serverName?: string;
   initialize?: McpInitializeResult;
+  /** Every tool of the list, for rules that compare tool names. */
+  tools?: readonly McpTool[];
 }
 
 export interface McpResultContext {

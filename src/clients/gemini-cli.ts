@@ -1,8 +1,10 @@
 import type { McpClientRule } from "../types.ts";
-import { assumedNote, serverName, source } from "./shared.ts";
+import { assumedNote, duplicateNameHit, serverName, source, toolsSharingName } from "./shared.ts";
 
 const MCP_TOOL =
   "https://github.com/google-gemini/gemini-cli/blob/08e9a20f749aefcbda38622ac757899c3d6216e0/packages/core/src/tools/mcp-tool.ts";
+const TOOL_REGISTRY =
+  "https://github.com/google-gemini/gemini-cli/blob/b562fd5bb55fe49ecd85f68a8d96c9e14d81f2a0/packages/core/src/tools/tool-registry.ts";
 const SAFE_LIMIT = 63;
 const INVALID_CHARACTERS = /[^a-zA-Z0-9_\-.:]/g;
 
@@ -14,6 +16,10 @@ function qualifiedName(server: string, tool: string): string {
     "_",
   );
   return /^[^a-zA-Z_]/.test(name) ? `_${name}` : name;
+}
+
+function cutName(name: string): string {
+  return name.length <= SAFE_LIMIT ? name : `${name.slice(0, 30)}...${name.slice(-30)}`;
 }
 
 const nameCharacters: McpClientRule = {
@@ -52,9 +58,8 @@ const nameLength: McpClientRule = {
     const server = serverName(context);
     const name = qualifiedName(server.name, tool.name);
     if (name.length <= SAFE_LIMIT) return;
-    const cut = `${name.slice(0, 30)}...${name.slice(-30)}`;
     return {
-      message: `Gemini CLI replaces the middle of \`mcp_<server>_${tool.name}\` (${name.length} characters${assumedNote(server)}) with \`...\`, keeping the first and last 30 characters (\`${cut}\`), and warns that the tool may require user approval.`,
+      message: `Gemini CLI replaces the middle of \`mcp_<server>_${tool.name}\` (${name.length} characters${assumedNote(server)}) with \`...\`, keeping the first and last 30 characters (\`${cutName(name)}\`), and warns that the tool may require user approval.`,
       fix: "Shorten the tool name so `mcp_<server>_<tool>` stays within 63 characters.",
       pointer: "/name",
       measured: { value: name.length, limit: SAFE_LIMIT, unit: "characters" },
@@ -62,4 +67,24 @@ const nameLength: McpClientRule = {
   },
 };
 
-export const geminiCliRules: McpClientRule[] = [nameCharacters, nameLength];
+const duplicateName: McpClientRule = {
+  client: "gemini-cli",
+  rule: "gemini-cli/duplicate-name",
+  scope: "tool",
+  effect: "excluded",
+  severity: "error",
+  confidence: "high",
+  source: source(
+    `${TOOL_REGISTRY}#L287-L295`,
+    '`Tool with name "${tool.name}" is already registered. Overwriting.`,\n      );\n    }\n    this.allKnownTools.set(tool.name, tool);',
+    "2026-12-31",
+  ),
+  check(tool, context) {
+    const server = serverName(context).name;
+    const nameOf = (name: string) => cutName(qualifiedName(server, name));
+    const group = toolsSharingName("gemini-cli", tool, context, nameOf);
+    return duplicateNameHit(context, "Gemini CLI", "last", tool, group, nameOf(tool.name));
+  },
+};
+
+export const geminiCliRules: McpClientRule[] = [nameCharacters, nameLength, duplicateName];

@@ -872,6 +872,79 @@ describe("rule details", () => {
       ].toSorted(),
     );
   });
+
+  test("each client names the tool it drops when two get the same name", () => {
+    const list = {
+      tools: [tool({ name: "get.item" }), tool({ name: "other" }), tool({ name: "get_item" })],
+    };
+    const [claude, ...more] = hits("claude-code/duplicate-name", list);
+    expect(more).toEqual([]);
+    expect(claude).toMatchObject({ tool: "get_item", pointer: "/name" });
+    expect(claude?.message).toContain("loads only `get.item`, the first one listed");
+    expect(hits("vscode/duplicate-id", list).map((finding) => finding.tool)).toEqual(["get.item"]);
+    // Codex tells them apart with a hash, and Gemini CLI keeps the dot.
+    expect(hits("codex/duplicate-name", list)).toEqual([]);
+    expect(
+      hits("codex/name-characters", list).map(({ tool, message }) => [
+        tool,
+        message.includes("followed by a 12-character hash"),
+      ]),
+    ).toEqual([
+      ["get.item", true],
+      ["get_item", true],
+    ]);
+    expect(hits("gemini-cli/duplicate-name", list)).toEqual([]);
+    const slash = { tools: [tool({ name: "get/item" }), tool({ name: "get_item" })] };
+    expect(hits("gemini-cli/duplicate-name", slash).map((finding) => finding.tool)).toEqual([
+      "get/item",
+    ]);
+  });
+
+  test("VS Code reports names that differ only after the 64th character of the id", () => {
+    const list = {
+      tools: [tool({ name: `${"t".repeat(64)}_a` }), tool({ name: `${"t".repeat(64)}_b` })],
+    };
+    expect(hits("vscode/duplicate-id", list)).toHaveLength(1);
+  });
+
+  test("Codex drops raw duplicates before distinguishing rewritten names", () => {
+    const list = {
+      tools: [
+        tool({ name: "a.b" }),
+        tool({ name: "a.b", description: "Different" }),
+        tool({ name: "a_b" }),
+      ],
+    };
+    expect(hits("codex/duplicate-name", list).map(({ tool }) => tool)).toEqual(["a.b"]);
+    expect(
+      hits("codex/name-characters", list).map(({ tool, message }) => [
+        tool,
+        message.includes("12-character hash"),
+      ]),
+    ).toEqual([
+      ["a.b", true],
+      ["a_b", true],
+    ]);
+  });
+
+  test("VS Code names the distinct collision even when the first entry repeats", () => {
+    const first = tool({ name: "get.item" });
+    const list = { tools: [first, first, tool({ name: "get_item" }), { ...first }] };
+    expect(hits("vscode/duplicate-id", list)).toHaveLength(1);
+    expect(hits("vscode/duplicate-id", list)[0]?.message).toContain("`get.item` and `get_item`");
+  });
+
+  test("a tool listed twice with the same entry loses nothing", () => {
+    const reordered = {
+      inputSchema: { properties: {}, type: "object" },
+      name: "search",
+      description: "Search the docs.",
+    };
+    const list = { tools: [tool(), reordered] };
+    for (const rule of ["claude-code", "codex", "gemini-cli"])
+      expect(hits(`${rule}/duplicate-name`, list), rule).toEqual([]);
+    expect(hits("vscode/duplicate-id", list)).toEqual([]);
+  });
 });
 
 test("the Directory title check reads annotations.title, not the top-level title", () => {

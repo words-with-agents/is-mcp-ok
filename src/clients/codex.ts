@@ -9,6 +9,8 @@ import type { McpClientRule, McpTool } from "../types.ts";
 import { codexResultRules } from "./result-rules.ts";
 import {
   assumedNote,
+  UNIQUE_NAME_FIX,
+  duplicateNameHit,
   cachedCodexReduction,
   inputPointer,
   listPointers,
@@ -16,6 +18,8 @@ import {
   serverName,
   source,
   droppedConstraintsHit,
+  firstName,
+  toolsSharingName,
 } from "./shared.ts";
 
 const CODEX =
@@ -24,7 +28,7 @@ const CODEX =
 const CODEX_0_172 =
   "https://github.com/openai/codex/blob/3d86e43b075adeba2193ec5c22ac92f55afd82e6/codex-rs";
 const OBSERVED = "2026-11-26";
-// Codex 0.180.0, where the untyped and assumed-string rules were measured.
+// Codex 0.180.0, where the untyped, assumed-string and duplicate-name rules were measured.
 const CODEX_0_180 =
   "https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs";
 const OBSERVED_0_180 = "2026-12-31";
@@ -250,6 +254,7 @@ const assumedString: McpClientRule = {
     };
   },
 };
+const shownName = (name: string) => name.replace(/[^A-Za-z0-9_]/g, "_");
 
 const nameCharacters: McpClientRule = {
   client: "codex",
@@ -262,14 +267,42 @@ const nameCharacters: McpClientRule = {
     `${CODEX}/codex-mcp/src/mcp/mod.rs#L655-L672`,
     "/// MCP server/tool names are user-controlled, so sanitize the fully-qualified\n/// name we expose to the model by replacing any disallowed character with `_`.",
   ),
-  check(tool) {
-    if (/^[A-Za-z0-9_]+$/.test(tool.name)) return;
-    const rewritten = tool.name.replace(/[^A-Za-z0-9_]/g, "_");
+  check(tool, context) {
+    if (!firstName(context, "codex", tool.name)) return;
+    const shown = shownName(tool.name);
+    const other = toolsSharingName("codex", tool, context, shownName).find(
+      ({ name }) => name !== tool.name,
+    );
+    if (other)
+      return {
+        message: `Codex shows \`${tool.name}\` to the model as \`${shown}\` followed by a 12-character hash, because \`${other.name}\` gets the same name once characters outside \`A-Z\`, \`a-z\`, \`0-9\` and \`_\` become \`_\`.`,
+        fix: UNIQUE_NAME_FIX,
+        pointer: "/name",
+      };
+    if (shown === tool.name) return;
     return {
-      message: `Codex shows \`${tool.name}\` to the model as \`${rewritten}\`, replacing characters outside \`A-Z\`, \`a-z\`, \`0-9\` and \`_\`.`,
+      message: `Codex shows \`${tool.name}\` to the model as \`${shown}\`, replacing characters outside \`A-Z\`, \`a-z\`, \`0-9\` and \`_\`.`,
       fix: "Use only letters, digits and `_` in the tool name if the model should see it unchanged.",
       pointer: "/name",
     };
+  },
+};
+
+const duplicateName: McpClientRule = {
+  client: "codex",
+  rule: "codex/duplicate-name",
+  scope: "tool",
+  effect: "excluded",
+  severity: "error",
+  confidence: "high",
+  source: source(
+    `${CODEX_0_180}/codex-mcp/src/tools.rs#L200-L203`,
+    'if !seen_raw_names.insert(raw_tool_identity.clone()) {\n            warn!("skipping duplicated tool {}", tool.tool.name);\n            continue;',
+    OBSERVED_0_180,
+  ),
+  check(tool, context) {
+    const group = toolsSharingName("raw", tool, context, (name) => name);
+    return duplicateNameHit(context, "Codex", "first", tool, group, tool.name);
   },
 };
 
@@ -305,6 +338,7 @@ export const codexRules: McpClientRule[] = [
   untypedSchema,
   assumedString,
   nameCharacters,
+  duplicateName,
   nameLength,
   ...codexResultRules,
 ];

@@ -26,7 +26,11 @@ export function checkMcpClientLimits(
   options: CheckMcpClientLimitsOptions = {},
 ): McpFinding[] {
   const list = normalizeToolList(input);
-  const context: McpListContext = { serverName: options.serverName, initialize: list.initialize };
+  const context: McpListContext = {
+    serverName: options.serverName,
+    initialize: list.initialize,
+    tools: list.tools,
+  };
   beginSchemaRunCache(context);
   const findings: McpFinding[] = [];
   for (const rule of filterRulesForClients(mcpClientRules, options.clients)) {
