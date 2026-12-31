@@ -92,7 +92,7 @@ const duplicateName: McpClientRule = {
   ),
   check(tool, context) {
     const group = toolsSharingName("claude-code", tool, context, shownName);
-    return duplicateNameHit("Claude Code", "first", tool, group, shownName(tool.name));
+    return duplicateNameHit(context, "Claude Code", "first", tool, group, shownName(tool.name));
   },
 };
 

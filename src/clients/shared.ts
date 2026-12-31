@@ -70,13 +70,25 @@ export function toolsSharingName(
   return byName.get(nameOf(tool.name)) ?? [];
 }
 
+export function firstName(
+  context: McpListContext,
+  client: "codex" | "vscode",
+  name: string,
+): boolean {
+  const seen = runCaches.get(context)?.seen[client];
+  if (seen?.has(name)) return false;
+  seen?.add(name);
+  return true;
+}
+
 /** Whether a client can drop one of the two without losing anything. */
-export function sameEntry(left: McpTool, right: McpTool): boolean {
-  return jsonEqual(left, right);
+export function sameEntry(context: McpListContext, left: McpTool, right: McpTool): boolean {
+  return jsonEqual(left, right, runCaches.get(context)?.keyCounts);
 }
 
 /** The hit for a tool a client drops because it keeps one tool per name. */
 export function duplicateNameHit(
+  context: McpListContext,
   label: string,
   keeps: "first" | "last",
   tool: McpTool,
@@ -84,7 +96,7 @@ export function duplicateNameHit(
   shown: string,
 ) {
   const kept = group.at(keeps === "first" ? 0 : -1);
-  if (!kept || sameEntry(kept, tool)) return;
+  if (!kept || sameEntry(context, kept, tool)) return;
   return {
     message:
       tool.name === kept.name
@@ -98,6 +110,8 @@ export function duplicateNameHit(
 interface SchemaRunCache {
   readonly nodes: Map<McpJsonSchema, readonly IndexedSchemaNode[]>;
   readonly codex: Map<McpJsonSchema, CodexSchemaReduction | undefined>;
+  readonly seen: Record<"codex" | "vscode", Set<string>>;
+  readonly keyCounts: WeakMap<object, number>;
   readonly names: Map<NameIndex, Map<string, McpTool[]>>;
 }
 
@@ -109,6 +123,8 @@ export function beginSchemaRunCache(context: McpListContext): void {
   runCaches.set(context, {
     nodes: new Map(),
     codex: new Map(),
+    seen: { codex: new Set(), vscode: new Set() },
+    keyCounts: new WeakMap(),
     names: new Map(),
   });
 }
@@ -475,21 +491,27 @@ export function structuredContentHidesText(
   return hides;
 }
 
-function jsonEqual(left: unknown, right: unknown): boolean {
+function jsonEqual(left: unknown, right: unknown, counts?: WeakMap<object, number>): boolean {
   if (left === right) return true;
   if (typeof left !== "object" || typeof right !== "object" || !left || !right) return false;
   if (Array.isArray(left)) {
     if (!Array.isArray(right) || left.length !== right.length) return false;
-    for (let i = 0; i < left.length; i++) if (!jsonEqual(left[i], right[i])) return false;
+    for (let i = 0; i < left.length; i++) if (!jsonEqual(left[i], right[i], counts)) return false;
     return true;
   }
   if (!isRecord(left) || !isRecord(right)) return false;
-  const keys = Object.keys(left);
-  if (keys.length !== Object.keys(right).length) return false;
+  // The retained entry can be much larger than each of its duplicates.
+  const keys = Object.keys(right);
+  let count = counts?.get(left);
+  if (count === undefined) {
+    count = Object.keys(left).length;
+    counts?.set(left, count);
+  }
+  if (keys.length !== count) return false;
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i]!;
     if (!Object.hasOwn(left, key) || !Object.hasOwn(right, key)) return false;
-    if (!jsonEqual(left[key], right[key])) return false;
+    if (!jsonEqual(left[key], right[key], counts)) return false;
   }
   return true;
 }

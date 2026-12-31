@@ -18,6 +18,7 @@ import {
   serverName,
   source,
   droppedConstraintsHit,
+  firstName,
   toolsSharingName,
 } from "./shared.ts";
 
@@ -267,6 +268,7 @@ const nameCharacters: McpClientRule = {
     "/// MCP server/tool names are user-controlled, so sanitize the fully-qualified\n/// name we expose to the model by replacing any disallowed character with `_`.",
   ),
   check(tool, context) {
+    if (!firstName(context, "codex", tool.name)) return;
     const shown = shownName(tool.name);
     const other = toolsSharingName("codex", tool, context, shownName).find(
       ({ name }) => name !== tool.name,
@@ -300,7 +302,7 @@ const duplicateName: McpClientRule = {
   ),
   check(tool, context) {
     const group = toolsSharingName("raw", tool, context, (name) => name);
-    return duplicateNameHit("Codex", "first", tool, group, tool.name);
+    return duplicateNameHit(context, "Codex", "first", tool, group, tool.name);
   },
 };
 

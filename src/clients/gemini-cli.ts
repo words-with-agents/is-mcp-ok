@@ -83,7 +83,7 @@ const duplicateName: McpClientRule = {
     const server = serverName(context).name;
     const nameOf = (name: string) => cutName(qualifiedName(server, name));
     const group = toolsSharingName("gemini-cli", tool, context, nameOf);
-    return duplicateNameHit("Gemini CLI", "last", tool, group, nameOf(tool.name));
+    return duplicateNameHit(context, "Gemini CLI", "last", tool, group, nameOf(tool.name));
   },
 };
 

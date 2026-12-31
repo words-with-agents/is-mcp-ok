@@ -13,6 +13,7 @@ import {
   sameEntry,
   source,
   droppedConstraintsHit,
+  firstName,
   toolsSharingName,
   UNIQUE_NAME_FIX,
 } from "./shared.ts";
@@ -360,8 +361,8 @@ const duplicateId: McpClientRule = {
   check(tool, context) {
     const idOf = (name: string) => toolId(name, context).id.slice(0, ID_LIMIT);
     const group = toolsSharingName("vscode", tool, context, idOf);
-    if (group[0] !== tool) return;
-    const other = group.find((entry) => !sameEntry(entry, tool));
+    if (group[0] !== tool || !firstName(context, "vscode", idOf(tool.name))) return;
+    const other = group.find((entry) => !sameEntry(context, tool, entry));
     if (!other) return;
     const tools =
       tool.name === other.name

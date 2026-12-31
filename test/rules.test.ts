@@ -916,12 +916,21 @@ describe("rule details", () => {
       ],
     };
     expect(hits("codex/duplicate-name", list).map(({ tool }) => tool)).toEqual(["a.b"]);
-    expect(hits("codex/name-characters", list)[0]?.message).toContain("12-character hash");
+    expect(
+      hits("codex/name-characters", list).map(({ tool, message }) => [
+        tool,
+        message.includes("12-character hash"),
+      ]),
+    ).toEqual([
+      ["a.b", true],
+      ["a_b", true],
+    ]);
   });
 
   test("VS Code names the distinct collision even when the first entry repeats", () => {
     const first = tool({ name: "get.item" });
-    const list = { tools: [first, tool({ name: "get_item" }), { ...first }] };
+    const list = { tools: [first, first, tool({ name: "get_item" }), { ...first }] };
+    expect(hits("vscode/duplicate-id", list)).toHaveLength(1);
     expect(hits("vscode/duplicate-id", list)[0]?.message).toContain("`get.item` and `get_item`");
   });
 
