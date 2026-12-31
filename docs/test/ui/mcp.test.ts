@@ -884,12 +884,16 @@ describe("the home form before hydration", () => {
 
 it.each(["codex", "gemini-cli"])("shows the entire rejected list for %s", (client) => {
   const report = mcpReport({
-    tools: [{ name: "broken" }, { name: "good", inputSchema: { type: "object" } }],
+    tools: [
+      { name: "broken" },
+      { name: "broken", inputSchema: { type: "object" } },
+      { name: "good", inputSchema: { type: "object" } },
+    ],
   });
   const grid = mcpClients(report, client);
   expect(grid.clear).toBe(0);
   expect(grid.tools.map((row) => row.tool)).toEqual([undefined, "broken", "good"]);
-  const cause = grid.tools[1]!.cells[0]!.first;
+  const cause = grid.tools[0]!.cells[0]!.first;
   expect(cause?.rule).toBe(`${client}/invalid-tool`);
-  for (const row of grid.tools) expect(row.cells[0]!.first).toEqual(cause);
+  for (const row of grid.tools) expect(row.cells[0]!.findings).toContainEqual(cause);
 });

@@ -299,7 +299,7 @@ export function mcpClients(r: McpCheck, client = "") {
     clients,
     tools,
     severities,
-    clear: r.toolCount - rows.size + Number(rows.has(undefined)),
+    clear: r.matrix.tools.length - rows.size + Number(rows.has(undefined)),
   };
 }
 
