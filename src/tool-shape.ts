@@ -16,7 +16,8 @@ const ICON_THEMES = new Set<unknown>(["light", "dark"]);
 const TASK_SUPPORT = new Set<unknown>(["required", "optional", "forbidden"]);
 
 const isString = (value: unknown) => typeof value === "string";
-const isStrings = (value: unknown) => Array.isArray(value) && value.every(isString);
+const isStrings = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every(isString);
 
 /**
  * The fields the MCP SDK's client refuses when it parses `tools/list`, in the order of its
@@ -29,12 +30,12 @@ export function toolShapeProblems(tool: McpTool): ToolShapeProblem[] {
     return valid;
   };
   /** Whether an optional field holds a usable value. */
-  const optional = (
+  const optional = <T>(
     value: unknown,
-    valid: (value: unknown) => boolean,
+    valid: (value: unknown) => value is T,
     pointer: string,
     expected: string,
-  ) => {
+  ): value is T => {
     if (value === undefined) return false;
     if (valid(value)) return true;
     problems.push({ pointer, expected, value, omittable: value === null });
@@ -43,7 +44,7 @@ export function toolShapeProblems(tool: McpTool): ToolShapeProblem[] {
   const objectSchema = (schema: Record<string, unknown>, pointer: string) => {
     need(schema.type === "object", `${pointer}/type`, '`"object"`', schema.type);
     if (optional(schema.properties, isRecord, `${pointer}/properties`, "an object")) {
-      for (const [name, value] of Object.entries(schema.properties as Record<string, unknown>))
+      for (const [name, value] of Object.entries(schema.properties))
         need(
           isRecord(value),
           `${pointer}/properties/${escapePointer(name)}`,
@@ -59,9 +60,9 @@ export function toolShapeProblems(tool: McpTool): ToolShapeProblem[] {
   if (need(isRecord(tool.inputSchema), "/inputSchema", "an object", tool.inputSchema))
     objectSchema(tool.inputSchema!, "/inputSchema");
   if (optional(tool.outputSchema, isRecord, "/outputSchema", "an object"))
-    objectSchema(tool.outputSchema!, "/outputSchema");
+    objectSchema(tool.outputSchema, "/outputSchema");
   if (optional(tool.icons, Array.isArray, "/icons", "an array"))
-    for (const [index, icon] of (tool.icons as unknown[]).entries()) {
+    for (const [index, icon] of tool.icons.entries()) {
       const pointer = `/icons/${index}`;
       if (!isRecord(icon)) {
         need(false, pointer, "an object", icon);
@@ -72,15 +73,15 @@ export function toolShapeProblems(tool: McpTool): ToolShapeProblem[] {
       optional(icon.sizes, isStrings, `${pointer}/sizes`, "an array of strings");
       optional(
         icon.theme,
-        (value) => ICON_THEMES.has(value),
+        (value): value is "light" | "dark" => ICON_THEMES.has(value),
         `${pointer}/theme`,
         '`"light"` or `"dark"`',
       );
     }
   if (optional(tool.execution, isRecord, "/execution", "an object"))
     optional(
-      (tool.execution as Record<string, unknown>).taskSupport,
-      (value) => TASK_SUPPORT.has(value),
+      tool.execution.taskSupport,
+      (value): value is "required" | "optional" | "forbidden" => TASK_SUPPORT.has(value),
       "/execution/taskSupport",
       '`"required"`, `"optional"` or `"forbidden"`',
     );

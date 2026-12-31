@@ -147,6 +147,9 @@ const duplicateName = (name: string): Definition => ({
   served: { name, more: [probe(name, { description: `${CALL} The second tool of this name.` })] },
 });
 
+// SAFETY: Only the Gemini rejection probe sends this malformed title, which is serialized as JSON.
+const nullTitle = { title: null as never };
+
 const definitions: Record<`${McpClient}/${string}`, Definition> = {
   "claude-code/tool-name-length": {
     fail: named(121),
@@ -458,9 +461,9 @@ const definitions: Record<`${McpClient}/${string}`, Definition> = {
   },
   "gemini-cli/duplicate-name": duplicateName("probe_duplicate_name"),
   "gemini-cli/invalid-tool": {
-    fail: tool({ title: null as never }),
+    fail: tool(nullTitle),
     pass: tool({ title: "Search" }),
-    served: { probe: { title: null as never } },
+    served: { probe: nullTitle },
   },
   "copilot-studio/numeric-exclusive-minimum": {
     fail: schema(object({ count: { type: "integer", exclusiveMinimum: 0 } })),
