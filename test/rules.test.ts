@@ -938,6 +938,11 @@ describe("rule details", () => {
     expect(hits("vscode/duplicate-id", list)).toEqual([]);
   });
 
+  test("Claude Code discards null root combinators before flattening", () => {
+    const input = schema({ type: "object", anyOf: null });
+    expect(hits("claude-code/root-combinator", input)).toEqual([]);
+  });
+
   test('Claude Code reports a root combinator without `type: "object"` only as a tool left out', () => {
     const untyped = schema({ anyOf: [object({ a: {} }), object({ b: {} })] });
     expect(hits("claude-code/root-combinator", untyped)).toEqual([]);

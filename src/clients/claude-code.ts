@@ -149,7 +149,7 @@ const schemaDraft2020: McpClientRule = {
 const ROOT_COMBINATORS = ["anyOf", "oneOf", "allOf"];
 
 function rootCombinators(schema: Record<string, unknown>): string[] {
-  return ROOT_COMBINATORS.filter((keyword) => keyword in schema);
+  return ROOT_COMBINATORS.filter((keyword) => keyword in schema && schema[keyword] !== null);
 }
 
 // Properties and `required` inside the input schema are left to schema-draft-2020-12, and Claude
