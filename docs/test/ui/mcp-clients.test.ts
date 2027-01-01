@@ -336,7 +336,7 @@ describe("the MCP report's clients and fixes", () => {
     expect(root.querySelector(".mc-range:last-child b")?.textContent).toBe("0 tools");
   });
 
-  it("counts a tool only once when two inputs fail and uses a bar for large lists", () => {
+  it("counts a tool only once when two inputs fail and uses a bar for large lists", async () => {
     const result = mcpReport(
       {
         tools: Array.from({ length: 50 }, (_, i) => ({
@@ -354,7 +354,17 @@ describe("the MCP report's clients and fixes", () => {
     expect(root.querySelector(".mc-range:last-child b")?.textContent).toBe("49 tools");
     expect(root.querySelector("rect.affected")?.getAttribute("width")).toBe("1");
     expect(root.querySelector('[role="switch"]')).toBeNull();
-    expect(root.querySelector(".mc-split aside")).toBeNull();
+    expect(root.querySelector(".mc-split aside [aria-pressed]")).toBeNull();
+    const selector = '[aria-label="Filter by client or tool"]';
+    const filter = root.querySelector<HTMLSelectElement>(selector)!;
+    filter.value = "tool:lookup_1";
+    filter.dispatchEvent(new Event("change"));
+    await nextTick();
+    expect(root.querySelector(".mc-nothing")?.textContent).toContain("No matching problems");
+    root.querySelector<HTMLButtonElement>(".mc-split aside > .mc-link")!.click();
+    await nextTick();
+    expect(root.querySelector<HTMLSelectElement>(selector)?.value).toBe("");
+    expect(root.querySelector(".mc-probs")).toBeTruthy();
   });
 
   it("does not project availability for mixed exclusions", () => {

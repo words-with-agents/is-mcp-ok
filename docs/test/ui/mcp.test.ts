@@ -433,7 +433,8 @@ describe("the MCP check page on a server", () => {
     );
     const html = await render({ url: URL, result });
     expect(html).toContain('id="MCP0003"');
-    expect(html).not.toContain('aria-label="Problems"');
+    expect(html).toContain('aria-label="Filter by client or tool"');
+    expect(html).not.toContain('aria-label="Choose a problem"');
   });
 
   it("shows fixes before client checks and keeps technical details and the CI command folded", async () => {

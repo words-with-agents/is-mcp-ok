@@ -103,8 +103,8 @@ function scope(problem: McpProblemGroup) {
 <template>
   <div class="mc-fixes mc-res">
     <slot :problems="shown" />
-    <div class="mc-split" :class="{ 'mc-single': problems.length === 1 && !filter }">
-      <aside v-if="problems.length > 1 || filter" aria-label="Problems">
+    <div class="mc-split" :class="{ 'mc-single': problems.length === 1 }">
+      <aside v-if="problems.length > 0 || filter" aria-label="Problems">
         <span class="mc-select">
           <select
             class="mc-picker"
@@ -142,7 +142,7 @@ function scope(problem: McpProblemGroup) {
             </optgroup>
           </select>
         </span>
-        <div v-for="group in groups" :key="group.label">
+        <div v-for="group in problems.length > 1 ? groups : []" :key="group.label">
           <h2 v-if="groups.length > 1">{{ group.label }} <span>{{ group.issues.length }}</span></h2>
           <button
             v-for="p in group.issues"
