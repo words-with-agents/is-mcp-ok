@@ -297,6 +297,38 @@ describe("the MCP report's clients and fixes", () => {
     expect(root.querySelector(".mc-tabs button[aria-pressed=true]")?.textContent).toContain(
       "Fixes",
     );
+    const filter = root.querySelector<HTMLSelectElement>(
+      '[aria-label="Filter by client or tool"]',
+    )!;
+    filter.value = "tool:lookup_0";
+    filter.dispatchEvent(new Event("change"));
+    await nextTick();
+    expect(root.querySelector(".mc-patch")?.textContent).toContain("team_id");
+    expect(root.querySelector(".mc-availability")).toBeNull();
+    expect(root.querySelector('[role="switch"]')).toBeNull();
+  });
+
+  it("shows only the selected client's severity, message and fix", async () => {
+    const result = mcpReport(
+      {
+        tools: [
+          { name: "lookup", inputSchema: { type: "object" }, annotations: { title: "Lookup" } },
+        ],
+      },
+      { clients: ["claude-directory", "chatgpt"] },
+    );
+    const root = mountReport(() => h(Mcp, { result }));
+    const filter = root.querySelector<HTMLSelectElement>(
+      '[aria-label="Filter by client or tool"]',
+    )!;
+    filter.value = "client:chatgpt";
+    filter.dispatchEvent(new Event("change"));
+    await nextTick();
+    const impact = root.querySelector(".mc-impact")?.textContent;
+    expect(impact).toContain("Note");
+    expect(impact).toContain("ChatGPT doesn't treat");
+    expect(impact).toContain("on tools that only read");
+    expect(impact).not.toContain("destructiveHint");
   });
 
   it("explains the warning when an informational rewrite is listed first", () => {

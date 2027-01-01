@@ -36,6 +36,7 @@ interface McpCheckFinding {
   severity: McpSeverity;
   effect: McpEffect;
   message: string;
+  fix?: string;
   source?: { url?: string };
 }
 
@@ -310,6 +311,28 @@ export interface McpProblem {
   items: McpCheckDiagnostic[];
   /** Each client it hits, with that client's worst finding. */
   clients: Map<string, McpCheckFinding>;
+}
+
+export function clientDiagnostics(
+  items: McpCheckDiagnostic[],
+  client: string,
+): McpCheckDiagnostic[] {
+  return items.flatMap((item) => {
+    const findings = item.findings.filter((f) => f.client === client);
+    const first = findings.at(0);
+    if (!first) return [];
+    const worst = findings.reduce((a, b) => (RANK[a.severity] >= RANK[b.severity] ? a : b), first);
+    return [
+      {
+        ...item,
+        clients: [client],
+        findings,
+        severity: worst.severity,
+        message: worst.message,
+        fix: [...new Set(findings.map((f) => f.fix))].join(" "),
+      },
+    ];
+  });
 }
 
 /** One problem per Diagnostic Code, with notes (info) apart; worst first, then by how many clients and tools it hits. */

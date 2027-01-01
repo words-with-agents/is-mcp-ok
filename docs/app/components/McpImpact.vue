@@ -20,6 +20,7 @@ const props = defineProps<{
   problem: McpProblem;
   labels: Record<string, string>;
   tools: number;
+  hideAvailability?: boolean;
   server?: string;
   target?: { anchor: string };
 }>();
@@ -90,7 +91,7 @@ const heading = computed(() => {
       >
       <a :href="mcpDocs(problem.code)" target="_blank" rel="noopener">{{ problem.code }}</a>
       <button
-        v-if="renames"
+        v-if="renames && !hideAvailability"
         type="button"
         role="switch"
         :aria-checked="preview"
@@ -104,7 +105,7 @@ const heading = computed(() => {
       Use underscores for spaces. Check for name conflicts and update the handler and callers.
     </p>
     <p v-else-if="message" v-html="mcpMd(message)" />
-    <div v-if="invalidNames" class="mc-availability" aria-live="polite">
+    <div v-if="invalidNames && !hideAvailability" class="mc-availability" aria-live="polite">
       <div v-for="client in [false, true]" :key="String(client)" class="mc-range">
         <span v-if="client"><McpClientMark id="claude-code" label="Claude Code" />Claude Code</span>
         <span v-else><span class="mono" aria-hidden="true">{}</span>{{ server || "Server" }}</span>

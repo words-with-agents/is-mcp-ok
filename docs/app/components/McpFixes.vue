@@ -5,6 +5,7 @@ import McpProblem from "./McpProblem.vue";
 import {
   type McpCheck,
   type McpProblem as McpProblemGroup,
+  clientDiagnostics,
   mcpProblems,
   plural,
   problemClients,
@@ -58,17 +59,14 @@ const filter = computed(() =>
 const labels = computed(() => Object.fromEntries(props.report.clients.map((c) => [c.id, c.label])));
 const shown = computed(() => {
   if (!filter.value) return props.problems;
-  const [tool, client] = filter.value.startsWith(TOOL)
-    ? [filter.value.slice(TOOL.length)]
-    : [undefined, filter.value.slice(CLIENT.length)];
-  const listed = new Set(props.problems.map(key));
-  return mcpProblems({
-    ...props.report,
-    diagnostics: props.report.diagnostics.filter((d) =>
-      client === undefined ? d.tool === tool : d.clients.includes(client),
-    ),
-  }).filter((problem) => listed.has(key(problem)));
+  // Scope first: a shared warning can become a note for the selected client.
+  const items = props.problems.flatMap((problem) => problem.items);
+  const diagnostics = filter.value.startsWith(TOOL)
+    ? items.filter((d) => d.tool === filter.value.slice(TOOL.length))
+    : clientDiagnostics(items, filter.value.slice(CLIENT.length));
+  return mcpProblems({ ...props.report, diagnostics });
 });
+const multiple = computed(() => props.problems.length > 1 || shown.value.length > 1);
 const current = computed(() => shown.value.find((p) => key(p) === open.value) ?? shown.value[0]);
 const groups = computed(() =>
   (
@@ -103,7 +101,7 @@ function scope(problem: McpProblemGroup) {
 <template>
   <div class="mc-fixes mc-res">
     <slot :problems="shown" />
-    <div class="mc-split" :class="{ 'mc-single': problems.length === 1 }">
+    <div class="mc-split" :class="{ 'mc-single': !multiple }">
       <aside v-if="problems.length > 0 || filter" aria-label="Problems">
         <span class="mc-select">
           <select
@@ -142,7 +140,7 @@ function scope(problem: McpProblemGroup) {
             </optgroup>
           </select>
         </span>
-        <div v-for="group in problems.length > 1 ? groups : []" :key="group.label">
+        <div v-for="group in multiple ? groups : []" :key="group.label">
           <h2 v-if="groups.length > 1">{{ group.label }} <span>{{ group.issues.length }}</span></h2>
           <button
             v-for="p in group.issues"
@@ -159,6 +157,7 @@ function scope(problem: McpProblemGroup) {
         <McpProblem
           :id="current.code"
           :key="key(current)"
+          :hide-availability="!!filter"
           detail
           :problem="current"
           :server="report.server?.name || server"

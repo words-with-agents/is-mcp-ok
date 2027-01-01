@@ -33,6 +33,7 @@ const props = defineProps<{
   problem: McpProblem;
   labels: Record<string, string>;
   tools: number;
+  hideAvailability?: boolean;
   target?: { anchor: string };
   server?: string;
   noCopy?: boolean;
@@ -163,7 +164,15 @@ async function showMore(index: number, event: MouseEvent) {
     :data-on="target ? '' : undefined"
     :tabindex="target ? -1 : undefined"
   >
-    <McpImpact v-if="detail" :problem :tools :labels :server :target />
+    <McpImpact
+      v-if="detail"
+      :hide-availability="hideAvailability"
+      :problem
+      :tools
+      :labels
+      :server
+      :target
+    />
     <details class="mc-pd" :open="open" @toggle="open = ($event.target as HTMLDetailsElement).open">
       <summary class="mc-pt">
         <template v-if="!detail">
