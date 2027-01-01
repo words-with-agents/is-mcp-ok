@@ -59,8 +59,9 @@ const entries = computed(() => {
       (_key: string, value: unknown, context?: { source?: string }) => {
         if (typeof value !== "number" || Number.isSafeInteger(value)) return value;
         // Keep the original digits for display and search, or show raw text in engines without source access.
-        if (!context?.source) throw new RangeError();
-        return (JSON as JSON & { rawJSON(source: string): unknown }).rawJSON(context.source);
+        if (!context?.source || !("rawJSON" in JSON) || typeof JSON.rawJSON !== "function")
+          throw new RangeError();
+        return JSON.rawJSON(context.source);
       },
     );
     return Array.isArray(list) && list.length && list.every(isMcpItem) ? list : undefined;
