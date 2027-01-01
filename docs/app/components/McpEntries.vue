@@ -17,6 +17,12 @@ function row(item: McpItem, index: number) {
   const heading = ["title", "name", "label", "id"].find((key) => text(item[key]));
   const body = ["description", "summary"].find((key) => text(item[key]));
   const link = ["url", "href", "link"].find((key) => /^https?:\/\//.test(text(item[key])));
+  const nestedStrings: string[] = [];
+  function indexString(_key: string, value: unknown) {
+    // JSON display escapes quotes and backslashes that users type literally.
+    if (typeof value === "string" && /["\\]/.test(value)) nestedStrings.push(value);
+    return value;
+  }
   const entry = {
     title: heading ? text(item[heading]) : `Entry ${index + 1}`,
     description: body && text(item[body]),
@@ -25,7 +31,7 @@ function row(item: McpItem, index: number) {
       .filter(([key, value]) => ![heading, body, link].includes(key) && value !== null)
       .map(([key, value]) => ({
         key,
-        value: typeof value === "object" ? JSON.stringify(value) : String(value),
+        value: typeof value === "object" ? JSON.stringify(value, indexString) : String(value),
       })),
   };
   const search = [
@@ -33,6 +39,7 @@ function row(item: McpItem, index: number) {
     entry.description,
     entry.url,
     ...Object.keys(item),
+    ...nestedStrings,
     ...entry.fields.map((field) => field.value),
   ]
     .join("\n")

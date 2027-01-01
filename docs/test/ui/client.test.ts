@@ -403,9 +403,11 @@ it("opens a tool's problems in Doctor and narrows them to another tool or client
 });
 
 it("searches and pages through a resource that holds a JSON list", async () => {
+  const phrase = 'Say "hello" in recipes\\bread';
   const list = Array.from({ length: 23 }, (_, i) => ({
     title: `Recipe ${i}`,
-    description: i === 8 ? 'Say "hello" in recipes\\bread' : `Step ${i}`,
+    description: i === 8 ? phrase : `Step ${i}`,
+    notes: i === 9 ? { message: phrase } : i === 10 ? [phrase] : undefined,
     url: i ? `https://bakery.example/${i}` : "javascript:alert(1)",
     minutes: i,
     price: { amount: 1.25 },
@@ -455,10 +457,10 @@ it("searches and pages through a resource that holds a JSON list", async () => {
   search.dispatchEvent(new Event("input"));
   await nextTick();
   expect(titles()).toEqual(["Recipe 7"]);
-  search.value = 'Say "hello" in recipes\\bread';
+  search.value = phrase;
   search.dispatchEvent(new Event("input"));
   await nextTick();
-  expect(titles()).toEqual(["Recipe 8"]);
+  expect(titles()).toEqual(["Recipe 8", "Recipe 9", "Recipe 10"]);
   search.value = "nothing";
   search.dispatchEvent(new Event("input"));
   await nextTick();
