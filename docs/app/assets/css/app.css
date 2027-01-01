@@ -1335,14 +1335,33 @@
 :where(.ismcpok) .mc-split {
   display: grid;
   grid-template-columns: min(29%, 20rem) minmax(0, 1fr);
-  > .mc-select {
+  .mc-narrow {
     display: none;
+  }
+  .mc-picker {
+    width: 100%;
+    border: 1px solid var(--input);
+    border-radius: 6px;
+    background: var(--background);
+    font-size: 13px;
+  }
+  .mc-nothing {
+    padding: 16px clamp(20px, 3.6vw, 42px);
+    color: var(--muted-foreground);
   }
   aside {
     padding: 12px 12px 0 0;
   }
+  aside div {
+    margin-top: 12px;
+  }
   aside div + div {
     margin-top: 20px;
+  }
+  aside .mc-link {
+    min-height: 32px;
+    justify-self: start;
+    font-family: inherit;
   }
   aside h2 {
     display: flex;
@@ -1354,16 +1373,18 @@
   aside h2 span {
     font-family: var(--font-mono);
   }
-  aside button {
+  aside div button {
     display: block;
     width: 100%;
     text-align: left;
-    padding-block: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
     color: var(--muted-foreground);
     font: 480 14px/1.35 var(--font-sans);
   }
   aside button[aria-pressed="true"] {
     color: var(--foreground);
+    background: var(--muted);
     font-weight: 620;
   }
   aside small {
@@ -1691,7 +1712,11 @@
   a {
     display: flex;
     align-items: center;
-    min-height: 44px;
+    min-height: 24px;
+    margin-block: 10px;
+    padding-inline: 7px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
     font: 12px var(--font-mono);
   }
   button {
@@ -1859,6 +1884,34 @@
     background: color-mix(in srgb, currentColor 7%, transparent);
   }
 }
+:where(.ismcpok) .mc-fixes {
+  container: mc-fixes / inline-size;
+}
+/* The width of the list and its detail, not the page's: hosts show both in a panel of their own. */
+@container mc-fixes (max-width: 43rem) {
+  :where(.ismcpok) .mc-split {
+    display: block;
+    aside {
+      display: grid;
+      gap: 8px;
+      margin-bottom: 12px;
+      padding: 0;
+    }
+    aside > div {
+      display: none;
+    }
+    .mc-narrow {
+      display: flex;
+    }
+    .mc-picker {
+      font-size: 16px;
+    }
+    .mc-probs,
+    .mc-nothing {
+      padding-inline: 0;
+    }
+  }
+}
 @media (max-width: 760px) {
   :where(.ismcpok) .lock {
     font-size: 19px;
@@ -1870,26 +1923,6 @@
   }
   :where(.ismcpok) .site nav {
     gap: 12px;
-  }
-  :where(.ismcpok) .mc-split {
-    display: block;
-    aside {
-      display: none;
-    }
-    > .mc-select {
-      display: flex;
-      margin-bottom: 12px;
-    }
-    .mc-picker {
-      width: 100%;
-      border: 1px solid var(--input);
-      border-radius: 6px;
-      background: var(--background);
-      font-size: 16px;
-    }
-    .mc-probs {
-      padding: 0;
-    }
   }
   :where(.ismcpok) .mc-tabs {
     margin-bottom: 14px;

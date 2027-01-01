@@ -20,6 +20,7 @@ const props = defineProps<{
   problem: McpProblem;
   labels: Record<string, string>;
   tools: number;
+  hideAvailability?: boolean;
   server?: string;
   target?: { anchor: string };
 }>();
@@ -59,6 +60,10 @@ const renames = computed(() => {
   }
   return rows;
 });
+// The checker writes this fix, so the line to add can be shown where it goes.
+const title = computed(() =>
+  props.problem.code === "MCP0001" ? item.value.fix.match(/^Add `(title: .+)` to/)?.[1] : undefined,
+);
 const message = computed(
   () =>
     item.value.findings.find((finding) => finding.severity === item.value.severity)?.message ??
@@ -71,7 +76,7 @@ const heading = computed(() => {
       ? `Claude Code could use ${plural(props.tools, "tool")}`
       : `Claude Code skips ${plural(count.value, "tool")}`;
   if (props.problem.code === "MCP0001")
-    return `${plural(count.value, "tool")} without display titles`;
+    return `Give ${count.value === 1 ? "this tool" : "each tool"} a readable name`;
   return problemLabel(props.problem);
 });
 </script>
@@ -81,12 +86,12 @@ const heading = computed(() => {
     <div class="mc-signal">
       <strong
         ><McpStatusIcon :status="problem.severity" />{{
-          problem.severity === "error" ? "Error" : "Warning"
+          { error: "Error", warn: "Warning", info: "Note" }[problem.severity]
         }}</strong
       >
-      <a :href="mcpDocs(problem.code)" target="_blank" rel="noopener">{{ problem.code }} ↗</a>
+      <a :href="mcpDocs(problem.code)" target="_blank" rel="noopener">{{ problem.code }}</a>
       <button
-        v-if="renames"
+        v-if="renames && !hideAvailability"
         type="button"
         role="switch"
         :aria-checked="preview"
@@ -100,7 +105,7 @@ const heading = computed(() => {
       Use underscores for spaces. Check for name conflicts and update the handler and callers.
     </p>
     <p v-else-if="message" v-html="mcpMd(message)" />
-    <div v-if="invalidNames" class="mc-availability" aria-live="polite">
+    <div v-if="invalidNames && !hideAvailability" class="mc-availability" aria-live="polite">
       <div v-for="client in [false, true]" :key="String(client)" class="mc-range">
         <span v-if="client"><McpClientMark id="claude-code" label="Claude Code" />Claude Code</span>
         <span v-else><span class="mono" aria-hidden="true">{}</span>{{ server || "Server" }}</span>
@@ -161,6 +166,11 @@ const heading = computed(() => {
           <div class="removed">− {{ JSON.stringify(change.key) }}</div>
           <div class="added">+ {{ JSON.stringify(change.replacement) }}</div>
         </template>
+      </div>
+      <div v-else-if="title" class="mc-patch mono">
+        <div>annotations: {</div>
+        <div class="added">+ {{ title }},</div>
+        <div>}</div>
       </div>
       <div v-else class="mc-instruction">
         <p v-html="mcpMd(item.fix)" />

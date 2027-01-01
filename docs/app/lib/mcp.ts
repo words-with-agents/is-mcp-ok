@@ -36,6 +36,7 @@ interface McpCheckFinding {
   severity: McpSeverity;
   effect: McpEffect;
   message: string;
+  fix?: string;
   source?: { url?: string };
 }
 
@@ -190,10 +191,11 @@ const TITLES: Record<string, string> = {
   MCP0009: "Clients shorten the server's instructions",
   MCP0010: "Correct invalid annotations",
 };
-export const problemTitle = (code: string) => TITLES[code] ?? code;
+const problemTitle = (code: string) => TITLES[code] ?? code;
 
 export function problemLabel(problem: McpProblem) {
   if (problem.code === "MCP0001") return "Missing display titles";
+  if (problem.code === "MCP0002" && problem.severity === "info") return "Read-only permissions";
   if (
     problem.code === "MCP0002" &&
     problem.items.every((d) => d.findings.some((f) => f.client === "chatgpt"))
@@ -309,6 +311,28 @@ export interface McpProblem {
   items: McpCheckDiagnostic[];
   /** Each client it hits, with that client's worst finding. */
   clients: Map<string, McpCheckFinding>;
+}
+
+export function clientDiagnostics(
+  items: McpCheckDiagnostic[],
+  client: string,
+): McpCheckDiagnostic[] {
+  return items.flatMap((item) => {
+    const findings = item.findings.filter((f) => f.client === client);
+    const first = findings.at(0);
+    if (!first) return [];
+    const worst = findings.reduce((a, b) => (RANK[a.severity] >= RANK[b.severity] ? a : b), first);
+    return [
+      {
+        ...item,
+        clients: [client],
+        findings,
+        severity: worst.severity,
+        message: worst.message,
+        fix: [...new Set(findings.map((f) => f.fix).filter(Boolean))].join(" ") || item.fix,
+      },
+    ];
+  });
 }
 
 /** One problem per Diagnostic Code, with notes (info) apart; worst first, then by how many clients and tools it hits. */

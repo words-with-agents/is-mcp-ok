@@ -15,7 +15,7 @@ import {
   type McpProblem,
   mcpMd as md,
   problemClients,
-  problemTitle,
+  problemLabel,
   problemTools,
   sharedFix,
   sharedHead,
@@ -33,9 +33,12 @@ const props = defineProps<{
   problem: McpProblem;
   labels: Record<string, string>;
   tools: number;
+  hideAvailability?: boolean;
   target?: { anchor: string };
   server?: string;
   noCopy?: boolean;
+  /** Shown alone beside the list it was picked from, so its impact is always open. */
+  detail?: boolean;
 }>();
 const emit = defineEmits<{ link: [anchor: string] }>();
 
@@ -162,7 +165,8 @@ async function showMore(index: number, event: MouseEvent) {
     :tabindex="target ? -1 : undefined"
   >
     <McpImpact
-      v-if="!$slots.clients && problem.severity !== 'info'"
+      v-if="detail"
+      :hide-availability="hideAvailability"
       :problem
       :tools
       :labels
@@ -171,29 +175,15 @@ async function showMore(index: number, event: MouseEvent) {
     />
     <details class="mc-pd" :open="open" @toggle="open = ($event.target as HTMLDetailsElement).open">
       <summary class="mc-pt">
-        <template v-if="$slots.clients || problem.severity === 'info'">
+        <template v-if="!detail">
           <span class="mc-action">
-            <b
-              ><McpStatusIcon :status="problem.severity" />{{
-                problem.code === "MCP0002" && problem.severity === "info"
-                  ? "Read-only permissions"
-                  : problemTitle(problem.code)
-              }}</b
-            >
-            <span class="mc-reach"><slot name="clients">{{ clients }}</slot> · {{ reach }}</span>
+            <b><McpStatusIcon :status="problem.severity" />{{ problemLabel(problem) }}</b>
+            <span class="mc-reach">{{ clients }} · {{ reach }}</span>
           </span>
           <span class="mc-rule mono">{{ problem.code }}</span>
         </template>
         <span v-else>Technical details</span>
       </summary>
-      <McpImpact
-        v-if="$slots.clients && open && problem.severity !== 'info'"
-        :problem
-        :tools
-        :labels
-        :server
-        :target
-      />
       <div class="mc-pl">
         <a class="mc-code" :href="mcpDocs(problem.code)" target="_blank" rel="noopener">{{
           problem.code
