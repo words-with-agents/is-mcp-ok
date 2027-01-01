@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- the report and the live Doctor render this without Nuxt
-import { computed, ref, watch } from "vue";
+import { computed, ref, watch, watchEffect } from "vue";
 import McpProblem from "./McpProblem.vue";
 import {
   type McpCheck,
@@ -29,32 +29,34 @@ defineEmits<{ link: [anchor: string] }>();
 
 const CLIENT = "client:";
 const TOOL = "tool:";
-const picked = ref("");
+const filter = ref("");
 const open = ref("");
 // A code's notes are a problem apart. Its severity can't be part of the key: a filter can lower it.
 const key = (problem: McpProblemGroup) =>
   problem.severity === "info" ? `${problem.code}:info` : problem.code;
 watch(
   () => props.focus,
-  (tool) => (picked.value = tool ? TOOL + tool : ""),
+  (tool) => (filter.value = tool ? TOOL + tool : ""),
   { immediate: true },
 );
 watch(
   () => props.target,
   (target) => {
     if (!target) return;
-    picked.value = "";
+    filter.value = "";
     open.value = key(target.problem);
   },
   { immediate: true },
 );
-// A refreshed list can drop the tool it was narrowed to.
-const filter = computed(() =>
-  picked.value.startsWith(TOOL) &&
-  !props.report.matrix.tools.some(({ tool }) => TOOL + tool === picked.value)
-    ? ""
-    : picked.value,
-);
+// A refreshed report can drop the client or tool it was narrowed to.
+watchEffect(() => {
+  const value = filter.value;
+  if (!value) return;
+  const present = value.startsWith(TOOL)
+    ? props.report.matrix.tools.some(({ tool }) => TOOL + tool === value)
+    : props.report.clients.some(({ id }) => CLIENT + id === value);
+  if (!present) filter.value = "";
+});
 
 const labels = computed(() => Object.fromEntries(props.report.clients.map((c) => [c.id, c.label])));
 const shown = computed(() => {
@@ -108,7 +110,7 @@ function scope(problem: McpProblemGroup) {
             class="mc-picker"
             :value="filter"
             aria-label="Filter by client or tool"
-            @change="picked = ($event.target as HTMLSelectElement).value"
+            @change="filter = ($event.target as HTMLSelectElement).value"
           >
             <option value="">All clients and tools</option>
             <optgroup label="Clients">
@@ -123,7 +125,7 @@ function scope(problem: McpProblemGroup) {
             </optgroup>
           </select>
         </span>
-        <button v-if="filter" type="button" class="mc-link" @click="picked = ''">
+        <button v-if="filter" type="button" class="mc-link" @click="filter = ''">
           Clear filter
         </button>
         <span v-if="shown.length > 1" class="mc-select mc-narrow">

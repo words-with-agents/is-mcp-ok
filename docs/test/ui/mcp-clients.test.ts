@@ -308,6 +308,25 @@ describe("the MCP report's clients and fixes", () => {
     expect(root.querySelector('[role="switch"]')).toBeNull();
   });
 
+  it("keeps diagnostic fixes and clears a client missing from the next report", async () => {
+    const report = ref(check);
+    const root = mountReport(() => h(McpConsole, { report: report.value }));
+    const filter = root.querySelector<HTMLSelectElement>(
+      '[aria-label="Filter by client or tool"]',
+    )!;
+    filter.value = "client:vscode";
+    filter.dispatchEvent(new Event("change"));
+    await nextTick();
+    expect(root.querySelector(".mc-impact")?.textContent).toContain("Fix it.");
+    report.value = mcpReport(
+      { tools: [{ name: "lookup", inputSchema: { type: "object" } }] },
+      { clients: ["claude-directory"] },
+    );
+    await nextTick();
+    expect(filter.value).toBe("");
+    expect(root.querySelector(".mc-impact")).toBeTruthy();
+  });
+
   it("shows only the selected client's severity, message and fix", async () => {
     const result = mcpReport(
       {

@@ -329,7 +329,7 @@ export function clientDiagnostics(
         findings,
         severity: worst.severity,
         message: worst.message,
-        fix: [...new Set(findings.map((f) => f.fix))].join(" "),
+        fix: [...new Set(findings.map((f) => f.fix).filter(Boolean))].join(" ") || item.fix,
       },
     ];
   });
