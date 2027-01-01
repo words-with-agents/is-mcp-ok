@@ -284,7 +284,7 @@ describe("the MCP report's clients and fixes", () => {
     expect(root.querySelector(".mc-range:last-child b")?.textContent).toBe("3 tools");
     await click("aside button[aria-pressed=false]");
     expect(root.querySelector('[role="switch"]')).toBeNull();
-    const picker = root.querySelector<HTMLSelectElement>(".mc-picker")!;
+    const picker = root.querySelector<HTMLSelectElement>('[aria-label="Choose a problem"]')!;
     picker.value = "MCP0005";
     picker.dispatchEvent(new Event("change"));
     await nextTick();

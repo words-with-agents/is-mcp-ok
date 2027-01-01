@@ -4,7 +4,8 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef } f
 import { Tabs, TabsItem } from "comark-tabs/vue";
 import { Pre } from "comark-code/vue";
 import type { McpOutcome } from "../lib/client";
-import type { McpItem } from "../lib/items";
+import { isMcpItem, type McpItem } from "../lib/items";
+import McpEntries from "./McpEntries.vue";
 import McpJson from "./McpJson.vue";
 import McpStatusIcon from "./McpStatusIcon.vue";
 
@@ -49,6 +50,16 @@ const text = computed(() => {
     })
     .join("\n\n");
 });
+// Hosts render a result's text their own way. A resource that holds a list reads the same in all of them.
+const entries = computed(() => {
+  if (props.request.method !== "resources/read" || failed.value) return;
+  try {
+    const list: unknown = JSON.parse(text.value);
+    return Array.isArray(list) && list.length && list.every(isMcpItem) ? list : undefined;
+  } catch {
+    // Most resources are prose or code, not JSON.
+  }
+});
 </script>
 
 <template>
@@ -62,7 +73,8 @@ const text = computed(() => {
     </span>
     <Tabs :labels="['Formatted', 'JSON', 'Request']" :magic="false">
       <TabsItem :index="1" label="Formatted">
-        <slot :outcome :code="Pre" :text :request>
+        <McpEntries v-if="entries" :entries />
+        <slot v-else :outcome :code="Pre" :text :request>
           <Pre :wrap="true"><code>{{ text || json }}</code></Pre>
         </slot>
       </TabsItem>

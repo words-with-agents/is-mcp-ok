@@ -1,20 +1,42 @@
 <script setup lang="ts">
 // doctor-disable-next-line nuxt/imports/no-explicit-auto-import -- standalone Vue entry
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { skillFiles, type CatalogKind } from "../lib/catalog";
+import { fmt } from "../lib/format";
 import { mcpItemKey, type McpItem } from "../lib/items";
 import McpViewIcon from "./McpViewIcon.vue";
 import McpList from "./McpList.vue";
 
-const props = defineProps<{ kind: CatalogKind; items: McpItem[]; selected?: string }>();
+const props = defineProps<{
+  kind: CatalogKind;
+  items: McpItem[];
+  selected?: string;
+  /** Each tool's tokens by name, once the whole list is measured. */
+  costs?: Map<string, number>;
+}>();
 defineEmits<{ select: [key: string] }>();
-const closed = ref(false);
 const folders = ref(new Set<string>());
-const rows = computed(() =>
-  props.kind === "skills"
-    ? skillFiles(props.items)
-    : props.items.map((main) => ({ main, label: mcpItemKey(main), files: [] })),
-);
+// The server's own order until the visitor sorts.
+const sort = ref<{ by: "name" | "tokens"; reverse: boolean }>();
+function sortBy(by: "name" | "tokens") {
+  sort.value = { by, reverse: sort.value?.by === by && !sort.value.reverse };
+}
+type Row = { main: McpItem; label: string; files: McpItem[]; tokens?: number };
+const rows = computed<Row[]>(() => {
+  if (props.kind === "skills") return skillFiles(props.items);
+  const list = props.items.map((main): Row => ({
+    main,
+    label: typeof main.name === "string" && main.name ? main.name : mcpItemKey(main),
+    files: [],
+    tokens: props.costs?.get(String(main.name)),
+  }));
+  if (!sort.value || !props.costs) return list;
+  const { by, reverse } = sort.value;
+  list.sort((a, b) =>
+    by === "name" ? a.label.localeCompare(b.label) : (b.tokens ?? 0) - (a.tokens ?? 0),
+  );
+  return reverse ? list.reverse() : list;
+});
 const active = computed(() =>
   rows.value.findIndex(
     (row) =>
@@ -22,20 +44,26 @@ const active = computed(() =>
       row.files.some((file) => mcpItemKey(file) === props.selected),
   ),
 );
-watch(active, (index) => {
-  if (index >= 0) closed.value = false;
-});
 </script>
 <template>
   <section v-if="rows.length" class="mc-category">
-    <button class="mc-rail-button" type="button" :aria-expanded="!closed" @click="closed = !closed">
-      <McpViewIcon :name="kind" />{{ kind[0]!.toUpperCase() + kind.slice(1) }}
-      <small>{{ rows.length }}</small>
-      <McpViewIcon name="down" />
-    </button>
-    <McpList v-if="!closed" v-slot="{ shown, extraRef }" :items="rows" :limit="7" :active>
+    <h2>{{ kind[0]!.toUpperCase() + kind.slice(1) }} <small>{{ rows.length }}</small></h2>
+    <div v-if="costs && rows.length > 1" class="mc-sorter" role="group" aria-label="Sort tools">
+      <button
+        v-for="by in ['name', 'tokens'] as const"
+        :key="by"
+        type="button"
+        :aria-pressed="sort?.by === by"
+        :data-reverse="(sort?.by === by && sort.reverse) || undefined"
+        @click="sortBy(by)"
+      >
+        {{ by === "name" ? "Name" : "Tokens" }}
+        <McpViewIcon v-if="sort?.by === by" name="down" />
+      </button>
+    </div>
+    <McpList v-slot="{ shown, extraRef }" :items="rows" :limit="100" :active>
       <div
-        v-for="({ main, label, files }, index) in shown"
+        v-for="({ main, label, files, tokens }, index) in shown"
         :key="mcpItemKey(main)"
         class="mc-catalog-row"
       >
@@ -43,11 +71,14 @@ watch(active, (index) => {
           type="button"
           :ref="extraRef(index)"
           class="mc-rail-button mc-entry"
-          :title="label"
+          :title="kind === 'resources' ? mcpItemKey(main) : label"
           :aria-current="active === index ? 'page' : undefined"
           @click="$emit('select', mcpItemKey(main))"
         >
           <span>{{ label }}</span>
+          <small v-if="tokens !== undefined"
+            >{{ fmt(tokens) }}<span class="sr"> tokens</span></small
+          >
         </button>
         <button
           v-if="files.length"

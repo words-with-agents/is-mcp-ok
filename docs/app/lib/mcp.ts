@@ -190,10 +190,11 @@ const TITLES: Record<string, string> = {
   MCP0009: "Clients shorten the server's instructions",
   MCP0010: "Correct invalid annotations",
 };
-export const problemTitle = (code: string) => TITLES[code] ?? code;
+const problemTitle = (code: string) => TITLES[code] ?? code;
 
 export function problemLabel(problem: McpProblem) {
   if (problem.code === "MCP0001") return "Missing display titles";
+  if (problem.code === "MCP0002" && problem.severity === "info") return "Read-only permissions";
   if (
     problem.code === "MCP0002" &&
     problem.items.every((d) => d.findings.some((f) => f.client === "chatgpt"))

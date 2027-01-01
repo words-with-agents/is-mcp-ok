@@ -6,6 +6,7 @@ import McpAdvice from "./McpAdvice.vue";
 import McpAnswers from "./McpAnswers.vue";
 import McpBudget from "./McpBudget.vue";
 import McpClients from "./McpClients.vue";
+import McpFixes from "./McpFixes.vue";
 import McpProblem from "./McpProblem.vue";
 import McpStatusIcon from "./McpStatusIcon.vue";
 import {
@@ -14,10 +15,6 @@ import {
   mcpProblems,
   mcpVerdict,
   mcpTarget,
-  plural,
-  problemClients,
-  problemLabel,
-  problemTools,
 } from "../lib/mcp";
 import { fmt } from "../lib/format";
 
@@ -39,31 +36,6 @@ const notes = computed(() => problems.value.filter((p) => p.severity === "info")
 const verdict = computed(() => mcpVerdict(r.value, problems.value));
 const tab = ref<"fixes" | "clients" | "cost" | "tools">(props.showCalls ? "cost" : "fixes");
 
-const code = ref("");
-const current = computed(() => real.value.find((p) => p.code === code.value) ?? real.value[0]);
-const groups = computed(() =>
-  (["error", "warn"] as const)
-    .map((severity) => ({
-      label: severity === "error" ? "Blocking" : "Warnings",
-      issues: real.value.filter((p) => p.severity === severity),
-    }))
-    .filter((g) => g.issues.length),
-);
-function scope(p: McpProblemGroup) {
-  const clients = problemClients(p);
-  const [first] = clients;
-  const who =
-    first && clients.length === 1
-      ? first === "claude-directory"
-        ? "Claude connector directory"
-        : labels.value[first]
-      : plural(clients.length, "client");
-  const count = problemTools(p);
-  return [count ? plural(count, "tool") : "Server", clients.length && who]
-    .filter(Boolean)
-    .join(" · ");
-}
-
 // The problem the URL fragment points at: marked, unfolded and scrolled to whenever a result lands or the fragment changes.
 // Shallow, so `target.problem` stays the very object `problems` holds and the cards can compare against it.
 const target = shallowRef<ReturnType<typeof mcpTarget>>();
@@ -79,7 +51,6 @@ async function aim(focus = false, anchor = props.anchor ?? "") {
   if (!target.value) return;
   const problem = target.value.problem;
   tab.value = problem.severity === "info" ? "clients" : "fixes";
-  if (tab.value === "fixes") code.value = problem.code;
   await nextTick();
   const el =
     reportMain.value?.querySelector<HTMLElement>(".mc-prob[data-on] li[data-on]") ??
@@ -94,7 +65,6 @@ async function aim(focus = false, anchor = props.anchor ?? "") {
 watch(
   [r, () => props.showCalls, () => props.sampling],
   () => {
-    code.value = "";
     tab.value = props.showCalls ? "cost" : "fixes";
     if (!props.showCalls) void aim();
   },
@@ -145,53 +115,15 @@ defineExpose({ go });
     </nav>
     <McpReportTools v-if="tab === 'tools'" :report="r" @navigate="go" />
     <section v-show="tab === 'fixes'" aria-label="Fixes">
-      <div v-if="current" class="mc-split" :class="{ 'mc-single': real.length === 1 }">
-        <template v-if="real.length > 1">
-          <span class="mc-select">
-            <select
-              class="mc-picker"
-              :value="current.code"
-              aria-label="Choose a problem"
-              @change="code = ($event.target as HTMLSelectElement).value"
-            >
-              <optgroup v-for="group in groups" :key="group.label" :label="group.label">
-                <option v-for="p in group.issues" :key="p.code" :value="p.code">
-                  {{ problemLabel(p) }}
-                </option>
-              </optgroup>
-            </select>
-          </span>
-          <aside aria-label="Problems">
-            <div v-for="group in groups" :key="group.label">
-              <h2 v-if="groups.length > 1">
-                {{ group.label }} <span>{{ group.issues.length }}</span>
-              </h2>
-              <button
-                v-for="p in group.issues"
-                :key="p.code"
-                type="button"
-                :aria-pressed="current.code === p.code"
-                @click="code = p.code"
-              >
-                <span>{{ problemLabel(p) }}<small>{{ scope(p) }}</small></span>
-              </button>
-            </div>
-          </aside>
-        </template>
-        <ol class="mc-probs">
-          <McpProblem
-            :id="current.code"
-            :key="current.code"
-            :problem="current"
-            :server="r.server?.name || server"
-            :labels="labels"
-            :tools="r.toolCount"
-            :target="target?.problem === current ? target : undefined"
-            :no-copy="!shareable"
-            @link="link"
-          />
-        </ol>
-      </div>
+      <McpFixes
+        v-if="real.length"
+        :report="r"
+        :problems="real"
+        :target="target && real.includes(target.problem) ? target : undefined"
+        :server
+        :no-copy="!shareable"
+        @link="link"
+      />
       <h2 v-else class="mc-summary">
         <McpStatusIcon :status="verdict.status" />{{ verdict.detail }}
       </h2>

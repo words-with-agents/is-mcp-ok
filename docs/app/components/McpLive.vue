@@ -33,6 +33,7 @@ import McpJson from "./McpJson.vue";
 import { useCatalog, type CatalogEntry, type CatalogKind, type CatalogLists } from "../lib/catalog";
 import { plural } from "../lib/mcp";
 import McpResult from "./McpResult.vue";
+import McpStatusIcon from "./McpStatusIcon.vue";
 import McpViewIcon from "./McpViewIcon.vue";
 
 const props = defineProps<{
@@ -227,6 +228,20 @@ const answers = computed(() =>
 );
 const findings = computed(
   () => report.value?.diagnostics.filter((d) => d.tool === current.value?.name) ?? [],
+);
+// Only the worst severity is counted, so a tool with one warning doesn't read as three.
+const alert = computed(() => {
+  for (const [severity, label] of [
+    ["error", "error"],
+    ["warn", "warning"],
+    ["info", "note"],
+  ] as const) {
+    const count = findings.value.filter((finding) => finding.severity === severity).length;
+    if (count) return { severity, text: plural(count, label) };
+  }
+});
+const costs = computed(
+  () => report.value && new Map(report.value.budget.tools.map((row) => [row.tool, row.total])),
 );
 const hasFields = computed(() => {
   const shape = schema.value;
@@ -530,6 +545,7 @@ onDeactivated(() => {
         :kind="group.kind"
         :items="group.items"
         :selected="active === group.kind && current ? mcpItemKey(current) : undefined"
+        :costs="group.kind === 'tools' ? costs : undefined"
         @select="navigate(group.kind, $event)"
       />
       <p v-if="active === 'tools' && partial" role="status">Loading more tools…</p>
@@ -617,15 +633,33 @@ onDeactivated(() => {
         @keydown.ctrl.enter.prevent="run"
       >
         <header class="mc-title">
+          <div class="mc-kind">
+            <span>{{
+              isTemplate ? "Resource template" : kind[0]!.toUpperCase() + kind.slice(1, -1)
+            }}</span>
+            <span
+              v-for="hint in toolHints(current)"
+              :key="hint.label"
+              class="mc-hint"
+              :data-tone="hint.tone"
+              >{{ hint.label }}</span
+            >
+            <button
+              v-if="kind === 'tools' && alert"
+              type="button"
+              class="mc-doctor-link"
+              :class="`s-${alert.severity}`"
+              title="Open in Doctor"
+              @click="navigate('doctor', String(current.name))"
+            >
+              <McpStatusIcon :status="alert.severity" />{{ alert.text }}
+              <McpViewIcon name="down" />
+            </button>
+          </div>
           <h2>{{ current.name || mcpItemKey(current) }}</h2>
-          <button
-            v-if="kind === 'tools' && findings.length"
-            type="button"
-            class="mc-doctor-link"
-            @click="navigate('doctor', String(current.name))"
-          >
-            <McpViewIcon name="doctor" /> {{ plural(findings.length, "finding") }} in Doctor
-          </button>
+          <code v-if="current.name && mcpItemKey(current) !== current.name">{{
+            mcpItemKey(current)
+          }}</code>
         </header>
         <div v-if="canEdit" role="group" aria-label="Tool details" class="mc-tool-tabs">
           <button type="button" :aria-pressed="!editing" @click="editing = false">Overview</button>
@@ -634,13 +668,6 @@ onDeactivated(() => {
         <div v-show="!canEdit || !editing" class="mc-description">
           <small v-if="cost">~{{ cost.total }} Claude tokens</small>
           <small v-else-if="kind === 'tools' && partial">Loading the rest of the tools…</small>
-          <span
-            v-for="hint in toolHints(current)"
-            :key="hint.label"
-            class="mc-hint"
-            :data-tone="hint.tone"
-            >{{ hint.label }}</span
-          >
           <b v-if="current.title && current.title !== current.name">{{ current.title }}</b>
           <p
             v-if="current.description"

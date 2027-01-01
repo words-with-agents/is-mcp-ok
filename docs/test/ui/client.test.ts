@@ -344,16 +344,104 @@ it("can retry one list without dropping another, and shows the submitted input w
   expect(root.querySelector(".mc-costs")?.textContent).toContain("output tokens");
   expect(call).toHaveBeenCalledOnce();
 });
-it("shows seven entries by default and opens a deep link beyond the first seven", async () => {
-  const items = Array.from({ length: 10 }, (_, i) => ({ name: "tool_" + i }));
+it("lists the tools in the server's order until they are sorted by name or token cost", async () => {
+  const items = [
+    { name: "stock", description: "Long. ".repeat(40) },
+    { name: "zest" },
+    { name: "bake", description: "Medium. ".repeat(8) },
+  ];
   const { root, ready, click } = mount({
     client: { connections: [account], list: async () => items },
-    selected: "tool_9",
   });
   await ready();
-  expect(root.querySelector(".mc-entry[aria-current]")?.textContent).toBe("tool_9");
-  await click(".mc-more");
-  expect(root.querySelectorAll(".mc-entry")).toHaveLength(7);
+  const names = () => [...root.querySelectorAll(".mc-entry > span")].map((n) => n.textContent);
+  await vi.waitFor(() => expect(root.querySelectorAll(".mc-entry small")).toHaveLength(3));
+  expect(names()).toEqual(["stock", "zest", "bake"]);
+  const tokens = '[aria-label="Sort tools"] button:last-child';
+  await click(tokens);
+  expect(names()).toEqual(["stock", "bake", "zest"]);
+  await click(tokens);
+  expect(names()).toEqual(["zest", "bake", "stock"]);
+  expect(root.querySelector(tokens)?.getAttribute("aria-pressed")).toBe("true");
+  await click('[aria-label="Sort tools"] button');
+  expect(names()).toEqual(["bake", "stock", "zest"]);
+});
+
+it("opens a tool's problems in Doctor and narrows them to another tool or client", async () => {
+  const items = [
+    { name: "stock", inputSchema: { type: "object", properties: { "item id": {} } } },
+    {
+      name: "bake",
+      description: "Bake a loaf.",
+      annotations: { title: "Bake", readOnlyHint: true, openWorldHint: false },
+      inputSchema: { type: "object" },
+    },
+  ];
+  const { root, ready, click } = mount({
+    client: { connections: [account], list: async () => items },
+  });
+  await ready();
+  await vi.waitFor(() => expect(root.querySelector(".mc-doctor-link")).toBeTruthy());
+  expect(root.querySelector(".mc-doctor-link")?.textContent).toContain("1 error");
+  await click(".mc-doctor-link");
+  const filter = root.querySelector<HTMLSelectElement>('[aria-label="Filter by client or tool"]')!;
+  expect(filter.value).toBe("tool:stock");
+  expect(root.querySelector(".mc-impact h2")?.textContent).toBe("Claude Code skips 1 tool");
+  filter.value = "tool:bake";
+  filter.dispatchEvent(new Event("change"));
+  await nextTick();
+  expect(root.querySelector(".mc-nothing")?.textContent).toContain("No matching problems");
+  await click(".mc-split aside > .mc-link");
+  expect(filter.value).toBe("");
+  const all = root.querySelectorAll("aside div button").length;
+  filter.value = "client:claude-code";
+  filter.dispatchEvent(new Event("change"));
+  await nextTick();
+  const some = root.querySelectorAll("aside div button").length;
+  expect(some).toBeGreaterThan(0);
+  expect(some).toBeLessThan(all);
+});
+
+it("searches and pages through a resource that holds a JSON list", async () => {
+  const list = Array.from({ length: 23 }, (_, i) => ({
+    title: `Recipe ${i}`,
+    description: `Step ${i}`,
+    url: i ? `https://bakery.example/${i}` : "javascript:alert(1)",
+    minutes: i,
+  }));
+  const text = vi.fn(() => JSON.stringify(list));
+  const { root, click } = mount({
+    client: {
+      connections: [{ ...account, server: { name: "Demo", capabilities: { resources: true } } }],
+      list: async ({ kind }) =>
+        kind === "resources" ? [{ uri: "bakery://recipes", name: "Recipes" }] : [],
+      read: async ({ uri }) => ({
+        durationMs: 1,
+        result: { contents: [{ uri, text: text() }] },
+      }),
+    },
+    view: "resources",
+  });
+  const titles = () => [...root.querySelectorAll(".mc-entries h3")].map((n) => n.textContent);
+  await vi.waitFor(() => expect(root.querySelector(".mc-entry")).toBeTruthy());
+  expect(root.querySelector(".mc-entry")?.textContent).toBe("Recipes");
+  await click(".mc-entry");
+  if (!root.querySelector(".mc-entries") && root.querySelector(".mc-run")) await click(".mc-run");
+  await vi.waitFor(() => expect(titles()).toHaveLength(10));
+  expect(root.querySelector(".mc-title code")?.textContent).toBe("bakery://recipes");
+  expect(root.querySelector(".mc-entries article a")?.textContent).toBe("Recipe 1");
+  await click('[aria-label="Next entries"]');
+  await click('[aria-label="Next entries"]');
+  expect(titles()).toEqual(["Recipe 20", "Recipe 21", "Recipe 22"]);
+  const search = root.querySelector<HTMLInputElement>('[aria-label="Filter entries"]')!;
+  search.value = "step 7";
+  search.dispatchEvent(new Event("input"));
+  await nextTick();
+  expect(titles()).toEqual(["Recipe 7"]);
+  search.value = "nothing";
+  search.dispatchEvent(new Event("input"));
+  await nextTick();
+  expect(root.querySelector(".mc-entries [role=status]")?.textContent).toBe("No matching entries");
 });
 
 it("reaches a deep link past the first page of a long list without mounting every entry", async () => {
@@ -363,8 +451,8 @@ it("reaches a deep link past the first page of a long list without mounting ever
     selected: "tool_107",
   });
   await ready();
-  expect(root.querySelector(".mc-entry[aria-current]")?.textContent).toBe("tool_107");
-  expect(root.querySelectorAll(".mc-entry")).toHaveLength(207);
+  expect(root.querySelector(".mc-entry[aria-current] > span")?.textContent).toBe("tool_107");
+  expect(root.querySelectorAll(".mc-entry")).toHaveLength(200);
 });
 
 it("waits for the host to select the requested skill before reading it", async () => {
@@ -586,7 +674,8 @@ function accounts(client: Partial<McpClientAdapter> = {}, capabilities: object =
     ...view,
     connections,
     list,
-    names: () => [...root.querySelectorAll(".mc-entry")].map((entry) => entry.textContent.trim()),
+    names: () =>
+      [...root.querySelectorAll(".mc-entry > span")].map((entry) => entry.textContent.trim()),
     answer: (...items: McpItem[]) => settle(({ resolve }) => resolve(structuredClone(items))),
     fail: () => settle(({ reject }) => reject(new Error("offline"))),
     swap: async (index: number) => {
