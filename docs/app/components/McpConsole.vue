@@ -75,10 +75,6 @@ watch(
   () => aim(),
 );
 onMounted(() => aim());
-function link(anchor: string) {
-  target.value = mcpTarget(problems.value, anchor);
-  emit("link", anchor);
-}
 function go(anchor: string) {
   emit("navigate", anchor);
   void aim(true, anchor);
@@ -122,7 +118,7 @@ defineExpose({ go });
         :target="target && real.includes(target.problem) ? target : undefined"
         :server
         :no-copy="!shareable"
-        @link="link"
+        @link="emit('link', $event)"
       />
       <h2 v-else class="mc-summary">
         <McpStatusIcon :status="verdict.status" />{{ verdict.detail }}
@@ -146,7 +142,7 @@ defineExpose({ go });
             :tools="r.toolCount"
             :target="target?.problem === p ? target : undefined"
             :no-copy="!shareable"
-            @link="link"
+            @link="emit('link', $event)"
           />
         </ol>
       </template>

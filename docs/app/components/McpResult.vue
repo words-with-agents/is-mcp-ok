@@ -60,7 +60,7 @@ const entries = computed(() => {
         if (typeof value !== "number" || Number.isSafeInteger(value)) return value;
         // Keep the original digits for display and search, or show raw text in engines without source access.
         if (!context?.source) throw new RangeError();
-        return context.source;
+        return (JSON as JSON & { rawJSON(source: string): unknown }).rawJSON(context.source);
       },
     );
     return Array.isArray(list) && list.length && list.every(isMcpItem) ? list : undefined;

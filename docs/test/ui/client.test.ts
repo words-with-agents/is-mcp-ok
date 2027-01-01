@@ -408,6 +408,7 @@ it("searches and pages through a resource that holds a JSON list", async () => {
     description: `Step ${i}`,
     url: i ? `https://bakery.example/${i}` : "javascript:alert(1)",
     minutes: i,
+    price: { amount: 1.25 },
   }));
   const text = vi.fn(() =>
     JSON.stringify(list).replace('{"title"', '{"id":9007199254740993,"title"'),
@@ -441,6 +442,7 @@ it("searches and pages through a resource that holds a JSON list", async () => {
   await nextTick();
   expect(titles()).toEqual(["Recipe 0"]);
   expect(root.querySelector(".mc-entries article")?.textContent).toContain(search.value);
+  expect(root.querySelector(".mc-entries article")?.textContent).toContain('{"amount":1.25}');
   search.value = "step 7";
   search.dispatchEvent(new Event("input"));
   await nextTick();

@@ -348,6 +348,9 @@ describe("the MCP report's clients and fixes", () => {
     expect(impact).toContain("ChatGPT doesn't treat");
     expect(impact).toContain("on tools that only read");
     expect(impact).not.toContain("destructiveHint");
+    root.querySelector<HTMLButtonElement>('.mc-prob [aria-label^="Copy a link to"]')!.click();
+    await nextTick();
+    expect(filter.value).toBe("client:chatgpt");
   });
 
   it("explains the warning when an informational rewrite is listed first", () => {
