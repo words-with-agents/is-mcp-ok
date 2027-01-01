@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, test } from "vite-plus/test";
 import * as answer from "../dist/answer.mjs";
@@ -16,6 +16,20 @@ describe("subpath entrypoints", () => {
       expect(code).not.toContain("http://json-schema.org/draft-07/schema#");
       expect(code).not.toContain("https://json-schema.org/draft/2020-12/schema");
     }
+  });
+
+  test("CLI build imports shared library checks from dist/index.mjs instead of duplicating Ajv validators", () => {
+    const cliChunks = readdirSync(new URL("../dist", import.meta.url)).filter(
+      (file) => file.endsWith(".mjs") && file !== "index.mjs",
+    );
+    expect(cliChunks).toContain("cli.mjs");
+    for (const file of cliChunks) {
+      const code = readDist(file);
+      expect(code, file).not.toContain("http://json-schema.org/draft-07/schema#");
+      expect(code, file).not.toContain("https://json-schema.org/draft/2020-12/schema");
+    }
+    const importsIndex = cliChunks.some((file) => readDist(file).includes('from "./index.mjs"'));
+    expect(importsIndex).toBe(true);
   });
 
   test("budget subpath matches root mcpBudget", () => {
