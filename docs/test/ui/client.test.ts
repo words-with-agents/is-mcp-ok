@@ -408,6 +408,7 @@ it("searches and pages through a resource that holds a JSON list", async () => {
     title: `Recipe ${i}`,
     description: i === 8 ? phrase : `Step ${i}`,
     notes: i === 9 ? { message: phrase } : i === 10 ? [phrase] : undefined,
+    tags: i === 11 ? { [phrase]: true } : undefined,
     url: i ? `https://bakery.example/${i}` : "javascript:alert(1)",
     minutes: i,
     price: { amount: 1.25 },
@@ -460,7 +461,7 @@ it("searches and pages through a resource that holds a JSON list", async () => {
   search.value = phrase;
   search.dispatchEvent(new Event("input"));
   await nextTick();
-  expect(titles()).toEqual(["Recipe 8", "Recipe 9", "Recipe 10"]);
+  expect(titles()).toEqual(["Recipe 8", "Recipe 9", "Recipe 10", "Recipe 11"]);
   search.value = "nothing";
   search.dispatchEvent(new Event("input"));
   await nextTick();

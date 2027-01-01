@@ -18,8 +18,9 @@ function row(item: McpItem, index: number) {
   const body = ["description", "summary"].find((key) => text(item[key]));
   const link = ["url", "href", "link"].find((key) => /^https?:\/\//.test(text(item[key])));
   const nestedStrings: string[] = [];
-  function indexString(_key: string, value: unknown) {
+  function indexString(key: string, value: unknown) {
     // JSON display escapes quotes and backslashes that users type literally.
+    if (/["\\]/.test(key)) nestedStrings.push(key);
     if (typeof value === "string" && /["\\]/.test(value)) nestedStrings.push(value);
     return value;
   }
