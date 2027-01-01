@@ -17,7 +17,7 @@ function row(item: McpItem, index: number) {
   const heading = ["title", "name", "label", "id"].find((key) => text(item[key]));
   const body = ["description", "summary"].find((key) => text(item[key]));
   const link = ["url", "href", "link"].find((key) => /^https?:\/\//.test(text(item[key])));
-  return {
+  const entry = {
     title: heading ? text(item[heading]) : `Entry ${index + 1}`,
     description: body && text(item[body]),
     url: link && text(item[link]),
@@ -27,8 +27,17 @@ function row(item: McpItem, index: number) {
         key,
         value: typeof value === "object" ? JSON.stringify(value) : String(value),
       })),
-    search: JSON.stringify(item).toLowerCase(),
   };
+  const search = [
+    entry.title,
+    entry.description,
+    entry.url,
+    ...Object.keys(item),
+    ...entry.fields.map((field) => field.value),
+  ]
+    .join("\n")
+    .toLowerCase();
+  return { ...entry, search };
 }
 const rows = computed(() => props.entries.map(row));
 const matches = computed(() => {
