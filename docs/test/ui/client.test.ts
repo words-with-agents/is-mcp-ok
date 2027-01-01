@@ -409,7 +409,9 @@ it("searches and pages through a resource that holds a JSON list", async () => {
     url: i ? `https://bakery.example/${i}` : "javascript:alert(1)",
     minutes: i,
   }));
-  const text = vi.fn(() => JSON.stringify(list));
+  const text = vi.fn(() =>
+    JSON.stringify(list).replace('{"title"', '{"id":9007199254740993,"title"'),
+  );
   const { root, click } = mount({
     client: {
       connections: [{ ...account, server: { name: "Demo", capabilities: { resources: true } } }],
@@ -434,6 +436,11 @@ it("searches and pages through a resource that holds a JSON list", async () => {
   await click('[aria-label="Next entries"]');
   expect(titles()).toEqual(["Recipe 20", "Recipe 21", "Recipe 22"]);
   const search = root.querySelector<HTMLInputElement>('[aria-label="Filter entries"]')!;
+  search.value = "9007199254740993";
+  search.dispatchEvent(new Event("input"));
+  await nextTick();
+  expect(titles()).toEqual(["Recipe 0"]);
+  expect(root.querySelector(".mc-entries article")?.textContent).toContain(search.value);
   search.value = "step 7";
   search.dispatchEvent(new Event("input"));
   await nextTick();

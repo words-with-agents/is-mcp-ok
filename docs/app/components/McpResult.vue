@@ -54,10 +54,18 @@ const text = computed(() => {
 const entries = computed(() => {
   if (props.request.method !== "resources/read" || failed.value) return;
   try {
-    const list: unknown = JSON.parse(text.value);
+    const list: unknown = JSON.parse(
+      text.value,
+      (_key: string, value: unknown, context?: { source?: string }) => {
+        if (typeof value !== "number" || Number.isSafeInteger(value)) return value;
+        // Keep the original digits for display and search, or show raw text in engines without source access.
+        if (!context?.source) throw new RangeError();
+        return context.source;
+      },
+    );
     return Array.isArray(list) && list.length && list.every(isMcpItem) ? list : undefined;
   } catch {
-    // Most resources are prose or code, not JSON.
+    // Keep the original text when the resource cannot be parsed losslessly.
   }
 });
 </script>
