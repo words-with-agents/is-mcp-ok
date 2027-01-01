@@ -57,7 +57,7 @@ const entries = computed(() => {
     const list: unknown = JSON.parse(
       text.value,
       (_key: string, value: unknown, context?: { source?: string }) => {
-        if (typeof value !== "number" || Number.isSafeInteger(value)) return value;
+        if (typeof value !== "number" || context?.source === String(value)) return value;
         // Keep the original digits for display and search, or show raw text in engines without source access.
         if (!context?.source || !("rawJSON" in JSON) || typeof JSON.rawJSON !== "function")
           throw new RangeError();

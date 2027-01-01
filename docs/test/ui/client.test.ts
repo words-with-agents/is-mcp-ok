@@ -411,7 +411,10 @@ it("searches and pages through a resource that holds a JSON list", async () => {
     price: { amount: 1.25 },
   }));
   const text = vi.fn(() =>
-    JSON.stringify(list).replace('{"title"', '{"id":9007199254740993,"title"'),
+    JSON.stringify(list).replace(
+      '{"title"',
+      '{"id":9007199254740993,"cost":{"total":4503599627370496.5},"title"',
+    ),
   );
   const { root, click } = mount({
     client: {
@@ -443,6 +446,11 @@ it("searches and pages through a resource that holds a JSON list", async () => {
   expect(titles()).toEqual(["Recipe 0"]);
   expect(root.querySelector(".mc-entries article")?.textContent).toContain(search.value);
   expect(root.querySelector(".mc-entries article")?.textContent).toContain('{"amount":1.25}');
+  search.value = "4503599627370496.5";
+  search.dispatchEvent(new Event("input"));
+  await nextTick();
+  expect(titles()).toEqual(["Recipe 0"]);
+  expect(root.querySelector(".mc-entries article")?.textContent).toContain(search.value);
   search.value = "step 7";
   search.dispatchEvent(new Event("input"));
   await nextTick();
