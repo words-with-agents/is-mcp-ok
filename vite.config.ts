@@ -28,11 +28,37 @@ const pack: PackUserConfig = {
   clean: true,
 };
 
+// The CLI runs in Node beside dist/index.mjs, so it imports shared library modules from there
+// instead of bundling a second copy of the Ajv validators and client checks.
+const CLI_SHARED_INDEX = new Set([
+  "../index.ts",
+  "../report.ts",
+  "../budget.ts",
+  "../fetch.ts",
+  "../oauth.ts",
+  "../answer.ts",
+  "../browser-check.ts",
+  "../session-link.ts",
+  "../input.ts",
+  "../endpoint.ts",
+]);
+
+function cliSharedIndex() {
+  return {
+    name: "is-mcp-ok-cli-shared-index",
+    resolveId(source: string, importer?: string) {
+      if (importer && /[\\/]src[\\/]cli[\\/]/.test(importer) && CLI_SHARED_INDEX.has(source)) {
+        return { id: "./index.mjs", external: true };
+      }
+    },
+  };
+}
+
 export default defineConfig({
   // `index.mjs` and the granular subpaths (`budget`, `fetch`, `answer`) each stay a self-contained
   // module for Workers (the workerd test loads `index.mjs` alone, so it inlines whohosts). The CLI,
-  // Node only, bundles its own copy of the library and readerly, and ships no types. `dist` is
-  // cleaned once before all builds start.
+  // Node only, imports the built `index.mjs` beside it and bundles readerly, shipping no types.
+  // `dist` is cleaned once before all builds start.
   pack: [
     {
       ...pack,
@@ -57,7 +83,8 @@ export default defineConfig({
       entry: { cli: "src/cli/main.ts" },
       platform: "node",
       dts: false,
-      deps: { onlyBundle: ["readerly", "whohosts"] },
+      plugins: [cliSharedIndex()],
+      deps: { onlyBundle: ["readerly"] },
     },
   ],
   test: {
